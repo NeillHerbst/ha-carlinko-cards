@@ -1,0 +1,27 @@
+name: Prepare release
+on:
+  push:
+    tags: ['v*']
+permissions: {}
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Verify tag and distributable
+        run: |
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; const {version}=JSON.parse(readFileSync("package.json")); if (process.env.GITHUB_REF_NAME !== "v"+version) process.exit(1)'
+          npm run check
+          npm test
+          npm run build
+          git diff --exit-code -- dist
+      - name: Attach bundle to draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" dist/ha-carlinko-cards.js --draft --verify-tag --title "$TAG" --notes-file CHANGELOG.md

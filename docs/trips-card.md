@@ -1,0 +1,111 @@
+# Vehicle Trips Card
+
+Use `custom:chery-trips-card` and the unified module in the [installation guide](../README.md#installation). Open Vehicle Sensors, Reconstruction Settings, Display Options or Label Overrides in the visual editor. The card runs in the dashboard and estimates trips from Recorder history. Sensor resolution, delayed telemetry and retention limit the result. External trip-entity mode was removed in the supplied baseline.
+
+## Reconstruct from Recorder
+
+Select a CarLinko device to discover matching entities when available.
+Manual entity selections override discovery, including use of another vehicle
+integration. Enter usable battery capacity explicitly.
+
+Example (replace all example IDs and capacity with actual values):
+
+```yaml
+type: custom:chery-trips-card
+name: Vehicle Trips
+battery_kwh: 42.5
+history_days: 10
+recent_trip_count: 5
+minimum_trip_km: 2
+refresh_minutes: 2
+late_update_minutes: 6
+units: metric
+entities:
+  odometer: sensor.chery_q_odometer
+  speed: sensor.chery_q_speed
+  soc: sensor.chery_q_soc
+  ignition: binary_sensor.chery_q_ignition
+  charging: binary_sensor.chery_q_charging
+```
+
+The required sensors are odometer, speed, traction battery SOC, ignition/HV
+Ready and **active** charging status. A cable-connected binary sensor is not
+sufficient. The visual editor allows comma-separated active and inactive state
+values for ignition and charging, with unknown values remaining unknown.
+Fallback distance/speed units can be provided if an entity lacks a recorded
+unit. Metric and imperial sources are normalized internally.
+
+The card starts a candidate trip after a known parked state and ignition-on
+while charging is inactive. Movement confirms the candidate. Ignition-off
+closes the trip, including stationary time with ignition on. A short
+speed-confirmed lead-in (up to 120 seconds) before ignition-on can be included
+when a known parked baseline is present and speed stays positive. Charging
+prevents trip detection, and unknown ignition/charging invalidates a candidate.
+The first open trip at the history boundary is excluded because its start is
+unknown. Completed trips below the minimum distance are excluded. Odometer
+rollback and implausible average speeds are rejected, except that a detected
+delayed-start trip with usable odometer distance can retain the distance while
+suppressing its impossible apparent average speed.
+
+The late odometer correction window defaults to six minutes, adjustable from
+zero (disabled) to ten. It can accept a total of up to 5 km of positive
+odometer updates after ignition-off while parked, not charging, with no new
+movement/ignition or unknown-state boundary. It does not extend the trip
+duration. A nearby delayed SOC decline within 60 seconds of an accepted late
+odometer reading can be associated with it. A standalone parked SOC decrease
+is not treated as driving consumption. These heuristics can still be wrong
+when telemetry is delayed or missing.
+
+Energy is estimated as usable capacity × net SOC drop / 100. Consumption is
+estimated energy / distance × 100. Zero/negative SOC drop or unavailable SOC
+does not invent a zero consumption value. Average speed includes stops;
+moving speed uses recorded speed changes, with a configurable upper bound on
+unsupported intervals (default five minutes). When coverage is insufficient
+moving speed is unavailable. Moving speed and energy are retained internally
+for analysis and consumption calculation but are not displayed as tiles in v0.1.5.
+
+### Timing and speed reliability
+
+- A positive speed with an odometer increase in the first acquisition,
+  or in a speed-confirmed lead-in, indicates a possible late start.
+  Ignition-off while moving/unknown, or a charging-forced end, also lowers
+  timing confidence. Recorded duration is not extrapolated backwards.
+- A step-wise integral of recorded speed over supported intervals is compared
+  with odometer distance. A discrepancy greater than the larger of 1 km or
+  25% of the trip distance lowers speed confidence. The odometer remains the
+  distance source. Missing/overlong moving-speed intervals lower average-speed
+  confidence and suppress moving-speed estimates.
+- Speed estimates greater than observed peak speed plus the larger of
+  10 km/h or 15% of that peak are suppressed when a positive peak is known.
+  The 250 km/h plausibility ceiling also applies. These tolerances are fixed
+  heuristics to allow for whole-kilometre odometer steps and sparse updates.
+- A plain value means no reliability warning was detected; it does not
+  guarantee accuracy. A tilde (~) indicates reduced confidence, and a dash
+  indicates unavailable or unsupported values. This uses the existing
+  metric tiles and recent-trips table, without new card sections. The footer
+  is omitted in v0.1.5; reduced and insufficient values have a title tooltip.
+- Speed integration uses held state between changes, not a continuous
+  speed trace. A missing or delayed report can evade the checks.
+
+The card requests Home Assistant's history endpoint via the authenticated
+frontend session, in three-day batches on initial load and incremental updates
+every two minutes thereafter. The default history limit is ten days,
+configurable up to 30, but actual Recorder retention and entity exclusions
+determine available data. Results are estimates, not a permanent record.
+
+Reference: https://developers.home-assistant.io/docs/api/rest/
+
+## Verification
+
+`node test-trips.cjs` runs local fixture tests using a mocked HA environment.
+Coverage includes the four-tile layout markup, variable recent-trip count,
+no explanatory footer, simplified editor, legacy configuration compatibility,
+trip boundaries, charging exclusion,
+late readings, a synthetic 14-to-16 km correction, date/time display, duration
+formatting, missing data, near-simultaneous sensor updates, timing/speed confidence, delayed-start and
+missing-coverage cases, and unit normalization.
+The subsequent five-entity history export was replayed locally to verify distance,
+SOC-based estimates and confidence flags. These are not independent measurements
+of energy or actual journey times. Live Home Assistant testing and visual verification at mobile widths remain outstanding.
+
+The existing range and condition cards are unaffected.

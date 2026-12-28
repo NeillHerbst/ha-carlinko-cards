@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CarLinko Cards synthetic render</title>
+<style>
+body { margin: 16px; background: #151719; color: white; font: 15px system-ui; }
+main { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,350px),1fr)); gap: 16px; align-items: start; }
+ha-card { display: block; }
+</style>
+<main></main>
+<script src="../dist/ha-carlinko-cards.js"></script>
+<script>
+const data = {
+  'sensor.demo_soc': [72, '%'],
+  'sensor.demo_range': [196, 'km'],
+  'sensor.demo_odo': [112, 'km'],
+  'sensor.demo_speed': [0, 'km/h'],
+  'binary_sensor.demo_home': ['on'],
+  'binary_sensor.demo_charge': ['off'],
+  'binary_sensor.demo_ready': ['off'],
+  'sensor.demo_tyres': [230, 'kPa'],
+  'sensor.demo_temp': [28, '°C'],
+  'sun.sun': ['above_horizon'],
+};
+const states = Object.fromEntries(Object.entries(data).map(([id,[state,unit]]) =>
+  [id,{state:String(state), attributes:{unit_of_measurement:unit}}]));
+const series = [
+  ['sensor.demo_odo', [[-30,100],[-15,112]]],
+  ['sensor.demo_speed', [[-30,0],[-27,60],[-15,0]]],
+  ['sensor.demo_soc', [[-30,76],[-15,72]]],
+  ['binary_sensor.demo_ready', [[-30,'off'],[-27,'on'],[-15,'off']]],
+  ['binary_sensor.demo_charge', [[-30,'off']]],
+];
+const history = series.map(([entity_id,rows]) => rows.map(([minutes,state]) => ({
+  entity_id, state:String(state), attributes:states[entity_id].attributes,
+  last_changed:new Date(Date.now()+minutes*60000).toISOString(),
+})));
+const hass = { states, callApi: async () => history };
+const tyreEntities = Object.fromEntries(['front_left','front_right','rear_left','rear_right'].flatMap(position =>
+  [['pressure_'+position,'sensor.demo_tyres'],['temperature_'+position,'sensor.demo_temp']]));
+const configs = {
+  'chery-car-card': {entities:{battery:'sensor.demo_soc',range:'sensor.demo_range',at_home:'binary_sensor.demo_home',charging:'binary_sensor.demo_charge'}},
+  'chery-condition-card': {background:'studio',entities:tyreEntities},
+  'chery-trips-card': {history_days:1,battery_kwh:42.5,entities:{odometer:'sensor.demo_odo',speed:'sensor.demo_speed',soc:'sensor.demo_soc',ignition:'binary_sensor.demo_ready',charging:'binary_sensor.demo_charge'}},
+};
+const cards = Object.entries(configs).map(([tag,config]) => {
+  const card = document.createElement(tag);
+  card.setConfig(config);
+  document.querySelector('main').append(card);
+  card.hass = hass;
+  return card;
+});
+setTimeout(() => {
+  const [vehicle, condition, trips] = cards.map(card => card.shadowRoot);
+  if (vehicle.textContent.includes('196') && condition.textContent.includes('28') &&
+      trips.textContent.includes('12') && trips.textContent.includes('Recent Trips') &&
+      !trips.textContent.includes('Unable to read')) {
+    document.body.dataset.render = 'passed';
+  } else {
+    document.body.dataset.render = 'failed';
+  }
+}, 100);
+</script>
+</html>

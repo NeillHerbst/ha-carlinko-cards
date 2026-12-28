@@ -1,0 +1,25 @@
+type: vertical-stack
+cards:
+  - type: custom:chery-car-card
+    range_method: external
+    range_entity: sensor.example_range
+    entities:
+      battery: sensor.example_soc
+      charging: binary_sensor.example_active_charging
+      at_home: binary_sensor.example_ble_home
+      consumption: sensor.example_consumption
+  - type: custom:chery-condition-card
+    background: studio
+    entities:
+      pressure_front_left: sensor.example_front_left_pressure
+      temperature_front_left: sensor.example_front_left_temperature
+      door_front_left: binary_sensor.example_front_left_door
+  - type: custom:chery-trips-card
+    battery_kwh: 42.5
+    recent_trip_count: 5
+    entities:
+      odometer: sensor.example_odometer
+      speed: sensor.example_speed
+      soc: sensor.example_soc
+      ignition: binary_sensor.example_ignition
+      charging: binary_sensor.example_active_charging
