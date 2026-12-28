@@ -1,6 +1,6 @@
 # CarLinko Cards
 
-Three independent Home Assistant dashboard cards for EV telemetry. Install one JavaScript resource to add all three to the card picker. The cards use local Home Assistant entities and Recorder, with no backend component or CDN dependencies.
+Custom Home Assistant vehicle dashboard cards compatible with CarLinko and other vehicle integrations, featuring vehicle status, charging, range, consumption, tyre monitoring and historical trip reconstruction. Install one JavaScript resource to add all three to the card picker. The cards use local Home Assistant entities and Recorder, with no backend component or CDN dependencies.
 
 | Card | Features | Vehicle support |
 | --- | --- | --- |
@@ -9,6 +9,10 @@ Three independent Home Assistant dashboard cards for EV telemetry. Install one J
 | [Trips](docs/trips-card.md) | Current or last trip and recent trips estimated from Recorder history | Any EV with compatible recorded sensors. |
 
 The visual editors support optional CarLinko device discovery, with aliases focused on [jebentancour/ha-carlinko](https://github.com/jebentancour/ha-carlinko). Discovery varies with integration implementation. Use manual entity selection for uncovered sensors or other integrations. TripPulse is optional as an entity provider for Vehicle and is unnecessary for Trips.
+
+## Development branch
+
+This branch packages the three cards for review. HACS normally installs from the default branch or a release. To test this branch before a release, use the manual installation steps with the bundle from `dev`.
 
 ## Installation
 

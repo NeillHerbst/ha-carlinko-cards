@@ -1,5 +1,7 @@
 # Attribution and redistribution
 
-The supplied Vehicle source includes “Free to use and change.” Its reference documentation credits the unnamed original author for the card design and all ten embedded cream Chery Q pictures. The source notice and supplied references are preserved. The supplied Condition and Trips files identify their versions but do not provide separate license grants. The origin and license of the Condition imagery are unconfirmed.
+The original Chery car card author is credited for the design and ten embedded cream Chery Q pictures. The supplied Vehicle Card source includes “Free to use and change.” Its original notice and the supplied reference documentation are preserved.
 
-The repository's existing MIT license applies to newly authored project code. It does not establish the rights to third-party source or imagery. Before pushing the supplied material, publishing a release, or distributing screenshots containing embedded imagery, confirm the source and asset owners, permission to redistribute each work, and any required credit or license text. The source notice alone does not verify these rights.
+The project maintainer confirmed that the author cleared the bundled images for redistribution. This records the permission reported by the maintainer. The imagery is included under that permission.
+
+The existing MIT license covers newly authored project code. The supplied Condition and Trips cards do not carry separate license notices. The upstream source notices are preserved, and the repository makes no separate licensing claim for the supplied cards or imagery.
