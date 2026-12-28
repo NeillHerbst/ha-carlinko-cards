@@ -1,10 +1,10 @@
 # CarLinko Cards
 
-Three independent Home Assistant dashboard cards for EV status, condition and trips. Install one HACS dashboard resource, then configure each card separately.
+CarLinko Cards is a collection of independent Home Assistant vehicle dashboard cards for EV status, condition and trips. The cards work with CarLinko and other vehicle integrations, with dedicated visuals for the Chery Q EV. Install one dashboard resource through Home Assistant Marketplace, then configure each card separately.
 
 [![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
 
-[Vehicle](#vehicle-card) · [Condition](#vehicle-condition-card) · [Trips](#vehicle-trips-card) · [Install](#installation) · [Examples](#configuration)
+[Vehicle](#vehicle-card) · [Condition](#vehicle-condition-card) · [Trips](#vehicle-trips-card) · [Install](#installation) · [Examples](#configuration) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
 
 <img src="docs/screenshots/car-home.webp" width="250" alt="Vehicle parked at home"> <img src="docs/screenshots/condition-day.webp" width="250" alt="Condition driveway view"> <img src="docs/screenshots/trips-completed.webp" width="250" alt="Completed trip and recent history">
 
@@ -13,8 +13,21 @@ Screenshots show the current cards rendered in Chromium with fictional telemetry
 ## Highlights and compatibility
 
 - Optional CarLinko discovery and manual sensor mapping support CarLinko and other vehicle integrations. Each card has a native Home Assistant visual editor.
-- The cards run in the dashboard, use local entity data and bundled artwork, and adapt to narrow layouts. There is no required backend integration or TripPulse dependency.
-- The built-in scenes and top-down layout are designed for the **Chery Q EV**. The Vehicle Card accepts compatible entities from other vehicles with artwork hidden or supplied locally. Trips supports other EVs with suitable Recorder history.
+- The cards run in the dashboard, use local entity data and bundled artwork, and adapt to narrow layouts. The collection requires no backend component of its own.
+
+## Supported Vehicles
+
+The **Chery Q EV** is currently the only model with dedicated built-in visuals across the Vehicle Card and Vehicle Condition Card. That includes side-view parked, driving and charging scenes, day and night imagery, a top-down view, vehicle-specific paint recolouring and door/window marker positions, and scene-specific lighting, reflections and shadows.
+
+| Feature | Chery Q EV | Other compatible EVs |
+| --- | --- | --- |
+| Vehicle status, charging, range and consumption | With compatible entities | With compatible entities |
+| Dedicated built-in side-view and top-down artwork, paint masks and marker layout | Available | No model-specific visuals yet |
+| Custom Vehicle Card images | Available | Available |
+| Tyre and condition monitoring | With compatible sensors | With compatible sensors, shown on the Chery Q layout |
+| Trip reconstruction | With compatible sensors and Recorder history | With compatible sensors and Recorder history |
+
+Entity availability depends on your vehicle and integration. The underlying cards support configurable Home Assistant entities from different integrations. For another model, use [your own Vehicle Card images](#using-your-own-vehicle-images) or hide imagery. The Condition Card can still report compatible readings, and the Trips Card is vehicle-agnostic.
 
 ## Vehicle Card
 
@@ -38,7 +51,7 @@ Screenshots show the current cards rendered in Chromium with fictional telemetry
 
 **Battery and range.** See SOC, a battery bar, optional remaining kWh and optional OEM comparison. Choose km or mi. Range can come from a vehicle sensor, an external distance estimate, remaining kWh divided by consumption, or SOC scaled by a configured full-battery distance. Alternative methods can fall back to the OEM sensor.
 
-**Consumption.** Configure independently ordered tiles with custom labels and decimal places. Last 50 km, since charge and seven-day consumption are examples of external readings from template sensors, TripPulse or other integrations. A separate selection feeds range and charge-gain calculations. Values and units are styled separately, and additional entity tiles are available.
+**Consumption.** Configure independently ordered tiles with custom labels and decimal places. Last 50 km, since charge and seven-day consumption are examples of external readings from template sensors or compatible integrations. A separate selection feeds range and charge-gain calculations. Values and units are styled separately, and additional entity tiles are available.
 
 **Charging.** An active charge differs from a connected cable. Use charging, connector and status sources with optional scoped AC wallbox verification or power fallback. The card can show wall power with voltage/current, vehicle power, or battery power estimated from usable capacity, target SOC and time remaining. It can display estimated Range Added per hour, Ready at and eligible session energy. These stat labels can be customized.
 
@@ -81,20 +94,20 @@ A plain value means no reliability issue was detected, `~` means reduced confide
 
 ## Development branch
 
-This branch packages the three cards for review. HACS normally installs from the default branch or a release. To test this branch before a release, use the manual installation steps with the bundle from `dev`.
+This branch packages the three cards for review. Marketplace normally installs from the default branch or a release. To test this branch before a release, use the manual installation steps with the bundle from `dev`.
 
 ## Installation
 
-### HACS custom repository
+### Home Assistant Marketplace
 
-Once the repository is accessible to your HACS instance and the bundle is present on its default branch or a release:
+Once the bundle is available on the default branch or in a release, install it as a custom repository. To try the current development bundle, use manual installation below.
 
-1. Open **HACS → ⋮ → Custom repositories**.
-2. Add `https://github.com/NeillHerbst/ha-carlinko-cards` under **Dashboard**.
-3. Find **CarLinko Cards**, select **Download**, then reload the dashboard.
-4. In dashboard edit mode, add a card and choose **CarLinko Vehicle Card**, **CarLinko Vehicle Condition Card** or **Chery Q Trips Card**. Configure the card in its visual editor.
+1. In Home Assistant 2026.11 or later, open **Settings → Marketplace → Add from link**.
+2. Connect GitHub if prompted, enter `https://github.com/NeillHerbst/ha-carlinko-cards`, then select **Add**. Choose **Dashboard** if asked for the content type.
+3. Open **CarLinko Cards**, select **Install**, then reload the dashboard.
+4. In dashboard edit mode, add **CarLinko Vehicle Card**, **CarLinko Vehicle Condition Card** or **Chery Q Trips Card** and configure it in the visual editor.
 
-HACS installs one module for the collection. Check **Settings → Dashboards → Resources** if the cards do not appear. The resource should point to `/hacsfiles/ha-carlinko-cards/ha-carlinko-cards.js` as a JavaScript module. Advanced Mode in your profile may be required to view Resources.
+Marketplace installs one JavaScript module for the collection. If you manage dashboard resources in YAML, add the resource shown in the install dialog. Marketplace serves dashboard resources under `/local/community/`. Older HACS installs can keep working with their existing `/hacsfiles/` URLs. See the [official Marketplace guide](https://www.home-assistant.io/integrations/marketplace/).
 
 ### Manual installation
 
@@ -106,13 +119,13 @@ HACS installs one module for the collection. Check **Settings → Dashboards →
 
 ### Migrate from standalone cards
 
-1. Install the bundled resource through HACS or manually.
+1. Install the bundled resource through Marketplace or manually.
 2. Remove the old resource entries for `chery-car-card.js`, `chery-condition-card.js` and `chery-trips-card.js`. Keep your existing card YAML.
 3. Reload all open dashboard tabs.
 
 ### Upgrade
 
-1. Download the new version in HACS. For manual installations, replace the JavaScript file and update the version in the resource URL.
+1. Install the available update in Marketplace. For manual installations, replace the JavaScript file and update the version in the resource URL.
 2. Reload the dashboard. Keep a single resource entry for the bundle.
 
 ## Configuration
@@ -134,6 +147,29 @@ cards:
 - [Vehicle Condition Card guide](docs/condition-card.md)
 - [Vehicle Trips Card guide](docs/trips-card.md)
 - [Manual entity dashboard example](examples/manual-entities.yaml)
+
+## Using Your Own Vehicle Images
+
+Copy an image into `/config/www/vehicle-images/`, then reference it under `images` in the Vehicle Card YAML. One default image is enough. You can also choose different images for parked, driving or charging scenes in daylight and at night. Keep your existing device and sensor settings alongside the image options.
+
+```yaml
+type: custom:chery-car-card
+image_pack: none
+images:
+  default: /local/vehicle-images/my-car.webp
+```
+
+No JavaScript edits or rebuild are needed. The [custom image guide](docs/vehicle-card.md#using-your-own-vehicle-images) covers setup, supported keys and fallback order. Custom replacement imagery is available for the Vehicle Card. The Condition Card still uses its built-in Chery Q view.
+
+## Requesting Additional Vehicle Support
+
+Additional vehicle support is welcome. If you would like dedicated visuals for another model, [open a GitHub issue](https://github.com/NeillHerbst/ha-carlinko-cards/issues/new/choose) and use the [Vehicle Support Request template](.github/ISSUE_TEMPLATE/vehicle-support.md) as a checklist. Include the manufacturer, model, year or generation, paint options, side-view and top-down references, integration, available entities and any model-specific needs. Share only material you have permission to use and leave out credentials, private vehicle identifiers and personal telemetry.
+
+Dedicated support can include day/night home and away artwork, driving and AC/DC charging scenes, and paint masks for the Vehicle Card. For the Condition Card it can include correctly positioned top-down artwork, paint masks, door and window markers, lighting and aligned shadows across driveway and studio scenes. Requests help guide development and do not guarantee implementation.
+
+## Contributing
+
+Artwork, integration compatibility, bug fixes, features, documentation and tests are welcome. Open an issue to discuss significant changes and target `dev` with pull requests. [Contribution guidelines](CONTRIBUTING.md)
 
 ## Troubleshooting
 

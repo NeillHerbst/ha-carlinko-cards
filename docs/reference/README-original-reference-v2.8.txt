@@ -1,7 +1,7 @@
 CARLINKO VEHICLE CARD — version 2.8 (27 December 2026)
 Original Chery car card expanded for configurable vehicle telemetry.
-No dependency on TripPulse or any other analytics integration. All readings
-are ordinary Home Assistant entities. The card does not poll the vehicle.
+All readings are ordinary Home Assistant entities. The card does not poll
+the vehicle.
 
 ABOUT THIS RELEASE
 This is a community enhancement of the original Chery car card. Credit for
@@ -76,8 +76,8 @@ RELEASE HISTORY / WHAT CHANGED FROM THE ORIGINAL
     integration, with aliases and manual overrides for other integrations.
   - OEM, external sensor, consumption-based and fixed range estimation, with
     optional OEM fallback; remaining energy from a sensor or usable capacity.
-  - Optional TripPulse or other Home Assistant statistics entities, without
-    a dependency on those integrations or any hard-coded entity IDs.
+  - Optional Home Assistant statistics or template sensor entities, with no
+    hard-coded entity IDs.
   - BLE Home/Away support and optional custom location entity.
   - Configurable charging power source, wallbox scope, target and efficiency;
     metric/imperial units and improved unavailable-reading handling.

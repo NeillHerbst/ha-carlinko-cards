@@ -2,8 +2,8 @@
 
 A standalone Home Assistant dashboard card that reconstructs trips from recorded vehicle sensor history. It shows
 only the current/last trip and a configurable number of recent completed trips. It does not
-create sensors, write a trip database, require CarLinko or TripPulse, or run
-while the dashboard is closed.
+create sensors or write a trip database, and it only runs while the dashboard is open.
+Compatible Home Assistant sensors can come from any integration.
 
 ## Changes in v0.1.5
 

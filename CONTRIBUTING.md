@@ -1,7 +1,20 @@
 # Contributing
 
-Use Node.js 24 and run `npm run build`, `npm run check` and `npm test`. There are no npm dependencies. Edit individual cards in `src/` and include the regenerated `dist/` bundle. Preserve existing card types, editor names and YAML keys.
+Community contributions are welcome, including new vehicle support and artwork, improvements to existing scenes, compatibility with other integrations, bug fixes, features, documentation and tests.
 
-Keep model-specific imagery within the cards that use it. Document provenance and redistribution permissions before adding assets. Use synthetic data and omit private history, personal entity IDs and credentials.
+1. Discuss significant changes in a [GitHub issue](https://github.com/NeillHerbst/ha-carlinko-cards/issues).
+2. Fork the repository.
+3. Create a feature branch based on `dev`.
+4. Make and test the changes. With Node.js 24, run `npm run build`, `npm run check` and `npm test`. If you edit a card in `src/`, include the regenerated `dist/` bundle.
+5. Update the relevant guides and examples.
+6. Open a pull request targeting `dev`. Direct pull requests to `main` are outside the contribution workflow.
 
-For a release, update the package version and changelog, rebuild and validate. Once redistribution is cleared, push the validated commit and matching semantic version tag. Check the draft release asset and complete the HACS custom repository smoke test before considering catalogue submission.
+Preserve existing custom card and editor identifiers, maintain backwards compatibility where practical, and follow the existing visual design. Avoid unnecessary dependencies. Use synthetic or anonymised telemetry in fixtures and omit credentials, private history and personal vehicle identifiers.
+
+## Vehicle artwork
+
+For dedicated support, consider both cards. The Vehicle Card needs suitable side-view scenes and paint masks. The Vehicle Condition Card needs compatible top-down artwork, paint masks, marker positions, and lighting and shadows for its driveway and studio scenes. Keep assets with the cards that use them. Document the provenance and redistribution rights for each asset, and preserve existing licences and author credits.
+
+## Releases
+
+Maintainers update the package version and changelog, rebuild and validate, then push the validated commit and matching semantic version tag once redistribution is cleared. Check the draft release asset and complete a Marketplace custom repository smoke test before considering catalogue submission.

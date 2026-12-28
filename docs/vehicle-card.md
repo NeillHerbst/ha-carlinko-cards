@@ -75,3 +75,60 @@ Use `entities.charge_remaining` for positive time remaining under 48 hours. Read
 ### Examples
 
 Separate cards in these [copyable examples](../examples/vehicle-options.yaml) cover external range, consumption-based range, custom tiles, wallbox power, BLE and custom paint.
+
+## Using Your Own Vehicle Images
+
+Add images in YAML without editing or rebuilding the JavaScript.
+
+1. Create `/config/www/vehicle-images/` in your Home Assistant configuration directory.
+2. Copy the desired images there, for example `/config/www/vehicle-images/my-car.webp`.
+3. Open `/local/vehicle-images/my-car.webp` on your Home Assistant origin and check that the file loads. Home Assistant serves files under `www` through `/local/`. If you just created `www`, a Home Assistant restart may be needed.
+4. Edit your dashboard, open the Vehicle Card configuration and switch to the YAML editor.
+5. Add an `images` mapping alongside your existing device and sensor settings.
+6. To use only your images, add `image_pack: none`. Leave it out to allow bundled artwork for scenes without a custom image.
+7. Save and reload the dashboard.
+
+### One image for all states
+
+```yaml
+type: custom:chery-car-card
+image_pack: none
+images:
+  default: /local/vehicle-images/my-car.webp
+```
+
+### Different images by scene
+
+```yaml
+type: custom:chery-car-card
+image_pack: none
+images:
+  default: /local/vehicle-images/my-car.webp
+  car-day: /local/vehicle-images/home-day.webp
+  car-night: /local/vehicle-images/home-night.webp
+  town-day: /local/vehicle-images/away-day.webp
+  town-night: /local/vehicle-images/away-night.webp
+  road-day: /local/vehicle-images/driving-day.webp
+  road-night: /local/vehicle-images/driving-night.webp
+  plug-day: /local/vehicle-images/ac-charging-day.webp
+  plug-night: /local/vehicle-images/ac-charging-night.webp
+  fast-day: /local/vehicle-images/dc-charging-day.webp
+  fast-night: /local/vehicle-images/dc-charging-night.webp
+  public-ac: /local/vehicle-images/public-ac.webp
+```
+
+| Key | Scene |
+| --- | --- |
+| `default` | General fallback, including when no specific scene can be selected |
+| `car` | Parked at home |
+| `town` | Parked away |
+| `road` | Driving |
+| `plug` | AC connected at home |
+| `fast` | DC connected |
+| `public-ac` | AC connected away from home |
+
+Every scene key except `default` accepts `-day` and `-night` variants. The card uses night when `sun.sun` is below the horizon. The AC/DC scenes follow connection state and can also be used when plugged in but idle.
+
+The card checks the specific scene and lighting key first, then the general scene key, then `default`. If there is no usable custom URL, it uses the matching bundled artwork when available and enabled. Use local URLs beginning with `/local/` or `/media/`. An invalid higher-priority URL can block lower-priority custom entries, and a missing file at a valid URL does not trigger another fallback. Remove unused mappings or verify every URL before saving.
+
+Start with a single default image. For multiple scenes, use approximately 16:9 landscape WebP or another suitably compressed format, similar dimensions, consistent vehicle placement and viewing angles. Add day and night versions where useful. Custom images retain their original paint colours. Dynamic recolouring uses masks tailored to the bundled artwork. Set `show_image: false` to hide all vehicle imagery. Replacing the Vehicle Condition Card's top-down artwork requires additional implementation.
