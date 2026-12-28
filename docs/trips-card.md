@@ -97,15 +97,27 @@ Reference: https://developers.home-assistant.io/docs/api/rest/
 
 ## Verification
 
-`node test-trips.cjs` runs local fixture tests using a mocked HA environment.
-Coverage includes the four-tile layout markup, variable recent-trip count,
-no explanatory footer, simplified editor, legacy configuration compatibility,
-trip boundaries, charging exclusion,
-late readings, a synthetic 14-to-16 km correction, date/time display, duration
-formatting, missing data, near-simultaneous sensor updates, timing/speed confidence, delayed-start and
-missing-coverage cases, and unit normalization.
-The subsequent five-entity history export was replayed locally to verify distance,
-SOC-based estimates and confidence flags. These are not independent measurements
-of energy or actual journey times. Live Home Assistant testing and visual verification at mobile widths remain outstanding.
+From the repository root, run `npm test` for the mocked Recorder reconstruction tests. The browser gallery uses synthetic history to demonstrate a completed trip, an active trip and reduced confidence.
 
-The existing range and condition cards are unaffected.
+## Configuration reference
+
+| Key | Default and values |
+| --- | --- |
+| `name` | Vehicle Trips. |
+| `device` | Optional. Can discover one CarLinko device automatically. |
+| `entities` | `odometer`, `speed`, `soc`, `ignition`, `charging`. Explicit selections override discovery. |
+| `battery_kwh` | Required positive usable battery capacity. No default. |
+| `units` | `metric` or `imperial`. |
+| `history_days` | 10, bounded to 1–30. Recorder may retain less. |
+| `recent_trip_count` | 5, bounded to 1–30. |
+| `minimum_trip_km` | 2 km. Minimum supported value 0.1 km. |
+| `refresh_minutes` | 2, bounded to 1–60. Refresh also available manually. |
+| `speed_gap_minutes` | 5, bounded to 1–30. Maximum supported interval for held-speed integration. |
+| `late_update_minutes` | 6, bounded to 0–10. Set 0 to disable late odometer correction. |
+| `odometer_unit`, `speed_unit` | Unset. Fallbacks for unitless history. Editor choices are `km` / `mi` and `km/h` / `mph`. |
+| `ignition_on`, `ignition_off` | Comma-separated active and inactive states. Built-in lists recognize standard on/off, 1/0, ready/parked and related aliases. |
+| `charging_on`, `charging_off` | Comma-separated active and inactive states. Built-in lists distinguish active AC/DC from idle, connected and completed. Unknown or ambiguous states remain unknown. |
+| `display` | `current` and `recent` both default to true. Set either to false to hide its section. |
+| `labels` | Optional `current`, `recent`, `distance`, `consumption`, `duration`, `avg_speed`, `date`. Defaults use the built-in section and metric names. |
+
+The [source defaults](../src/chery-trips-card.js) list the exact accepted ignition and charging aliases.

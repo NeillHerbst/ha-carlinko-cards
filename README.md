@@ -1,8 +1,83 @@
 # CarLinko Cards
 
-Custom Home Assistant vehicle dashboard cards compatible with CarLinko and other vehicle integrations, featuring vehicle status, charging, range, consumption, tyre monitoring and historical trip reconstruction. Install one JavaScript resource to add all three to the card picker. The cards use local Home Assistant entities and Recorder, with no backend component or CDN dependencies.
+Three independent Home Assistant dashboard cards for EV status, condition and trips. Install one HACS dashboard resource, then configure each card separately.
 
-The visual editors support optional CarLinko device discovery, with aliases focused on [jebentancour/ha-carlinko](https://github.com/jebentancour/ha-carlinko). Discovery varies with integration implementation. Use manual entity selection for uncovered sensors or other integrations. TripPulse is optional as an entity provider for Vehicle and is unnecessary for Trips.
+[![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
+
+[Vehicle](#vehicle-card) · [Condition](#vehicle-condition-card) · [Trips](#vehicle-trips-card) · [Install](#installation) · [Examples](#configuration)
+
+<img src="docs/screenshots/car-home.webp" width="250" alt="Vehicle parked at home"> <img src="docs/screenshots/condition-day.webp" width="250" alt="Condition driveway view"> <img src="docs/screenshots/trips-completed.webp" width="250" alt="Completed trip and recent history">
+
+Screenshots show the current cards rendered in Chromium with fictional telemetry.
+
+## Highlights and compatibility
+
+- Optional CarLinko discovery and manual sensor mapping support CarLinko and other vehicle integrations. Each card has a native Home Assistant visual editor.
+- The cards run in the dashboard, use local entity data and bundled artwork, and adapt to narrow layouts. There is no required backend integration or TripPulse dependency.
+- The built-in scenes and top-down layout are designed for the **Chery Q EV**. The Vehicle Card accepts compatible entities from other vehicles with artwork hidden or supplied locally. Trips supports other EVs with suitable Recorder history.
+
+## Vehicle Card
+
+<img src="docs/screenshots/car-home.webp" width="385" alt="Daytime at home with range, consumption and warning">
+<img src="docs/screenshots/car-ac.webp" width="385" alt="Active AC charging with wall power and estimated ready time">
+
+**Scenes.** Parked at home or away, driving, ready but stationary, AC or DC charging, plugged-in idle, charge complete, and unknown charging or location each have their own status. Artwork follows the available state, location, connector and Sun entity. Some combinations, such as public AC or unknown location, use a plain header unless a matching local image is configured.
+
+<img src="docs/screenshots/car-away-night.webp" width="385" alt="Parked away at night">
+<img src="docs/screenshots/car-driving.webp" width="385" alt="Vehicle on the road">
+
+<img src="docs/screenshots/car-idle.webp" width="385" alt="Connected to AC without active charging">
+<img src="docs/screenshots/car-dc.webp" width="385" alt="DC charging showing vehicle power">
+
+**Paint.** Choose the original cream/beige, purple/lavender, silver, white, grey, black, blue, green or a custom shade. The native colour picker and brightness control recolour the bundled bodywork while retaining scene lighting, reflections and trim. Clear Custom Colour restores the previous preset. Local replacement images keep their original colours.
+
+<img src="docs/screenshots/car-purple.webp" width="245" alt="Lavender preset">
+<img src="docs/screenshots/car-blue.webp" width="245" alt="Blue preset">
+
+<img src="docs/screenshots/car-custom.webp" width="245" alt="Custom green paint">
+
+**Battery and range.** See SOC, a battery bar, optional remaining kWh and optional OEM comparison. Choose km or mi. Range can come from a vehicle sensor, an external distance estimate, remaining kWh divided by consumption, or SOC scaled by a configured full-battery distance. Alternative methods can fall back to the OEM sensor.
+
+**Consumption.** Configure independently ordered tiles with custom labels and decimal places. Last 50 km, since charge and seven-day consumption are examples of external readings from template sensors, TripPulse or other integrations. A separate selection feeds range and charge-gain calculations. Values and units are styled separately, and additional entity tiles are available.
+
+**Charging.** An active charge differs from a connected cable. Use charging, connector and status sources with optional scoped AC wallbox verification or power fallback. The card can show wall power with voltage/current, vehicle power, or battery power estimated from usable capacity, target SOC and time remaining. It can display estimated Range Added per hour, Ready at and eligible session energy. These stat labels can be customized.
+
+**Location and warnings.** Use BLE home/away or a custom location entity with configurable binary polarity. Show door, window and boot warnings, unlocked and climate status, last reading and stale data. Add a custom message, generic entity tiles, and an optional on/off switch.
+
+[Vehicle settings, status colours and examples](docs/vehicle-card.md)
+
+## Vehicle Condition Card
+
+<img src="docs/screenshots/condition-day.webp" width="385" alt="Daytime driveway with tyre readings">
+<img src="docs/screenshots/condition-night.webp" width="385" alt="Night driveway with vehicle shadow">
+
+Choose automatic, daytime or nighttime driveway, or studio. The top-down Chery Q has scene-dependent lighting, reflections, nighttime shadow and metallic-style recolouring. Presets and a custom Home Assistant colour picker are available, with a clear action to restore the previous preset.
+
+<img src="docs/screenshots/condition-studio.webp" width="385" alt="Studio view with white paint">
+<img src="docs/screenshots/condition-custom.webp" width="385" alt="Studio view with custom blue paint">
+
+<img src="docs/screenshots/condition-warnings.webp" width="385" alt="Open door and window markers, low pressure, boot and voltage warnings">
+
+- Monitor all four tyres in bar, kPa or psi and °C or °F. Set low/high pressure and high-temperature warning and critical thresholds.
+- View position-specific door/window warning markers and aggregate condition, boot, lock, climate, 12 V, optional location and last reading. Voltage has configurable warning and critical thresholds.
+- Choose always, warnings-only or hidden for individual display groups. Door and window warnings appear as markers on the top-down view.
+
+[Condition settings and thresholds](docs/condition-card.md)
+
+## Vehicle Trips Card
+
+<img src="docs/screenshots/trips-completed.webp" width="385" alt="Last completed trip and five recent trips">
+<img src="docs/screenshots/trips-current.webp" width="385" alt="Trip in progress with recent completed trips">
+
+The current or last trip displays **Distance**, **Consumption**, **Duration** and **Average Speed**. The recent table adds date and time and lists distance, consumption and average speed for up to 30 completed trips. Refresh manually, choose metric or imperial units, rename labels and toggle either section.
+
+<img src="docs/screenshots/trips-reduced.webp" width="385" alt="Trip estimate with reduced-confidence timing">
+
+Trips reconstructs estimates while the dashboard is open using Recorder history for odometer, speed, SOC, ignition/HV Ready and active charging, plus configured usable battery capacity. Charging is excluded. The algorithm groups near-simultaneous samples, allows bounded late odometer corrections, handles delayed ignition and evaluates speed consistency. Rollback, missing data and short trips can suppress estimates. Recorder retention and sensor quality limit what can be recovered. The card does not log trips in the background.
+
+A plain value means no reliability issue was detected, `~` means reduced confidence, and a dash means data is insufficient or unsupported.
+
+[Trips settings and reconstruction details](docs/trips-card.md)
 
 ## Development branch
 
@@ -40,76 +115,25 @@ HACS installs one module for the collection. Check **Settings → Dashboards →
 1. Download the new version in HACS. For manual installations, replace the JavaScript file and update the version in the resource URL.
 2. Reload the dashboard. Keep a single resource entry for the bundle.
 
-The screenshots below show the cards rendered in Chromium with synthetic Home Assistant data.
+## Configuration
 
-## Vehicle Card
-
-See battery state, range, location, charging power and consumption on one card. The built-in day and night artwork depicts the Chery Q EV. For another vehicle, hide the artwork or supply local images.
-
-<img src="docs/screenshots/vehicle.png" width="408" alt="Vehicle Card showing 72% battery and 196 km of range">
-
-1. Add **CarLinko Vehicle Card** from the card picker.
-2. Select your vehicle in the editor or enter entity overrides under **Sensor overrides**.
-3. Choose a range method and add any external consumption sensors you want to display.
-
-**Example** — Show an external range estimate.
+1. Edit your dashboard and select **Add card**.
+2. Choose the card by name, or use **Manual** and start with the matching YAML.
+3. Select your CarLinko device or map your entities. For Trips, enter the usable battery capacity and verify that all five sensor inputs have Recorder history.
 
 ```yaml
-type: custom:chery-car-card
-range_method: external
-range_entity: sensor.example_range
-entities:
-  battery: sensor.example_soc
+type: vertical-stack
+cards:
+  - type: custom:chery-car-card
+  - type: custom:chery-condition-card
+  - type: custom:chery-trips-card
+    battery_kwh: 42.5 # Replace with your usable capacity.
 ```
 
-[Vehicle Card configuration](docs/vehicle-card.md)
-
-## Vehicle Condition Card
-
-See tyre pressure and temperature, door and window state, and boot warnings around a top-down Chery Q EV. Choose a driveway or studio background and customize the paint colour.
-
-<img src="docs/screenshots/condition.png" width="408" alt="Vehicle Condition Card showing tyre pressures and temperatures">
-
-1. Add **CarLinko Vehicle Condition Card**.
-2. Choose your device or map the tyre and condition entities in the editor.
-3. Choose a background and your preferred pressure and temperature units.
-
-**Example** — Show a front-left pressure reading in the studio scene.
-
-```yaml
-type: custom:chery-condition-card
-background: studio
-entities:
-  pressure_front_left: sensor.example_front_left_pressure
-```
-
-[Vehicle Condition Card configuration](docs/condition-card.md)
-
-## Trips Card
-
-See current or last trip estimates and recent completed trips for any EV with compatible sensors. The card uses Home Assistant Recorder history. Delayed telemetry, sensor resolution and Recorder retention can affect the results.
-
-<img src="docs/screenshots/trips.png" width="408" alt="Trips Card showing a completed trip and recent trips">
-
-1. Add **Chery Q Trips Card** from the card picker.
-2. Select or discover odometer, speed, battery SOC, ignition or HV-ready, and active charging entities. Verify that Recorder includes all five.
-3. Enter the vehicle's usable battery capacity and choose how many recent trips to show.
-
-**Example** — Show up to five recent trips using manually selected entities.
-
-```yaml
-type: custom:chery-trips-card
-battery_kwh: 42.5 # Replace with your vehicle's usable capacity.
-recent_trip_count: 5
-entities:
-  odometer: sensor.example_odometer
-  speed: sensor.example_speed
-  soc: sensor.example_soc
-  ignition: binary_sensor.example_ignition
-  charging: binary_sensor.example_active_charging
-```
-
-[Trips Card configuration](docs/trips-card.md) · [Combined dashboard example](examples/manual-entities.yaml)
+- [Vehicle Card guide](docs/vehicle-card.md)
+- [Vehicle Condition Card guide](docs/condition-card.md)
+- [Vehicle Trips Card guide](docs/trips-card.md)
+- [Manual entity dashboard example](examples/manual-entities.yaml)
 
 ## Troubleshooting
 
@@ -121,3 +145,5 @@ entities:
 ## Credits
 
 Thanks to [sunsetseatime](https://github.com/sunsetseatime), the original Chery car card author for the design and ten embedded Chery Q images, and to subsequent contributors for maintaining the three baseline cards. See [attribution and redistribution status](docs/attribution.md). This is a community project independent of CarLinko and Chery.
+
+See the [MIT licence](LICENSE) for newly authored project code and the attribution guide for bundled source notices and artwork permissions.
