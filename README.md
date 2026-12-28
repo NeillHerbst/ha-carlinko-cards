@@ -4,7 +4,7 @@ CarLinko Cards is a collection of independent Home Assistant vehicle dashboard c
 
 [![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
 
-[Vehicle](#vehicle-card) · [Condition](#vehicle-condition-card) · [Trips](#vehicle-trips-card) · [Install](#installation) · [Examples](#configuration) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
+[Vehicle](#vehicle-card) · [Condition](#vehicle-condition-card) · [Trips](#carlinko-trips-card) · [Install](#installation) · [Examples](#configuration) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
 
 <img src="docs/screenshots/car-home.webp" width="250" alt="Vehicle parked at home"> <img src="docs/screenshots/condition-day.webp" width="250" alt="Condition driveway view"> <img src="docs/screenshots/trips-completed.webp" width="250" alt="Completed trip and recent history">
 
@@ -27,7 +27,7 @@ The **Chery Q EV** is currently the only model with dedicated built-in visuals a
 | Tyre and condition monitoring | With compatible sensors | With compatible sensors, shown on the Chery Q layout |
 | Trip reconstruction | With compatible sensors and Recorder history | With compatible sensors and Recorder history |
 
-Entity availability depends on your vehicle and integration. The underlying cards support configurable Home Assistant entities from different integrations. For another model, use [your own Vehicle Card images](#using-your-own-vehicle-images) or hide imagery. The Condition Card can still report compatible readings, and the Trips Card is vehicle-agnostic.
+Entity availability depends on your vehicle and integration. The underlying cards support configurable Home Assistant entities from different integrations. For another model, use [your own Vehicle Card images](#using-your-own-vehicle-images) or hide imagery. The Condition Card can still report compatible readings, and the CarLinko Trips Card is vehicle-agnostic.
 
 ## Vehicle Card
 
@@ -77,7 +77,7 @@ Choose automatic, daytime or nighttime driveway, or studio. The top-down Chery Q
 
 [Condition settings and thresholds](docs/condition-card.md)
 
-## Vehicle Trips Card
+## CarLinko Trips Card
 
 <img src="docs/screenshots/trips-completed.webp" width="385" alt="Last completed trip and five recent trips">
 <img src="docs/screenshots/trips-current.webp" width="385" alt="Trip in progress with recent completed trips">
@@ -105,7 +105,7 @@ Once the bundle is available on the default branch or in a release, install it a
 1. In Home Assistant 2026.11 or later, open **Settings → Marketplace → Add from link**.
 2. Connect GitHub if prompted, enter `https://github.com/NeillHerbst/ha-carlinko-cards`, then select **Add**. Choose **Dashboard** if asked for the content type.
 3. Open **CarLinko Cards**, select **Install**, then reload the dashboard.
-4. In dashboard edit mode, add **CarLinko Vehicle Card**, **CarLinko Vehicle Condition Card** or **Chery Q Trips Card** and configure it in the visual editor.
+4. In dashboard edit mode, add **CarLinko Vehicle Card**, **CarLinko Vehicle Condition Card** or **CarLinko Trips Card** and configure it in the visual editor.
 
 Marketplace installs one JavaScript module for the collection. If you manage dashboard resources in YAML, add the resource shown in the install dialog. Marketplace serves dashboard resources under `/local/community/`. Older HACS installs can keep working with their existing `/hacsfiles/` URLs. See the [official Marketplace guide](https://www.home-assistant.io/integrations/marketplace/).
 
@@ -145,7 +145,7 @@ cards:
 
 - [Vehicle Card guide](docs/vehicle-card.md)
 - [Vehicle Condition Card guide](docs/condition-card.md)
-- [Vehicle Trips Card guide](docs/trips-card.md)
+- [CarLinko Trips Card guide](docs/trips-card.md)
 - [Manual entity dashboard example](examples/manual-entities.yaml)
 
 ## Using Your Own Vehicle Images

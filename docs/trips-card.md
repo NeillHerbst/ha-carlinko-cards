@@ -1,4 +1,4 @@
-# Vehicle Trips Card
+# CarLinko Trips Card
 
 Use `custom:chery-trips-card` and the unified module in the [installation guide](../README.md#installation). Open Vehicle Sensors, Reconstruction Settings, Display Options or Label Overrides in the visual editor. The card runs in the dashboard and estimates trips from Recorder history. Sensor resolution, delayed telemetry and retention limit the result. External trip-entity mode was removed in the supplied baseline.
 
@@ -12,7 +12,7 @@ Example (replace all example IDs and capacity with actual values):
 
 ```yaml
 type: custom:chery-trips-card
-name: Vehicle Trips
+name: CarLinko Trips Card
 battery_kwh: 42.5
 history_days: 10
 recent_trip_count: 5
@@ -103,7 +103,7 @@ From the repository root, run `npm test` for the mocked Recorder reconstruction 
 
 | Key | Default and values |
 | --- | --- |
-| `name` | Vehicle Trips. |
+| `name` | CarLinko Trips Card. |
 | `device` | Optional. Can discover one CarLinko device automatically. |
 | `entities` | `odometer`, `speed`, `soc`, `ignition`, `charging`. Explicit selections override discovery. |
 | `battery_kwh` | Required positive usable battery capacity. No default. |

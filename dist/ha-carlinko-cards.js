@@ -1007,7 +1007,7 @@
 })();
 
 ;
-/* Chery Q Vehicle Trips Card v0.1.5 — standalone Home Assistant dashboard card.
+/* CarLinko Trips Card v0.1.5 — standalone Home Assistant dashboard card.
  * Historical reconstruction is an estimate, not a continuously recording integration.
  */
 (() => {
@@ -1301,7 +1301,7 @@
     static getConfigElement(){return document.createElement('chery-trips-card-editor')}
     getCardSize(){return 7}getGridOptions(){return {columns:12,min_columns:6}}
     setConfig(input){
-      if(!input||typeof input!=='object')throw Error('Invalid Trips Card configuration');
+      if(!input||typeof input!=='object')throw Error('Invalid CarLinko Trips Card configuration');
       const c=cfg(input);
       // Cosmetic changes must not restart a multi-day history scan in the editor.
       const signature=x=>JSON.stringify(Object.fromEntries(Object.entries(x||{}).filter(([k])=>!['name','labels','display','units','recent_trip_count'].includes(k))));
@@ -1353,7 +1353,7 @@
     }
     render(){
       const c=this._c,d=this._data||{},missing=this.missing();
-      let html='<style>'+CSS+'</style><ha-card><div class="header"><div><div class="title">'+esc(c.name||'Vehicle Trips')+'</div><div class="source">Recorded History · Estimated</div></div>'+'<button data-action="refresh" '+(this._loading||missing.length?'disabled':'')+' aria-label="Refresh history"><ha-icon icon="mdi:refresh"></ha-icon></button></div>';
+      let html='<style>'+CSS+'</style><ha-card><div class="header"><div><div class="title">'+esc(c.name||'CarLinko Trips Card')+'</div><div class="source">Recorded History · Estimated</div></div>'+'<button data-action="refresh" '+(this._loading||missing.length?'disabled':'')+' aria-label="Refresh history"><ha-icon icon="mdi:refresh"></ha-icon></button></div>';
       if(missing.length)html+='<div class="notice warn">Select '+esc(missing.join(', '))+' in the card editor.</div>';
       if(this._error)html+='<div class="notice warn">'+esc(this._error)+'</div>';
       if(this._loading&&!d.trip)html+='<div class="notice">Loading Recorder history…</div>';
@@ -1416,7 +1416,7 @@
   }
   if(!customElements.get('chery-trips-card'))customElements.define('chery-trips-card',TripsCard);
   if(!customElements.get('chery-trips-card-editor'))customElements.define('chery-trips-card-editor',TripsEditor);
-  if(!(window.customCards||[]).some(x=>x.type==='chery-trips-card'))(window.customCards=window.customCards||[]).push({type:'chery-trips-card',name:'Chery Q Trips Card',description:'Vehicle trip statistics from recorded sensor history',preview:true});
+  if(!(window.customCards||[]).some(x=>x.type==='chery-trips-card'))(window.customCards=window.customCards||[]).push({type:'chery-trips-card',name:'CarLinko Trips Card',description:'Vehicle trip statistics from recorded sensor history',preview:true});
   // Test-only CommonJS export. The browser has no module global.
   if(typeof module!=='undefined'&&module.exports)module.exports={VERSION,cfg,findEntities,extractHistory,mergeHistory,reconstruct,summaries,convert,format,formatMetric,formatDate,mergeForm};
 })();
