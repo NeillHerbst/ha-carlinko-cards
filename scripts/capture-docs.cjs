@@ -12,7 +12,7 @@ const bundle = readFileSync('dist/ha-carlinko-cards.js', 'utf8');
 
 async function render(page, kind, variant) {
   await page.goto("about:blank");
-  await page.setContent('<style>body{margin:16px;background:#151719;color:#eee;font:15px system-ui}main{width:408px}</style><main></main>');
+  await page.setContent('<!doctype html><style>body{margin:16px;background:#151719;color:#eee;font:15px system-ui}main{width:408px}</style><main></main>');
   await page.addScriptTag({ content: bundle });
   await page.evaluate(({ kind, variant, icons }) => {
     Date.now = () => Date.UTC(2026, 5, 18, 17, 20);
