@@ -14,7 +14,7 @@ Consumption mode uses `entities.consumption` and `entities.energy_left`, or comp
 
 The charging binary sensor, connector and detailed status distinguish active charging, plugged-in idle, completion and unknown. Explicit off or idle status takes precedence over power. A scoped, valid AC wallbox reading below the threshold can veto a charging indication when meter verification is enabled. It does not apply to DC charging or an out-of-scope home meter. **Charging Settings** configures power source, wallbox scope, target SOC and efficiency. Optional vehicle power and remaining time sensors can supply charging figures.
 
-BLE `at_home` maps on to home and off to away. A custom `location` tracker or binary sensor overrides it. Set `location_on_means_home: false` to invert the custom binary sensor. Unavailable location stays unknown.
+BLE `at_home` maps on to home and off to away. A custom `location` tracker or binary sensor overrides it. Set `location_on_means_home: false` to invert the custom binary sensor. Missing, unknown or unavailable readings leave the location unknown. The badge omits the location suffix and home-only meters stay inactive.
 
 ## Appearance and warnings
 
@@ -137,7 +137,9 @@ The Vehicle Card selects an image in this order.
 1. The specific scene and day/night key, such as `town-night`.
 2. The general scene key, such as `town`.
 3. The custom `default` image.
-4. Matching bundled artwork, when available and enabled.
+4. Matching bundled artwork if enabled, falling back to the parked scene for the same time of day.
+
+When no specific scene applies, the card uses `town` if away and `car` otherwise. Unknown location uses the home artwork for display only. Driving and DC charging still select `road` and `fast`. AC charging uses `plug` only at home. Away from home, a custom `public-ac` image or custom default still takes priority over the bundled parked scene.
 
 Use local URLs beginning with `/local/` or `/media/`. The card validates the URL after selecting the first populated custom key. An invalid URL can therefore block lower-priority custom entries, and a missing file at a valid URL does not trigger another fallback. Remove unused mappings or verify every URL before saving.
 
