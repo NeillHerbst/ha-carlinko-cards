@@ -4,6 +4,19 @@
 
 Use `custom:chery-car-card`. Select a discovered vehicle or map traction battery SOC under `entities.battery` to display the card. Supply a compatible range source for range readings. Speed or movement, ignition or HV state, location and charging inputs enable their respective status indicators. Missing readings remain unknown.
 
+## Vehicle model
+
+Select **Vehicle Model** in **Vehicle Appearance**. `vehicle_model` defaults to `chery_q_ev` and also accepts `jaecoo_j5_ev`. Device selection and sensor overrides remain independent.
+
+```yaml
+type: custom:chery-car-card
+vehicle_model: jaecoo_j5_ev
+```
+
+The J5 EV uses day and night art for home and away. Charging and plugged-in states use the scene for the reported location. Driving uses the away art. If the car is stationary with unknown location, the header stays plain unless you provide a custom image. The artwork never changes the status text. Existing custom images still take priority using the original operational scene keys, such as `plug-night` during home AC charging.
+
+The J5 EV offers **Original Artwork** (`original`) and **Custom**. South African factory finishes are awaiting verification. Switching models falls back to the new pack's default if your preset is unavailable there. A valid custom colour carries across.
+
 ## Range and consumption
 
 **Range Estimation** supports `vehicle` (OEM), `external` (`range_entity`), `consumption` (remaining energy divided by consumption), and `fixed` (`full_range_km` scaled by SOC). Existing YAML with `full_range_km` still selects fixed mode when the method is omitted. An unavailable alternate estimate can fall back to OEM unless `range_fallback: false`. Set `distance_unit` to `auto`, `km`, or `mi`.
@@ -57,7 +70,7 @@ Use `entities.charge_remaining` for positive time remaining under 48 hours. Read
 
 - `device` (or legacy `device_id`) is optional. A unique discoverable device can be selected automatically. In `entities`, valid discovery overrides are `battery`, `range`, `consumption`, `energy_left`, `charge_power`, `charge_remaining`, `connector`, `charging`, `charging_status`, `plugged_in`, `at_home`, `speed`, `moving`, `ignition`, `hv_state`, `odometer`, `last_reading`, `lock`, `boot`, `air_con`, and the `doors` and `windows` lists. Explicit null suppresses discovery for that input.
 - `location`, `range_entity`, `charger_power`, `volts`, `amps`, `charged`, `charge_target`, `message` and `toggle` accept top-level entity IDs or overrides inside `entities`. `location_on_means_home` defaults to true. `toggle_name` defaults to the entity name or **Switch**. The control calls Home Assistant turn-on/off services.
-- `vehicle_colour` defaults to `cream`. Also accepts `purple`, `silver`, `white`, `grey`, `black`, `blue`, `green` and `custom`. Specify `custom_colour` with a quoted six-digit hex value. The editor stores the prior standard colour in `colour_preset`. The original is the fallback on clearing a custom colour without a stored preset.
+- With Chery Q selected, `vehicle_colour` defaults to `cream`. Also accepts `purple`, `silver`, `white`, `grey`, `black`, `blue`, `green` and `custom`. Specify `custom_colour` with a quoted six-digit hex value. The editor stores the prior standard colour in `colour_preset`. The original is the fallback on clearing a custom colour without a stored preset.
 - `images` maps local `/local/` or `/media/` URLs to `default`, or the scene keys `car`, `town`, `road`, `plug`, `fast`, `public-ac` with optional `-day` / `-night` suffixes. Day/night overrides win over the scene key, then the default. Set `image_pack: none` to suppress bundled art or `show_image: false` to hide it all.
 - `consumption_tiles` is an ordered list of `entity`, optional `name`, `decimals` (default 1), `unit` and `icon`. If omitted, automatic mode groups the calculation entity and compatible legacy `tiles`. `consumption_label` defaults to **Primary**, and `consumption_heading` to **Consumption**. An empty heading hides that heading. Generic `tiles` use the same fields, with decimals unspecified by default.
 - `show_charging`, `show_condition`, `show_tiles`, `show_controls`, `show_image`, `show_consumption` and `show_oem_range` default to true. `show_energy` and `show_diagnostics` default to false. `stale_after_minutes` defaults to 0, which disables stale warnings.

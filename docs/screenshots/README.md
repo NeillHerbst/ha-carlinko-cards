@@ -10,3 +10,5 @@ The two editor details were captured separately with the actual Home Assistant f
 2. Make Chromium, Playwright and ImageMagick's `convert` available in your local tooling. Playwright is used only for this documentation task.
 3. Place the named SVGs from [Material Design Icons](https://github.com/Templarian/MaterialDesign/tree/master/svg) in a local directory. The icon names are listed in the capture script.
 4. Run `MDI_DIR=/path/to/svg node scripts/capture-docs.cjs` from the repository root. Set `CHROMIUM` if the executable is outside `/usr/bin/chromium`.
+
+Use `MDI_DIR=/path/to/svg node scripts/capture-docs.cjs --jaecoo` to capture the J5 dashboard gallery and run its layout checks without replacing the Chery Q screenshots. The J5 model selector capture uses genuine Home Assistant frontend 20261223.0 components with synthetic registry data.

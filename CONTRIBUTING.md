@@ -22,3 +22,5 @@ Exercise both single-device and multiple-device configurations. Confirm that cle
 ## Releases
 
 Maintainers update the package version and changelog, rebuild and validate, then push the validated commit and matching semantic version tag once redistribution is cleared. Check the draft release asset and complete a Marketplace custom repository smoke test before considering catalogue submission.
+
+See the [vehicle pack guide](docs/vehicle-packs.md) for adding model assets, paint masks and fallbacks.

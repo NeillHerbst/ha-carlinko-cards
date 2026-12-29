@@ -8,13 +8,14 @@ const icons = {};
 for (const name of ['refresh', 'car-door', 'car-door-lock', 'car-back', 'lock-open-variant', 'fan', 'lock', 'map-marker']) {
   icons[name] = readFileSync(process.env.MDI_DIR + '/' + name + '.svg', 'utf8');
 }
+const jaecoo = process.argv.includes('--jaecoo');
 const bundle = readFileSync('dist/ha-carlinko-cards.js', 'utf8');
 
 async function render(page, kind, variant) {
   await page.goto("about:blank");
   await page.setContent('<!doctype html><style>body{margin:16px;background:#151719;color:#eee;font:15px system-ui}main{width:408px}</style><main></main>');
   await page.addScriptTag({ content: bundle });
-  await page.evaluate(({ kind, variant, icons }) => {
+  await page.evaluate(({ kind, variant, icons, jaecoo }) => {
     Date.now = () => Date.UTC(2026, 5, 18, 17, 20);
     customElements.define('ha-icon', class extends HTMLElement {
       connectedCallback() {
@@ -36,10 +37,10 @@ async function render(page, kind, variant) {
     const hass = { states, themes: { darkMode: true }, config: { time_zone: 'UTC' } };
     let config;
     if (kind === 'car') {
-      const ac = variant === 'ac' || variant === 'idle', dc = variant === 'dc';
+      const ac = variant.startsWith('ac') || variant === 'idle', dc = variant === 'dc';
       add('battery', 72, '%'); add('range', 196, 'km');
-      add('at_home', night || dc || variant === 'driving' ? 'off' : 'on', null, 'binary_sensor');
-      add('charging', variant === 'ac' || dc ? 'on' : 'off', null, 'binary_sensor');
+      add('at_home', (jaecoo ? variant.startsWith('away') : night) || dc || variant === 'driving' ? 'off' : 'on', null, 'binary_sensor');
+      add('charging', variant.startsWith('ac') || dc ? 'on' : 'off', null, 'binary_sensor');
       add('connector', ac ? 'ac' : dc ? 'dc' : 'disconnected');
       add('speed', variant === 'driving' ? 68 : 0, 'km/h');
       add('last_reading', new Date(Date.now() - 180000).toISOString());
@@ -52,7 +53,7 @@ async function render(page, kind, variant) {
         vehicle_colour: ['purple', 'blue', 'custom'].includes(variant) ? variant : 'cream', custom_colour: '#176753',
         consumption_tiles: [['consumption', 'Last 50 km'], ['since_charge', 'Since Charge'], ['week', 'Last 7 Days']].map(([key, name]) => ({entity: entities[key], name, decimals: 1})) };
     } else if (kind === 'condition') {
-      const warnings = variant === 'warnings';
+      const warnings = variant === 'warnings' || jaecoo && variant==='day';
       for (const [index, position] of ['front_left', 'front_right', 'rear_left', 'rear_right'].entries()) {
         add('pressure_' + position, warnings && index === 0 ? 174 : 229 + index * 2, 'kPa');
         add('temperature_' + position, 28 + index, '°C');
@@ -94,11 +95,18 @@ async function render(page, kind, variant) {
       })));
       config = { entities, battery_kwh: 42.5, history_days: 7, recent_trip_count: 5 };
     }
+    if (jaecoo) {
+      config.vehicle_model = 'jaecoo_j5_ev';
+      config.vehicle_colour = variant.startsWith('custom') ? 'custom' : 'original';
+      config.custom_colour = kind==='car' ? '#dde5ee' : '#155bb4';
+      config.name = 'Jaecoo J5 EV';
+      config.show_title = true;
+    }
     const card = document.createElement('chery-' + kind + '-card');
     card.setConfig(config);
     document.querySelector('main').append(card);
     card.hass = hass;
-  }, { kind, variant, icons });
+  }, { kind, variant, icons, jaecoo });
 }
 
 (async () => {
@@ -107,7 +115,11 @@ async function render(page, kind, variant) {
     const page = await browser.newPage({ viewport: { width: 440, height: 1050 }, deviceScaleFactor: 2, timezoneId: 'UTC' });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    const groups = {
+    const groups = jaecoo ? {
+      car: {home:'Parked · Home', 'home-night':'Parked · Home', 'away-day':'Parked · Away',
+        'ac-night':'Charging · AC · Home', driving:'On the Road', 'custom-night':'Parked · Home'},
+      condition: {day:'Window Open', night:'Front Left', studio:'Front Left', custom:'Front Left'}
+    } : {
       car: { home: 'Door Open', 'away-night': 'Parked · Away', ac: 'Range Added', idle: 'Plugged In · Not Charging', dc: 'Charging · DC', driving: 'On the Road', purple: 'Parked', blue: 'Parked', custom: 'Parked' },
       condition: { day: 'Front Left', night: 'Front Left', studio: 'Front Left', custom: 'Front Left', warnings: 'Window Open' },
       trips: { completed: 'Completed', current: 'In Progress', reduced: '~' }
@@ -120,11 +132,11 @@ async function render(page, kind, variant) {
         const content = await card.locator('ha-card').innerText();
         assert.ok(content.toLowerCase().includes(expected.toLowerCase()), kind + '/' + variant + ': ' + content);
         if (kind === 'trips') assert.equal(await card.locator('tbody tr').count(), 5);
-        if (kind === 'car' && ['purple','blue','custom'].includes(variant)) await card.locator('canvas').waitFor();
+        if (kind === 'car' && (variant.startsWith('custom') || ['purple','blue'].includes(variant))) await card.locator('canvas').waitFor();
         await card.evaluate(async el => { await Promise.all([...el.shadowRoot.querySelectorAll('img')].map(img => img.decode())); });
         if (kind === 'condition' && variant === 'custom') await card.locator('img[src^="data:image/png"]').waitFor();
         const png = await card.locator('ha-card').screenshot({ animations: 'disabled' });
-        execFileSync('convert', ['png:-', '-quality', '90', 'docs/screenshots/' + kind + '-' + variant + '.webp'], { input: png });
+        execFileSync('convert', ['png:-', '-quality', '90', 'docs/screenshots/' + (jaecoo?'j5-':'') + kind + '-' + variant + '.webp'], { input: png });
         if (variant === 'completed') assert.equal(await card.locator('.title').innerText(), 'Vehicle Trips');
         await card.evaluate(el => {
           const config = { ...el._c, name: 'An exceptionally long dashboard title for a family vehicle', show_title: true };
@@ -159,6 +171,7 @@ async function render(page, kind, variant) {
       }
     }
     assert.deepEqual(errors, []);
-    console.log('17 captures, 170 layout and theme checks passed');
+    const count=Object.values(groups).reduce((total,scenes)=>total+Object.keys(scenes).length,0);
+    console.log(count+' captures, '+count*10+' layout and theme checks passed');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

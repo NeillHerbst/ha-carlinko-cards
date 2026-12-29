@@ -1,6 +1,6 @@
 # CarLinko Cards
 
-CarLinko Cards is a collection of independent Home Assistant vehicle dashboard cards for EV status, condition and trips. The cards work with CarLinko and other vehicle integrations, with dedicated visuals for the Chery Q EV. Install one dashboard resource through Home Assistant Marketplace, then configure each card separately.
+CarLinko Cards is a collection of independent Home Assistant vehicle dashboard cards for EV status, condition and trips. The cards work with CarLinko and other vehicle integrations, with dedicated visuals for the Chery Q EV and Jaecoo J5 EV. Install one dashboard resource through Home Assistant Marketplace, then configure each card separately.
 
 [![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
 
@@ -17,17 +17,20 @@ Screenshots show the current cards rendered in Chromium with fictional telemetry
 
 ## Supported Vehicles
 
-The **Chery Q EV** is currently the only model with dedicated built-in visuals across the Vehicle Card and Vehicle Condition Card. That includes side-view parked, driving and charging scenes, day and night imagery, a top-down view, vehicle-specific paint recolouring and door/window marker positions, and scene-specific lighting, reflections and shadows.
-
-| Feature | Chery Q EV | Other compatible EVs |
+| Built-in artwork | Chery Q EV | Jaecoo J5 EV |
 | --- | --- | --- |
-| Vehicle status, charging, range and consumption | With compatible entities | With compatible entities |
-| Dedicated built-in side-view and top-down artwork, paint masks and marker layout | Available | No model-specific visuals yet |
-| Custom Vehicle Card images | Available | Available |
-| Tyre and condition monitoring | With compatible sensors | With compatible sensors, shown on the Chery Q layout |
-| Trip reconstruction | With compatible sensors and Recorder history | With compatible sensors and Recorder history |
+| Home and away scenes | Day and night | Day and night |
+| Driving and charging | Dedicated scenes where supported | Uses the home or away scene. Driving uses the away scene. |
+| Top-down Condition Card | Driveway day/night and studio | Driveway day/night and studio, with J5-specific marker positions |
+| Paint | Existing Chery presets and custom | Original Artwork and custom |
 
-Entity availability depends on your vehicle and integration. All three cards accept compatible Home Assistant entities through manual mapping. For another model, use [your own Vehicle Card images](#using-your-own-vehicle-images) or hide the imagery. The Vehicle Condition Card displays compatible readings on the built-in Chery Q top-down view. The CarLinko Trips Card is vehicle-agnostic and works with compatible EV sensors that have Recorder history.
+Choose **Vehicle Model** under **Vehicle Appearance** separately on each image card. The same choice can be set in YAML with `vehicle_model: jaecoo_j5_ev`. Existing cards default to the Chery Q EV. The model affects artwork and paint. The Home Assistant device and sensor mappings still control vehicle status, charging, range and condition.
+
+For another vehicle, use [your own Vehicle Card images](#using-your-own-vehicle-images) or hide the imagery. The Trips Card uses compatible EV sensors with Recorder history regardless of model. See the [J5 gallery and vehicle pack guide](docs/vehicle-packs.md) for the new scenes, model selector and contribution details.
+
+<img src="docs/screenshots/j5-car-home.webp" width="250" alt="Jaecoo J5 EV parked at home in daylight">
+<img src="docs/screenshots/j5-car-ac-night.webp" width="250" alt="Jaecoo J5 EV actively charging while using the home night artwork">
+<img src="docs/screenshots/j5-condition-custom.webp" width="250" alt="Jaecoo J5 EV top-down in the studio with custom blue paint">
 
 ## CarLinko Vehicle Card
 
@@ -168,7 +171,7 @@ Open **Vehicle Appearance** on either image card and select **Custom** under **V
 Add your own Vehicle Card imagery in the dashboard YAML editor. One default image can cover every state. You can also add different images for parked, driving or charging scenes in daylight and at night.
 
 1. Create `/config/www/vehicle-images/` and copy your image there. Home Assistant serves it under `/local/vehicle-images/`.
-2. Open the Vehicle Card in dashboard edit mode and switch to the YAML editor. Add the image settings below alongside your existing device and sensor settings. Use `image_pack: none` to disable the bundled Chery Q artwork.
+2. Open the Vehicle Card in dashboard edit mode and switch to the YAML editor. Add the image settings below alongside your existing device and sensor settings. Use `image_pack: none` to disable the selected model’s bundled artwork.
 3. Save the card and reload the dashboard.
 
 ```yaml
@@ -178,7 +181,7 @@ images:
   default: /local/vehicle-images/my-car.webp
 ```
 
-No JavaScript edits or rebuild are needed. The [custom image guide](docs/vehicle-card.md#using-your-own-vehicle-images) covers setup, supported keys and fallback order. Custom replacement imagery is available for the Vehicle Card. The Condition Card still uses its built-in Chery Q view.
+No JavaScript edits or rebuild are needed. The [custom image guide](docs/vehicle-card.md#using-your-own-vehicle-images) covers setup, supported keys and fallback order. Custom replacement imagery is available for the Vehicle Card. The Condition Card uses the built-in view for its selected model.
 
 ## Requesting Additional Vehicle Support
 

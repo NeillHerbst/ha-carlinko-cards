@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added the Jaecoo J5 EV artwork pack and a Vehicle Model selector on both image cards.
+- Kept Chery Q EV as the default. Jaecoo driving and charging still report live status while using location and lighting scenes.
+
 ## v0.1.0
 
 ### Added
