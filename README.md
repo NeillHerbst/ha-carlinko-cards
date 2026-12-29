@@ -192,11 +192,22 @@ Use **Show Card Title** and **Card Title** in each editor, or set `show_title` a
 
 Open **Vehicle Appearance** on either image card and select **Custom** under **Vehicle Colour**. The Home Assistant colour wheel appears directly below the selector. Adjust brightness or use **Clear Custom Colour** to return to your previous preset. The cards follow Home Assistant theme colours while retaining the original photographic lighting.
 
-<p align="center">
-  <img src="docs/screenshots/editor-sensors.webp" width="48%" alt="Sensor Overrides with a manual battery selection and automatically discovered range">
-  <img src="docs/screenshots/editor-colour.webp" width="48%" alt="Custom title and native colour wheel directly below Vehicle Colour">
-  <br><em>Sensor overrides · Native colour picker</em>
-</p>
+<table>
+  <tr>
+    <td width="33%" align="center" valign="top">
+      <a href="docs/screenshots/editor-discovery.webp"><img src="docs/screenshots/editor-discovery.webp" width="100%" alt="Discovered Jaecoo J5 EV device and collapsed configuration groups"></a><br>
+      Device discovery
+    </td>
+    <td width="33%" align="center" valign="top">
+      <a href="docs/screenshots/editor-sensors.webp"><img src="docs/screenshots/editor-sensors.webp" width="100%" alt="Manual battery selection with automatically discovered range and usable energy"></a><br>
+      Sensor overrides
+    </td>
+    <td width="33%" align="center" valign="top">
+      <a href="docs/screenshots/editor-colour.webp"><img src="docs/screenshots/editor-colour.webp" width="100%" alt="Jaecoo J5 EV model selector, native colour wheel and brightness control"></a><br>
+      Model and colour
+    </td>
+  </tr>
+</table>
 
 ## Using your own vehicle images
 

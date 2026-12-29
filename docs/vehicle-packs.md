@@ -33,4 +33,4 @@ The build embeds these WebPs into the single dashboard JavaScript resource. The 
 <img src="screenshots/j5-condition-night.webp" width="285" alt="Top-down J5 EV on the nighttime driveway">
 <img src="screenshots/j5-condition-studio.webp" width="285" alt="Top-down J5 EV in the studio">
 <img src="screenshots/j5-condition-custom.webp" width="285" alt="Custom blue paint in the Condition Card studio">
-<img src="screenshots/j5-model-selector.webp" width="285" alt="Home Assistant Vehicle Model selector with Jaecoo J5 EV selected">
+<img src="screenshots/editor-colour.webp" width="285" alt="Jaecoo J5 EV model selection and custom colour picker">

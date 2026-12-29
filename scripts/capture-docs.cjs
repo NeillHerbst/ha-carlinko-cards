@@ -102,6 +102,10 @@ async function render(page, kind, variant) {
       config.name = 'Jaecoo J5 EV';
       config.show_title = true;
     }
+    if (kind === 'car' && !jaecoo) {
+      config.show_title = true;
+      config.name = 'Chery Q EV';
+    }
     const card = document.createElement('chery-' + kind + '-card');
     card.setConfig(config);
     document.querySelector('main').append(card);
@@ -135,7 +139,15 @@ async function render(page, kind, variant) {
         if (kind === 'car' && (variant.startsWith('custom') || ['purple','blue'].includes(variant))) await card.locator('canvas').waitFor();
         await card.evaluate(async el => { await Promise.all([...el.shadowRoot.querySelectorAll('img')].map(img => img.decode())); });
         if (kind === 'condition' && variant === 'custom') await card.locator('img[src^="data:image/png"]').waitFor();
-        const png = await card.locator('ha-card').screenshot({ animations: 'disabled' });
+        // Extend the capture below the card with the host background. Shared
+        // overview images use the same canvas as their individual galleries.
+        const bounds = await card.locator('ha-card').boundingBox();
+        const charging = kind === 'car' && ['idle','ac','dc'].includes(variant);
+        const j5Comparison = jaecoo && (kind === 'car' || variant === 'custom');
+        const height = charging || j5Comparison ? 627 : 579;
+        assert.equal(bounds.width, 408);
+        assert.ok(bounds.height <= height, kind + '/' + variant + ' exceeds the gallery canvas');
+        const png = await page.screenshot({ clip: { ...bounds, height }, animations: 'disabled' });
         execFileSync('convert', ['png:-', '-quality', '90', 'docs/screenshots/' + (jaecoo?'j5-':'') + kind + '-' + variant + '.webp'], { input: png });
         if (variant === 'completed') assert.equal(await card.locator('.title').innerText(), 'Vehicle Trips');
         await card.evaluate(el => {
