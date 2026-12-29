@@ -1,5 +1,18 @@
 # Changelog
 
+## v0.2.0-rc2
+
+RC2 updates the documentation for the Chery Q EV and Jaecoo J5 EV. The dashboard bundle is identical to RC1. Existing RC1 users can keep their current installation and YAML.
+
+### Changed
+
+- Aligned the README screenshot galleries and made card titles consistent across comparisons.
+- Added dark-theme Home Assistant editor previews for device discovery, automatic and manual sensor selection, and vehicle model and paint selection.
+
+### Testing this candidate
+
+In HACS, open **CarLinko Cards → Download** (or **Redownload**), expand **Need a different version?** and select **v0.2.0-rc2**. Reload your dashboard. For manual installation, use the attached `ha-carlinko-cards.js` module. **v0.1.0** remains the latest stable release.
+
 ## v0.2.0-rc1
 
 This release candidate adds Jaecoo J5 EV visuals to the Vehicle and Vehicle Condition cards. **v0.1.0 remains the stable release.**

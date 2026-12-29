@@ -2,7 +2,7 @@
 
 Install one Home Assistant dashboard resource for three independent cards. Check EV range and charging, monitor tyres and doors, or reconstruct recent trips from Recorder history. Connect CarLinko or map compatible sensors from another vehicle integration.
 
-**[v0.2.0-rc1](CHANGELOG.md#v020-rc1)** adds Jaecoo J5 EV artwork alongside the Chery Q EV. [Try the candidate in HACS](#hacs) or stay on **v0.1.0** for the stable version.
+**[v0.2.0-rc2](CHANGELOG.md#v020-rc2)** includes Jaecoo J5 EV artwork alongside the Chery Q EV. [Try the candidate in HACS](#hacs) or stay on **v0.1.0** for the stable version.
 
 [![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
 
@@ -137,7 +137,7 @@ Marketplace installs one JavaScript module for the collection. If you manage das
 
 1. For a first install, open **HACS → ⋮ → Custom repositories**. Add `https://github.com/NeillHerbst/ha-carlinko-cards` as **Dashboard**.
 2. Open **CarLinko Cards** and select **Download**, or **⋮ → Redownload** for an existing installation.
-3. For the stable release, select **v0.1.0**. To test the J5 artwork, open **Need a different version?** and select **v0.2.0-rc1** in the version list.
+3. For the stable release, select **v0.1.0**. To test the J5 artwork, open **Need a different version?** and select **v0.2.0-rc2** in the version list.
 4. Confirm the download and reload the browser. If you manage resources in YAML, use the JavaScript module URL shown by HACS, normally `/hacsfiles/ha-carlinko-cards/ha-carlinko-cards.js`.
 5. To return to stable, repeat the download with **v0.1.0**. The stable version has Chery Q artwork only.
 
@@ -146,7 +146,7 @@ Marketplace installs one JavaScript module for the collection. If you manage das
 1. Download `ha-carlinko-cards.js` from [GitHub Releases](https://github.com/NeillHerbst/ha-carlinko-cards/releases) or use the [bundle from this branch](dist/ha-carlinko-cards.js).
 2. Copy it to `/config/www/ha-carlinko-cards.js`.
 3. Open **Settings → Dashboards → Resources**. Enable Advanced Mode in your profile if Resources is hidden.
-4. Add `/local/ha-carlinko-cards.js?v=0.2.0-rc1` as a **JavaScript module**. Match the version to your download.
+4. Add `/local/ha-carlinko-cards.js?v=0.2.0-rc2` as a **JavaScript module**. Match the version to your download.
 5. Reload the dashboard, then add and configure a card using the examples below.
 
 ### Migrate from standalone cards
