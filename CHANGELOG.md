@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Both vehicle packs now show parked artwork when no dedicated scene applies. Unknown location uses the home image without adding a location suffix or enabling a home-only meter.
+
 ## v0.2.0-rc2
 
 RC2 updates the documentation for the Chery Q EV and Jaecoo J5 EV. The dashboard bundle is identical to RC1. Existing RC1 users can keep their current installation and YAML.
