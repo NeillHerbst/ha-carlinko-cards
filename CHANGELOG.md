@@ -12,6 +12,7 @@
 - The Trips Card discovers the ha-carlinko battery sensor from its translation key, so renamed or translated entity IDs work.
 - The Trips Card recognises the `charge_complete`, `charge_canceled`, `stop_charging` and `hot_charging` states, and keeps trips that start in the same update that ends a charge.
 - Both vehicle packs now show parked artwork when no dedicated scene applies. Unknown location uses the home image without adding a location suffix or enabling a home-only meter.
+- The Vehicle Card image fades into the card in light themes too, with the same fade height as the Condition Card, which stays below the wheels. Neither card shows a thin line under the image.
 
 ## v0.2.0-rc2
 
