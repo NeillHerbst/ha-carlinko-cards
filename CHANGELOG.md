@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added the Jaecoo J5 EV artwork pack and a Vehicle Model selector on both image cards.
+- Refined all five J5 paint masks and added White, Silver and Black display colours to both cards.
 - Kept Chery Q EV as the default. Jaecoo driving and charging still report live status while using location and lighting scenes.
 
 ## v0.1.0

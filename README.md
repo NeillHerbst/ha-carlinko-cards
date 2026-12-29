@@ -22,7 +22,7 @@ Screenshots show the current cards rendered in Chromium with fictional telemetry
 | Home and away scenes | Day and night | Day and night |
 | Driving and charging | Dedicated scenes where supported | Uses the home or away scene. Driving uses the away scene. |
 | Top-down Condition Card | Driveway day/night and studio | Driveway day/night and studio, with J5-specific marker positions |
-| Paint | Existing Chery presets and custom | Original Artwork and custom |
+| Paint | Existing Chery presets and custom | Original Artwork, White, Silver, Black and Custom |
 
 Choose **Vehicle Model** under **Vehicle Appearance** separately on each image card. The same choice can be set in YAML with `vehicle_model: jaecoo_j5_ev`. Existing cards default to the Chery Q EV. The model affects artwork and paint. The Home Assistant device and sensor mappings still control vehicle status, charging, range and condition.
 

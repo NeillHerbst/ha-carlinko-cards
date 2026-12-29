@@ -98,7 +98,7 @@ async function render(page, kind, variant) {
     if (jaecoo) {
       config.vehicle_model = 'jaecoo_j5_ev';
       config.vehicle_colour = variant.startsWith('custom') ? 'custom' : 'original';
-      config.custom_colour = kind==='car' ? '#dde5ee' : '#155bb4';
+      config.custom_colour = kind==='car' ? '#103771' : '#155bb4';
       config.name = 'Jaecoo J5 EV';
       config.show_title = true;
     }

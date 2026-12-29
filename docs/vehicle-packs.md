@@ -8,7 +8,7 @@ To contribute a model, pick a unique identifier, provide redistributable side an
 
 ## Jaecoo artwork and paint
 
-The five supplied images are AI-generated visual approximations. The images are independent of the manufacturer. The J5 selector uses the original artwork and supports custom paint. South African factory EV names and finishes have not been verified against a manufacturer or distributor source, so the pack does not list factory presets.
+The five supplied images are AI-generated approximations. Choose **Original Artwork** to keep the supplied colours, **White**, **Silver** or **Black** for a standard display colour, or **Custom** for the colour picker. These options do not represent verified factory finishes.
 
 | Asset | Dimensions | Bytes |
 | --- | --- | ---: |
@@ -19,7 +19,7 @@ The five supplied images are AI-generated visual approximations. The images are 
 | Transparent top view | 425 × 850 | 47,486 |
 | **WebP total** | | **402,110** |
 
-The build embeds these WebPs into the single dashboard JavaScript resource, growing it from 1,624,624 to 2,170,777 bytes (+546,153 bytes, 33.6%). The same top view is used in all three Condition Card backgrounds. Mask paths are compact vector data traced against each scene. No extra dashboard resources or runtime image requests are needed.
+The build embeds these WebPs into the single dashboard JavaScript resource. The same top view is used in all three Condition Card backgrounds. Mask paths are compact vector data traced against each scene. No extra dashboard resources or runtime image requests are needed.
 
 ## Jaecoo gallery
 
@@ -28,7 +28,7 @@ The build embeds these WebPs into the single dashboard JavaScript resource, grow
 <img src="screenshots/j5-car-away-day.webp" width="285" alt="Parked away from home">
 <img src="screenshots/j5-car-ac-night.webp" width="285" alt="Active AC charging with the home night scene">
 <img src="screenshots/j5-car-driving.webp" width="285" alt="Driving with the away scene">
-<img src="screenshots/j5-car-custom-night.webp" width="285" alt="Light custom paint on the home night scene">
+<img src="screenshots/j5-car-custom-night.webp" width="285" alt="Dark blue custom paint on the home night scene">
 <img src="screenshots/j5-condition-day.webp" width="285" alt="Daytime driveway showing door, window, boot and tyre warnings">
 <img src="screenshots/j5-condition-night.webp" width="285" alt="Top-down J5 EV on the nighttime driveway">
 <img src="screenshots/j5-condition-studio.webp" width="285" alt="Top-down J5 EV in the studio">

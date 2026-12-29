@@ -43,27 +43,69 @@ const vehiclePacks = (() => {
     ['blue', 'Blue', '#427cb6'],
     ['green', 'Green', '#679889']
   ];
-  // Each trace is in the coordinate system of its own reference image.
-  // Bodywork is painted in isolated regions to protect glass, lights, trim,
-  // emblems, tyres and wheel arches. Exclusions cut out handles and mirrors.
-  const sideMask = (paint, exclude) => ({ width:630, height:354, paint, exclude });
+  const j5Colours = [
+    ['original', 'Original Artwork', '#d3d0c9'],
+    ['white', 'White', '#fafafa'],
+    ['silver', 'Silver', '#b4bdc6'],
+    ['black', 'Black', '#191c21']
+  ];
+
+  // Trace the painted silhouette around the arches, lamps and lower trim.
+  // The two home frames share panel geometry but have different A-pillars.
+  const sideMask = paint => ({ width:630, height:354, paint });
+  const homeBody = `
+    M39 194 L43 185 L48 185 L49 189 L80 186 L97 181 L106 173 L45 179
+    Q55 162 157 155 L173 157 L195 158 L476 151 L572 149 L583 159
+    L549 160 L558 176 L586 176 L586 211 L589 219 L589 230 L582 232
+    L576 238 L550 242 C537 171 433 180 429 254 L226 256 L209 258 L198 258
+    C190 170 80 173 75 259 L55 258 L60 252 L59 208 L56 206 L57 244 L39 243 Z
+    M208 149 Q210 134 230 133 Q238 133 239 143 L217 145 L217 148 Z
+    M248 100 Q263 88 310 89 Q435 87 502 91 L519 87 L518 92 Q552 95 559 100
+    L532 105 L518 100 Q405 95 269 98 Z`;
   const j5Masks = {
-    'car-day':sideMask(
-      'M45 176 Q68 161 161 158 L199 157 L197 164 L107 171 Q67 171 45 176 Z M46 192 L99 180 L110 172 L193 162 L193 225 Q177 192 145 189 Q102 184 82 220 L77 250 L60 249 L60 205 L44 205 Z M194 160 L344 154 L339 252 L198 253 Z M344 154 L474 152 L476 188 Q442 207 435 251 L339 252 Z M477 152 L564 151 L548 160 L555 178 L586 179 L587 229 L572 240 L550 241 Q543 201 517 193 L480 189 Z M207 131 L258 98 Q280 88 337 90 L513 91 L552 97 L549 102 L518 100 L322 96 Q282 96 263 102 L216 131 Z',
-      'M298 169 L335 167 L335 183 L298 185 Z M434 166 L472 164 L474 181 L433 182 Z'),
-    'car-night':sideMask(
-      'M46 176 Q67 163 164 157 L198 156 L191 165 L98 172 Z M44 193 L92 182 L111 172 L189 162 L191 232 Q174 194 141 193 Q105 189 87 219 L80 252 L63 250 L64 205 L43 206 Z M191 162 L344 154 L338 252 L197 253 Z M344 154 L474 152 L477 190 Q444 202 435 253 L338 252 Z M477 152 L563 150 L549 160 L556 178 L584 178 L588 232 L567 239 L550 240 Q541 204 515 194 L482 191 Z M213 132 L267 96 Q292 88 337 91 L510 92 L552 97 L551 103 L512 100 L335 97 Q287 96 267 102 L220 131 Z',
-      'M296 170 L333 168 L333 185 L296 187 Z M433 166 L470 165 L474 183 L433 183 Z'),
-    'town-day':sideMask(
-      'M54 177 Q87 164 171 160 L197 159 L188 165 L110 172 Z M52 196 L99 184 L115 174 L192 163 L195 222 Q172 192 143 191 Q111 188 94 219 L84 250 L69 248 L70 213 L51 213 Z M195 162 L341 155 L335 252 L200 254 Z M341 155 L474 154 L474 189 Q438 203 425 252 L335 252 Z M474 154 L550 153 L538 161 L546 179 L573 181 L579 233 L560 242 L541 242 Q533 205 511 194 L478 190 Z M214 132 L282 94 L324 92 L492 94 L550 100 L543 105 L505 102 L329 99 L282 100 L224 133 Z',
-      'M297 170 L335 167 L333 185 L297 187 Z M428 168 L466 165 L470 183 L427 185 Z'),
-    'town-night':sideMask(
-      'M54 180 Q83 166 165 162 L196 160 L188 167 L108 174 Z M49 198 L102 186 L116 176 L192 165 L195 225 Q170 194 141 194 Q108 190 90 221 L81 250 L67 247 L68 213 L49 212 Z M195 163 L340 158 L335 252 L200 254 Z M340 158 L478 154 L477 192 Q438 204 428 253 L335 252 Z M478 154 L553 155 L542 163 L551 181 L580 183 L583 234 L565 243 L544 243 Q535 207 513 195 L481 192 Z M216 133 L266 100 L303 96 L487 97 L549 103 L545 109 L497 105 L314 102 L273 105 L227 133 Z',
-      'M297 172 L335 169 L333 187 L297 189 Z M431 169 L471 167 L472 184 L430 187 Z'),
+    'car-day':sideMask(homeBody+' M171 157 Q212 122 250 99 L262 98 L179 158 Z'),
+    'car-night':sideMask(homeBody+' M171 157 Q208 125 249 100 L254 100 L175 158 Z'),
+    'town-day':sideMask(`
+      M47 197 L52 187 L55 187 L57 191 L88 188 L104 183 L113 176 L52 182
+      Q67 163 159 158 L176 160 Q214 128 255 102 Q268 93 300 93 Q396 90 494 94
+      L511 90 L510 95 L549 101 L550 104 L526 109 L509 104 Q402 100 268 102
+      L182 161 L199 161 L565 153 L576 163 L541 163 L551 180 L579 180 L580 215
+      L582 233 L574 235 L567 241 L544 245 C530 176 430 179 425 257
+      L233 258 L202 260 C194 174 86 176 83 261 L62 260 L68 253 L67 210
+      L64 208 L65 247 L47 246 Z
+      M211 153 Q213 139 233 137 Q242 137 242 147 L220 149 L220 152 Z`),
+    'town-night':sideMask(`
+      M46 197 L50 189 L54 189 L56 193 L87 190 L103 185 L112 178 L51 184
+      Q65 166 158 160 L175 162 Q217 127 260 102 Q273 95 309 95 Q407 93 497 96
+      L515 92 L514 97 L557 104 L557 106 L535 110 L518 106 Q400 102 264 105
+      L180 163 L198 164 L569 155 L582 166 L546 166 L555 182 L585 182 L585 213
+      L588 223 L587 234 L579 236 L573 242 L547 246 C533 176 434 182 429 257
+      L224 258 L200 260 C192 174 84 177 81 261 L61 260 L66 253 L65 212
+      L63 210 L64 247 L46 246 Z
+      M210 155 Q212 141 232 139 Q241 139 240 149 L219 151 L219 154 Z`),
+    // Transparency clips the outer contour. Cut the glass and trim out of
+    // continuous bodywork so narrow painted strips survive downscaling.
     top:{
       width:425, height:850,
-      paint:'M108 42 Q211 33 315 42 Q354 48 375 75 Q389 109 387 173 L382 222 L369 229 L360 210 Q343 185 212 183 Q90 184 58 211 L53 228 L46 218 L37 183 Q33 118 47 77 Q68 54 108 42 Z M97 374 Q212 359 328 374 L320 405 Q315 394 298 391 L133 391 Q114 391 110 407 L111 689 L100 720 Z M314 401 L327 398 L324 720 L312 685 Z M107 697 Q119 705 133 705 L292 705 Q304 705 314 697 L318 743 Q211 753 108 743 Z M91 748 Q211 761 332 748 L327 774 Q209 793 97 775 Z M40 332 L49 329 L48 735 L59 788 L58 804 L46 783 L35 724 Z M377 328 L387 332 L391 724 L378 783 L367 805 L365 788 L376 735 Z M79 828 Q206 847 345 828 L335 837 Q213 853 90 837 Z',
-      exclude:'M199 702 L224 702 L226 739 L199 740 Z'
+      paint:`M37 83 Q48 29 104 13 Q146 3 212 5 Q280 3 321 13 Q377 29 388 83
+        L400 271 L400 750 L380 808 L351 825 Q327 829 303 830 L313 834
+        L376 824 Q359 851 212 851 Q66 851 49 824 L112 834 L122 830 Q98 829 74 825
+        L45 808 L25 750 L25 271 Z
+        M4 320 Q6 296 19 291 L45 278 Q52 278 46 302 L12 315 Z
+        M421 320 L413 315 L379 302 Q373 278 380 278 L406 291 Q419 296 421 320 Z`,
+      exclude:`
+        M47 82 Q52 48 119 25 L111 41 Q55 58 47 82 Z
+        M378 82 Q373 48 306 25 L314 41 Q370 58 378 82 Z
+        M53 235 Q58 206 84 200 Q129 185 212 185 Q296 185 341 200 Q367 206 372 235
+        L372 276 L378 278 L378 306 L373 322 L373 645 Q370 779 354 801
+        Q348 817 212 817 Q77 817 71 801 Q55 779 52 645 L52 322 L47 306 L47 278 L53 276 Z`,
+      // Painted roof inside the continuous window surround.
+      roof:`M91 387 Q91 371 97 371 Q212 354 328 371 Q334 371 334 387
+        L334 724 L337 743 Q336 773 325 777 Q315 786 212 786 Q110 786 100 777
+        Q89 773 88 743 L91 724 Z`,
+      roofTrim:`M117 413 Q117 396 133 396 L292 396 Q308 396 308 413 L308 682
+        Q308 698 292 698 L133 698 Q117 698 117 682 Z
+        M98 402 H103 L105 729 H99 Z M322 402 H327 L326 729 H320 Z`
     }
   };
   const j5Scenes = Object.fromEntries(Object.entries(j5Masks).filter(([key])=>key!=='top').map(([key, mask]) =>
@@ -137,7 +179,7 @@ const vehiclePacks = (() => {
       side:{
         images:j5Scenes,
         defaultColour:'original',
-        colours:[['original', 'Original Artwork', '#d3d0c9']],
+        colours:j5Colours,
         fallback({ driving, location, lighting }){
           const scene=driving||location==='away'?'town':location==='home'?'car':null;
           return scene ? scene+'-'+lighting : null;
@@ -147,7 +189,7 @@ const vehiclePacks = (() => {
         day:j5Top,
         night:j5Top,
         defaultColour:'original',
-        colours:[['original', 'Original Artwork', '#d3d0c9']],
+        colours:j5Colours,
         layout:'--vehicle-width:35%;--vehicle-height:91%;--front-tyres:14%;--rear-tyres:12%;--marker-edge:67%;--boot-bottom:0%',
         markerRows:[40, 58],
         nightFilter:'brightness(.81) saturate(.90)'
@@ -214,9 +256,15 @@ const vehiclePacks = (() => {
     ctx.save();
     ctx.scale(width/mask.width,height/mask.height);
     ctx.fillStyle='#fff';
-    ctx.fill(new Path2D(mask.paint));
-    ctx.globalCompositeOperation='destination-out';
-    if(mask.exclude)ctx.fill(new Path2D(mask.exclude));
+    for(const [paint,cutout] of [[mask.paint,mask.exclude],[mask.roof,mask.roofTrim]]){
+      if(!paint)continue;
+      ctx.globalCompositeOperation='source-over';
+      ctx.fill(new Path2D(paint));
+      if(cutout){
+        ctx.globalCompositeOperation='destination-out';
+        ctx.fill(new Path2D(cutout));
+      }
+    }
     ctx.restore();
     const coverage=ctx.getImageData(0,0,width,height).data;
     ctx.clearRect(0,0,width,height);
@@ -229,11 +277,14 @@ const vehiclePacks = (() => {
       if(!coverage[i+3]||!data[i+3])continue;
       const luminance=.299*data[i]+.587*data[i+1]+.114*data[i+2];
       const strength=coverage[i+3]/255*clamp((luminance-32)/58);
-      const shade=luminance/220;
-      const highlight=.77*clamp((luminance-179)/68)**2;
+      // Keep the diffuse white body colour out of the specular layer.
+      // A gentle shoulder preserves detail on lighter paint.
+      const shade=luminance/222;
+      const highlight=.55*clamp((luminance-201)/54)**2;
       for(let channel=0;channel<3;channel++){
         const ambient=(data[i+channel]-luminance)*(night ? .08 : .24);
-        const target=rgb[channel]*shade;
+        const base=rgb[channel];
+        const target=base*shade-Math.max(0,shade-1)*Math.max(0,base-180)*2.5;
         const painted=target+(luminance-target)*highlight+ambient;
         data[i+channel]+=strength*(painted-data[i+channel]);
       }

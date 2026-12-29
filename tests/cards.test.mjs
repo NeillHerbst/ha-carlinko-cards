@@ -394,7 +394,7 @@ for (const name of names.slice(0,2)) {
     editor.setConfig(saved);
     assert.equal(field('vehicle_model').data.vehicle_model,model);
     const choices = field('vehicle_colour').schema[0].selector.select.options;
-    assert.deepEqual(Array.from(choices, x=>x.value),['original','custom']);
+    assert.deepEqual(Array.from(choices, x=>x.value),['original','white','silver','black','custom']);
     edit('vehicle_colour','custom');
     editor.setConfig({...events.at(-1),custom_colour:'#124578'});
     edit('vehicle_model','chery_q_ev');
