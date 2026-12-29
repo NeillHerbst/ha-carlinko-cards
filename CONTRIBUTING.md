@@ -7,9 +7,9 @@ Community contributions are welcome, including new vehicle support and artwork, 
 3. Create a feature branch based on `dev`.
 4. Make and test the changes. With Node.js 24, run `npm run build`, `npm run check` and `npm test`. If you edit a card in `src/`, include the regenerated `dist/` bundle.
 5. Update the relevant guides and examples.
-6. Open a pull request targeting `dev`. Direct pull requests to `main` are outside the contribution workflow.
+6. Target `dev` with pull requests, including new features and vehicle support. Do not open pull requests directly against `main`.
 
-Preserve existing custom card and editor identifiers, maintain backwards compatibility where practical, and follow the existing visual design. Avoid unnecessary dependencies. Use synthetic or anonymised telemetry in fixtures and omit credentials, private history and personal vehicle identifiers.
+Keep existing card configurations compatible, including custom card and editor identifiers, and follow the existing visual design. Avoid unnecessary dependencies. Use synthetic or anonymised vehicle data in screenshots and fixtures. Omit credentials, private history and personal vehicle identifiers.
 
 ## Vehicle artwork
 

@@ -4,21 +4,21 @@ about: Request dedicated visuals or compatibility for another vehicle
 title: "Vehicle support request: "
 ---
 
-**Manufacturer and model**
+**Vehicle make and model**
 
-**Model year or generation**
+**Model year or generation, if relevant**
 
-**Home Assistant integration**
+**Available Home Assistant integrations**
 
-**Requested functionality**
+**Requested support and vehicle-specific requirements**
 
-**Available sensor information**
+**Available entities**
 
-List relevant entity types, readings and units. Use anonymised examples.
+List relevant entity types, readings and units. Use synthetic or anonymised examples.
 
-**Side-view reference material**
+**Reference images, if available**
 
-**Top-down reference material**
+Side views help with the Vehicle Card and top-down views help with the Vehicle Condition Card.
 
 **Available vehicle colours**
 

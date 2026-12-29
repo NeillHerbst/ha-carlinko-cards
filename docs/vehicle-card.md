@@ -89,7 +89,7 @@ Add images in YAML without editing or rebuilding the JavaScript.
 4. Edit your dashboard, open the Vehicle Card configuration and switch to the YAML editor.
 5. Add an `images` mapping alongside your existing device and sensor settings.
 6. To use only your images, add `image_pack: none`. Leave it out to allow bundled artwork for scenes without a custom image.
-7. Save and reload the dashboard.
+7. Save the card and reload the dashboard.
 
 ### One image for all states
 
@@ -132,6 +132,15 @@ images:
 
 Every scene key except `default` accepts `-day` and `-night` variants. The card uses night when `sun.sun` is below the horizon. The AC/DC scenes follow connection state and can also be used when plugged in but idle.
 
-The card checks the specific scene and lighting key first, then the general scene key, then `default`. If there is no usable custom URL, it uses the matching bundled artwork when available and enabled. Use local URLs beginning with `/local/` or `/media/`. An invalid higher-priority URL can block lower-priority custom entries, and a missing file at a valid URL does not trigger another fallback. Remove unused mappings or verify every URL before saving.
+The Vehicle Card selects an image in this order.
 
-An opaque image works well. Transparency is optional. Start with a single default image. For multiple scenes, use approximately 16:9 landscape WebP or another suitably compressed format, similar dimensions, consistent vehicle placement and viewing angles. Add day and night versions where useful. Custom images retain their original paint colours. Dynamic recolouring uses masks tailored to the bundled artwork. Set `show_image: false` to hide all vehicle imagery. Replacing the Vehicle Condition Card's top-down artwork requires additional implementation.
+1. The specific scene and day/night key, such as `town-night`.
+2. The general scene key, such as `town`.
+3. The custom `default` image.
+4. Matching bundled artwork, when available and enabled.
+
+Use local URLs beginning with `/local/` or `/media/`. The card validates the URL after selecting the first populated custom key. An invalid URL can therefore block lower-priority custom entries, and a missing file at a valid URL does not trigger another fallback. Remove unused mappings or verify every URL before saving.
+
+A single default image is sufficient. Use approximately 16:9 landscape WebP or another suitably compressed format. If you add multiple scenes, use similar dimensions, vehicle placement and viewing angles. Transparency is optional. Custom images retain their original colours. Dynamic recolouring uses masks tailored to the bundled artwork.
+
+Set `show_image: false` to hide all Vehicle Card imagery, including custom images. These settings apply to the Vehicle Card. The Vehicle Condition Card uses its built-in Chery Q top-down artwork.

@@ -4,7 +4,7 @@ CarLinko Cards is a collection of independent Home Assistant vehicle dashboard c
 
 [![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
 
-[Vehicle](#carlinko-vehicle-card) · [Condition](#carlinko-vehicle-condition-card) · [Trips](#carlinko-trips-card) · [Install](#installation) · [Examples](#configuration) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
+[Vehicle](#carlinko-vehicle-card) · [Condition](#carlinko-vehicle-condition-card) · [Trips](#carlinko-trips-card) · [Install](#installation) · [Examples](#configuration) · [Supported vehicles](#supported-vehicles) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
 
 <img src="docs/screenshots/car-home.webp" width="250" alt="Vehicle parked at home"> <img src="docs/screenshots/condition-day.webp" width="250" alt="Condition driveway view"> <img src="docs/screenshots/trips-completed.webp" width="250" alt="Completed trip and recent history">
 
@@ -27,7 +27,7 @@ The **Chery Q EV** is currently the only model with dedicated built-in visuals a
 | Tyre and condition monitoring | With compatible sensors | With compatible sensors, shown on the Chery Q layout |
 | Trip reconstruction | With compatible sensors and Recorder history | With compatible sensors and Recorder history |
 
-Entity availability depends on your vehicle and integration. The underlying cards support configurable Home Assistant entities from different integrations. For another model, use [your own Vehicle Card images](#using-your-own-vehicle-images) or hide imagery. The Condition Card can still report compatible readings, and the CarLinko Trips Card is vehicle-agnostic.
+Entity availability depends on your vehicle and integration. All three cards accept compatible Home Assistant entities through manual mapping. For another model, use [your own Vehicle Card images](#using-your-own-vehicle-images) or hide the imagery. The Vehicle Condition Card displays compatible readings on the built-in Chery Q top-down view. The CarLinko Trips Card is vehicle-agnostic and works with compatible EV sensors that have Recorder history.
 
 ## CarLinko Vehicle Card
 
@@ -165,7 +165,11 @@ Open **Vehicle Appearance** on either image card and select **Custom** under **V
 
 ## Using Your Own Vehicle Images
 
-Copy an image into `/config/www/vehicle-images/`, then reference it under `images` in the Vehicle Card YAML. One default image is enough. You can also choose different images for parked, driving or charging scenes in daylight and at night. Keep your existing device and sensor settings alongside the image options.
+Add your own Vehicle Card imagery in the dashboard YAML editor. One default image can cover every state. You can also add different images for parked, driving or charging scenes in daylight and at night.
+
+1. Create `/config/www/vehicle-images/` and copy your image there. Home Assistant serves it under `/local/vehicle-images/`.
+2. Open the Vehicle Card in dashboard edit mode and switch to the YAML editor. Add the image settings below alongside your existing device and sensor settings. Use `image_pack: none` to disable the bundled Chery Q artwork.
+3. Save the card and reload the dashboard.
 
 ```yaml
 type: custom:chery-car-card
@@ -178,9 +182,16 @@ No JavaScript edits or rebuild are needed. The [custom image guide](docs/vehicle
 
 ## Requesting Additional Vehicle Support
 
-Additional vehicle support is welcome. If you would like dedicated visuals for another model, [open a GitHub issue](https://github.com/NeillHerbst/ha-carlinko-cards/issues/new/choose) and use the [Vehicle Support Request template](.github/ISSUE_TEMPLATE/vehicle-support.md) as a checklist. Include the manufacturer, model, year or generation, paint options, side-view and top-down references, integration, available entities and any model-specific needs. Share only material you have permission to use and leave out credentials, private vehicle identifiers and personal telemetry.
+Would you like dedicated visuals for your vehicle? The project is designed to expand to additional models. Visit the [GitHub Issues page](https://github.com/NeillHerbst/ha-carlinko-cards/issues) and open a request using the [Vehicle Support Request template](.github/ISSUE_TEMPLATE/vehicle-support.md). Where possible, include:
+
+- Vehicle make and model, plus model year or generation where relevant.
+- Side-view and top-down reference images, with permission to share them.
+- Available Home Assistant integrations and the entities they expose.
+- Vehicle-specific requirements, such as paint options or marker positions.
 
 Dedicated support can include day/night home and away artwork, driving and AC/DC charging scenes, and paint masks for the Vehicle Card. For the Condition Card it can include correctly positioned top-down artwork, paint masks, door and window markers, lighting and aligned shadows across driveway and studio scenes. Requests help guide development and do not guarantee implementation.
+
+Community contributions are welcome. Submit model-specific artwork or other vehicle support changes in a pull request targeting `dev`. Artwork included in the project must have documented redistribution rights.
 
 ## Contributing
 
