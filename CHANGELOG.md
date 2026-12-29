@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Keyboard focus outlines are complete and look the same in the Vehicle and Condition cards. Before, the image or the card edge cut some of them off.
+
 ## v0.2.0-rc2
 
 RC2 updates the documentation for the Chery Q EV and Jaecoo J5 EV. The dashboard bundle is identical to RC1. Existing RC1 users can keep their current installation and YAML.
