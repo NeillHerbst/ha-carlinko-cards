@@ -298,3 +298,76 @@ for (const name of names.slice(0, 2)) {
     assert.equal(field('vehicle_colour'), appearance);
   });
 }
+
+function vehiclePreview({ home, missing, night, charging = 'off', connector, speed, wall, ...config } = {}) {
+  const { elements, context } = runtime();
+  runInContext(bundle, context);
+  const card = new (elements.get(names[0]))();
+  const entities = { battery: 'sensor.soc', charging: 'binary_sensor.charging',
+    connector: 'sensor.connector', speed: 'sensor.speed' };
+  if (home || missing) entities.at_home = 'binary_sensor.home';
+  const states = {
+    'sensor.soc': { state: '60' },
+    'binary_sensor.charging': { state: charging },
+    'sun.sun': { state: night ? 'below_horizon' : 'above_horizon' }
+  };
+  if (home) states['binary_sensor.home'] = { state: home };
+  if (connector) states['sensor.connector'] = { state: connector };
+  if (speed) states['sensor.speed'] = { state: speed, attributes: { unit_of_measurement: 'km/h' } };
+  if (wall) states['sensor.wall'] = { state: wall, attributes: { unit_of_measurement: 'kW' } };
+  card.setConfig({ entities, ...config });
+  card.hass = { states };
+  const html = card.shadowRoot.innerHTML;
+  return { src: html.match(/<img[^>]+src="([^"]+)"/)?.[1],
+    badge: html.match(/<div class="st"><i[^>]*><\/i>([^<]*)/)[1],
+    location: card.location(), wallPower: html.includes('Wall Power') };
+}
+
+test('missing and unavailable locations use parked artwork without claiming a location', () => {
+  const day = vehiclePreview({ home: 'on' }), night = vehiclePreview({ home: 'on', night: true });
+  assert.ok(day.src && night.src && day.src !== night.src);
+  assert.equal(day.badge, 'Parked · Home');
+  for (const input of [{}, { missing: true }, { home: 'unknown' }, { home: 'unavailable' },
+    { home: 'on', location: 'device_tracker.missing' }]) {
+    const view = vehiclePreview(input);
+    assert.equal(view.location, 'unknown');
+    assert.equal(view.badge, 'Parked');
+    assert.ok(view.src === day.src);
+    assert.ok(vehiclePreview({ ...input, night: true }).src === night.src);
+  }
+  const incomplete = vehiclePreview({ charging: 'unknown' });
+  assert.equal(incomplete.badge, 'Charging Status Unknown');
+  assert.ok(incomplete.src === day.src);
+});
+
+test('dedicated scenes and scoped AC meter decisions stay independent of parked fallback', () => {
+  const parked = vehiclePreview().src;
+  for (const input of [{ speed: '45' }, { connector: 'dc', charging: 'on' }]) {
+    const view = vehiclePreview(input);
+    assert.ok(view.src && view.src !== parked && view.src === vehiclePreview({ ...input, home: 'on' }).src);
+    assert.equal(view.badge, input.speed ? 'On the Road' : 'Charging · DC');
+  }
+  const ac = { connector: 'ac', charging: 'on', charger_power: 'sensor.wall', wall: '7' };
+  const unknown = vehiclePreview(ac);
+  assert.equal(unknown.badge, 'Charging · AC');
+  assert.ok(unknown.src === parked);
+  assert.equal(unknown.wallPower, false);
+  assert.equal(vehiclePreview({ ...ac, charger_scope: 'any' }).wallPower, true);
+  assert.equal(vehiclePreview({ ...ac, wall: '0' }).badge, 'Charging · AC');
+  const home = vehiclePreview({ ...ac, home: 'on' });
+  assert.ok(home.src && home.src !== parked && home.wallPower);
+  const away = vehiclePreview({ ...ac, home: 'off' });
+  assert.ok(away.src === vehiclePreview({ home: 'off' }).src && away.src !== parked);
+  assert.equal(away.badge, 'Charging · AC · Away');
+});
+
+test('fallback respects local image mappings, image pack and visibility', () => {
+  const images = { 'car-night': '/local/night.webp', car: '/media/car.webp',
+    'public-ac': '/local/public.webp', default: '/local/default.webp' };
+  assert.equal(vehiclePreview({ images, night: true }).src, images['car-night']);
+  assert.equal(vehiclePreview({ images, image_pack: 'none' }).src, images.car);
+  assert.equal(vehiclePreview({ images, connector: 'ac', home: 'off' }).src, images['public-ac']);
+  assert.equal(vehiclePreview({ images: { default: images.default } }).src, images.default);
+  assert.equal(vehiclePreview({ image_pack: 'none' }).src, undefined);
+  assert.equal(vehiclePreview({ images, show_image: false }).src, undefined);
+});

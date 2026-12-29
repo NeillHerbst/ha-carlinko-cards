@@ -34,7 +34,7 @@ Entity availability depends on your vehicle and integration. All three cards acc
 <img src="docs/screenshots/car-home.webp" width="385" alt="Daytime at home with range, consumption and warning">
 <img src="docs/screenshots/car-ac.webp" width="385" alt="Active AC charging with wall power and estimated ready time">
 
-**Scenes.** Parked at home or away, driving, ready but stationary, AC or DC charging, plugged-in idle, charge complete, and unknown charging or location each have their own status. Artwork follows the available state, location, connector and Sun entity. Some combinations, such as public AC or unknown location, use a plain header unless a matching local image is configured.
+**Scenes.** The badge distinguishes parked, ready, driving, plugged in, charging, charge complete and unknown charging status. Driving and recognised charging scenes take priority. If no dedicated artwork applies, the card shows the parked scene for the current location and time of day. With missing or unavailable location data, it uses the home artwork and omits the location suffix. Home-only charging meters still require a confirmed home reading.
 
 <img src="docs/screenshots/car-away-night.webp" width="385" alt="Parked away at night">
 <img src="docs/screenshots/car-driving.webp" width="385" alt="Vehicle on the road">
@@ -114,7 +114,7 @@ On earlier installations using HACS, open **HACS → ⋮ → Custom repositories
 1. Download the [bundle from this branch](dist/ha-carlinko-cards.js) or use the identically named release asset.
 2. Copy it to `/config/www/ha-carlinko-cards.js`.
 3. Open **Settings → Dashboards → Resources**. Enable Advanced Mode in your profile if Resources is hidden.
-4. Add `/local/ha-carlinko-cards.js?v=0.1.0` as a **JavaScript module**.
+4. Add `/local/ha-carlinko-cards.js?v=0.1.1` as a **JavaScript module**.
 5. Reload the dashboard, then add and configure a card using the examples below.
 
 ### Migrate from standalone cards

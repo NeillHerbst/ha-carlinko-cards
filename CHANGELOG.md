@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.1.1
+
+### Fixed
+
+- Restored Vehicle Card artwork when location is missing, unknown or unavailable. The card uses the daytime or nighttime home scene as a visual fallback and omits the location suffix from the badge.
+- Preserved driving, home AC and DC scenes. When dedicated artwork is unavailable, the card falls back to parked artwork. Custom images and visibility settings still apply.
+- Home-only wallbox readings still require a confirmed home location. Existing dashboard YAML and resource identifiers remain valid.
+
 ## v0.1.0
 
 ### Added
