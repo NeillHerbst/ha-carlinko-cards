@@ -44,11 +44,16 @@
     const v=convert(s,row?.attributes?.unit_of_measurement||row?.a?.unit_of_measurement||unit,type,k==='soc'?'%':c[k+'_unit']);
     return nonnegative(v)&&(k!=='soc'||v<=100)?v:null;
   }
-  function findEntities(c,h){
+  function choose(c,h){
     const registry=Object.entries(h.entities||{}).map(([id,e])=>({...e,id:e.entity_id||id})).filter(e=>!e.disabled_by);
-    const ids=[...new Set(registry.filter(e=>/car[_-]?linko/i.test(e.platform||'')&&e.device_id).map(e=>e.device_id))];
-    const device=c.device||(ids.length===1?ids[0]:null);
-    const pool=device?registry.filter(e=>e.device_id===device):[];
+    const compatible=e=>{
+      const name=key(e.id.split('.')[1]);
+      return /^(sensor|binary_sensor|switch)\./.test(e.id)&&Object.values(ALIASES).some(list=>
+        list.some(a=>key(e.translation_key)===a||name===a||name.endsWith('_'+a)));
+    };
+    const ids=[...new Set(registry.filter(e=>/car[_-]?linko/i.test(e.platform||'')&&e.device_id&&compatible(e)).map(e=>e.device_id))];
+    const device=c.device||c.device_id||(ids.length===1?ids[0]:null);
+    const pool=device?registry.filter(e=>e.device_id===device&&compatible(e)):[];
     const out={};
     for(const k of REQUIRED){
       if(Object.hasOwn(c.entities||{},k)){out[k]=c.entities[k];continue;}
@@ -57,8 +62,9 @@
         if(e&&/^(sensor|binary_sensor|switch)\./.test(e.id)){out[k]=e.id;break;}
       }
     }
-    return out;
+    return {out, device, multiple:!device && ids.length>1};
   }
+  function findEntities(c,h){return choose(c,h).out;}
   // REST history returns an array of arrays. Keep original units and timestamps.
   function extractHistory(raw,ids){
     if(!Array.isArray(raw))throw Error('Unexpected history response');
@@ -249,18 +255,18 @@
     return [String(v),''];
   }
   const CSS=`
-  :host{display:block}ha-card{background:var(--ha-card-background,var(--card-background-color,#1c1c1c));color:var(--primary-text-color,#eee);border-radius:20px;overflow:hidden;padding:17px;box-sizing:border-box;container-type:inline-size}
-  .header{display:flex;align-items:center;justify-content:space-between;gap:8px}.title{font-size:clamp(19px,5.2cqw,24px);font-weight:700}.source{font-size:11px;color:var(--secondary-text-color,#aaa);margin-top:4px}
+  :host{display:block}ha-card{display:block;background:var(--ha-card-background,var(--card-background-color,#1c1c1c));color:var(--primary-text-color,#eee);border-radius:20px;overflow:hidden;padding:17px;box-sizing:border-box;container-type:inline-size}
+  .header{display:flex;align-items:center;justify-content:space-between;gap:8px}.title{font-size:clamp(16px,4.8cqw,22px);line-height:1.25;font-weight:700;text-align:left;overflow-wrap:anywhere;min-width:0}.header>div{min-width:0}.hero-top{flex-wrap:wrap}.section-title,h3{overflow-wrap:anywhere}.source{font-size:11px;color:var(--secondary-text-color,#aaa);margin-top:4px}
   button{font:inherit;color:var(--primary-text-color,#eee);border:1px solid var(--divider-color,#444);background:transparent;border-radius:12px;padding:8px;cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:2px solid var(--primary-color,#4eb3ff)}
   .hero{margin-top:18px}.hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.section-title{font-weight:700;font-size:15px}
-  .chip{padding:5px 9px;border-radius:99px;font-size:11px;white-space:nowrap;background:rgba(110,110,110,.16);color:var(--secondary-text-color,#aaa)}.chip.active{background:#244334;color:#53cc86}
+  .chip{font-weight:600;padding:7px 10px;border-radius:99px;font-size:11px;white-space:nowrap;background:rgba(110,110,110,.16);color:var(--secondary-text-color,#aaa)}.chip.active{background:color-mix(in srgb,#3d94f2 20%,transparent);color:var(--primary-text-color,#eee)}
   .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(3px,1.6cqw,8px)}
-  .tile{background:rgba(127,127,127,.09);border-radius:12px;min-height:78px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px 2px;gap:3px;box-sizing:border-box}
-  .label{color:var(--secondary-text-color,#aaa);font-size:clamp(8.5px,2.7cqw,12px);line-height:1.15;min-height:2.3em;display:flex;align-items:center;justify-content:center;max-width:100%;overflow-wrap:anywhere}
+  .tile{background:var(--secondary-background-color,#80808020);border-radius:12px;min-height:78px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px 2px;gap:3px;box-sizing:border-box}
+  .label{color:var(--secondary-text-color,#aaa);font-size:clamp(8.5px,2.7cqw,12px);line-height:1.15;display:flex;align-items:center;justify-content:center;max-width:100%;overflow-wrap:anywhere}
   .value{font-size:clamp(14px,4.5cqw,23px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;max-width:100%;overflow-wrap:anywhere}
-  .unit{color:var(--secondary-text-color,#aaa);font-size:clamp(8px,2.3cqw,11px);line-height:1.15;min-height:2.3em;display:flex;align-items:center;justify-content:center;max-width:100%;overflow-wrap:anywhere}
-  .block{margin-top:18px}.block h3{margin:0 0 10px;font-size:15px;font-weight:700}.table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.table th{font-size:11px;color:var(--secondary-text-color,#aaa);font-weight:500;text-align:right}.table th:first-child,.table td:first-child{text-align:left;width:27%}.table th:nth-child(2),.table td:nth-child(2){width:20%}.table th:nth-child(3),.table td:nth-child(3){width:28%}.table th,.table td{overflow-wrap:normal}.table td small{white-space:nowrap}.table td{text-align:right;padding:9px 1px;border-bottom:1px solid var(--divider-color,#333)}.table tr:last-child td{border:0}.table td small{display:block;color:var(--secondary-text-color,#aaa);font-size:10px}.notice{font-size:12px;color:var(--secondary-text-color,#aaa);line-height:1.4;margin-top:10px}.warn{color:#e3a24f}.empty{padding:14px 0;color:var(--secondary-text-color,#aaa);font-size:13px}
-  @container(max-width:260px){.tile{padding:7px 1px;border-radius:8px}.table{font-size:10px}.table th{font-size:9px}.table td small{font-size:9px}}
+  .unit{color:var(--secondary-text-color,#aaa);font-size:clamp(8px,2.3cqw,11px);line-height:1.15;display:flex;align-items:center;justify-content:center;max-width:100%;overflow-wrap:anywhere}
+  .block{margin-top:18px}.block h3{margin:0 0 10px;font-size:15px;font-weight:700}.table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.table th{font-size:11px;color:var(--secondary-text-color,#aaa);font-weight:500;text-align:right}.table th:first-child,.table td:first-child{text-align:left;width:27%}.table th:nth-child(2),.table td:nth-child(2){width:20%}.table th:nth-child(3),.table td:nth-child(3){width:28%}.table th,.table td{overflow-wrap:anywhere}.table td small{white-space:normal}.table td{text-align:right;padding:9px 1px;border-bottom:1px solid var(--divider-color,#333)}.table tr:last-child td{border:0}.table td small{display:block;color:var(--secondary-text-color,#aaa);font-size:10px}.notice{font-size:12px;color:var(--secondary-text-color,#aaa);line-height:1.4;margin-top:10px}.warn{color:#e3a24f}.empty{padding:14px 0;color:var(--secondary-text-color,#aaa);font-size:13px}
+  @container(max-width:310px){.tile{padding:7px 1px;border-radius:8px}.table{font-size:10px}.table th{font-size:9px}.table td small{font-size:9px}}
   `;
   const shown=(c,k)=>c.display?.[k]!==false;
   const label=(c,k,f)=>c.labels?.[k]||f;
@@ -295,7 +301,7 @@
       if(!input||typeof input!=='object')throw Error('Invalid CarLinko Trips Card configuration');
       const c=cfg(input);
       // Cosmetic changes must not restart a multi-day history scan in the editor.
-      const signature=x=>JSON.stringify(Object.fromEntries(Object.entries(x||{}).filter(([k])=>!['name','labels','display','units','recent_trip_count'].includes(k))));
+      const signature=x=>JSON.stringify(Object.fromEntries(Object.entries(x||{}).filter(([k])=>!['name','show_title','labels','display','units','recent_trip_count'].includes(k))));
       const changed=signature(c)!==signature(this._c);
       this._c=c;if(changed){this._generation++;this._history={};this._nextFetch=0;this._historyEnd=0;this._data=null;this._meta=null;this._error=null;this._loading=false;this._identity=null;}
       else if(this._meta)this._data=summaries(this._meta,c.recent_trip_count);
@@ -344,7 +350,7 @@
     }
     render(){
       const c=this._c,d=this._data||{},missing=this.missing();
-      let html='<style>'+CSS+'</style><ha-card><div class="header"><div><div class="title">'+esc(c.name||'CarLinko Trips Card')+'</div><div class="source">Recorded History · Estimated</div></div>'+'<button data-action="refresh" '+(this._loading||missing.length?'disabled':'')+' aria-label="Refresh history"><ha-icon icon="mdi:refresh"></ha-icon></button></div>';
+      let html='<style>'+CSS+'</style><ha-card><div class="header"><div>'+(c.show_title===false?'':'<div class="title" role="heading" aria-level="2">'+esc(c.name||'Vehicle Trips')+'</div>')+'<div class="source">Recorded History · Estimated</div></div>'+'<button data-action="refresh" '+(this._loading||missing.length?'disabled':'')+' aria-label="Refresh history"><ha-icon icon="mdi:refresh"></ha-icon></button></div>';
       if(missing.length)html+='<div class="notice warn">Select '+esc(missing.join(', '))+' in the card editor.</div>';
       if(this._error)html+='<div class="notice warn">'+esc(this._error)+'</div>';
       if(this._loading&&!d.trip)html+='<div class="notice">Loading Recorder history…</div>';
@@ -361,9 +367,13 @@
   const text=(name,label)=>field(name,label,{text:{}});
   const number=(name,label,min,max,step)=>field(name,label,{number:{min,max,step,mode:'box'}});
   const entity=(name,label,domain)=>field('entity_'+name,label,{entity:domain?{filter:[{domain}]}:{}});
+  const titleFields=[
+    {name:'show_title',label:'Show Card Title',selector:{boolean:{}}},
+    {name:'name',label:'Card Title',selector:{text:{}}}
+  ];
   const schema={
-    main:[text('name','Card title'),select('units','Display units',[['metric','Metric'],['imperial','Imperial']])],
-    inputs:[field('device','CarLinko device (optional)',{device:{}}),...REQUIRED.map(k=>entity(k,({odometer:'Odometer',speed:'Vehicle speed',soc:'Battery SOC',ignition:'Ignition / HV Ready',charging:'Active charging status'})[k])),number('battery_kwh','Usable battery capacity (kWh)',1,1000,.1)],
+    main:[...titleFields,select('units','Display Units',[['metric','Metric'],['imperial','Imperial']])],
+    inputs:[field('device','Vehicle Device (Optional)',{device:{}}),...REQUIRED.map(k=>entity(k,({odometer:'Odometer',speed:'Vehicle speed',soc:'Battery SOC',ignition:'Ignition / HV Ready',charging:'Charging Status Sensor'})[k])),number('battery_kwh','Usable Battery Capacity (kWh)',1,1000,.1)],
     reconstruction:[number('history_days','History days (1–30)',1,30,1),number('minimum_trip_km','Minimum completed trip distance (km)',.1,50,.1),number('refresh_minutes','History refresh (minutes)',1,60,1),number('speed_gap_minutes','Maximum speed interval for moving-time estimate (minutes)',1,30,1),number('late_update_minutes','Late odometer update allowance (minutes; 0 disables)',0,10,1),select('odometer_unit','Odometer fallback unit (if missing)',[['km','km'],['mi','miles']]),select('speed_unit','Speed fallback unit (if missing)',[['km/h','km/h'],['mph','mph']]),text('ignition_on','Ignition active values (comma separated)'),text('ignition_off','Ignition inactive values'),text('charging_on','Actively charging values'),text('charging_off','Charging inactive values')],
     display:[...Object.entries(TITLES).map(([k,v])=>field('show_'+k,'Show '+v,{boolean:{}})),number('recent_trip_count','Number of recent trips',1,30,1)],
     labels:[...Object.entries(TITLES).map(([k,v])=>text('label_'+k,v+' heading')), ...Object.entries(METRICS).map(([k,v])=>text('label_'+k,v[0]+' label')),text('label_date','Date column label')]
@@ -371,12 +381,13 @@
   const sections=[['inputs','Vehicle Sensors',true],['reconstruction','Reconstruction Settings'],['display','Display Options'],['labels','Label Overrides']];
   const absent=v=>v===undefined||v===null||v==='';
   const compare=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-  function formValue(c,k){const defaults=cfg(c);if(k.startsWith('entity_'))return c.entities?.[k.slice(7)];if(k.startsWith('show_'))return shown(c,k.slice(5));if(k.startsWith('label_'))return c.labels?.[k.slice(6)];return defaults[k];}
+  function formValue(c,k){const defaults=cfg(c);if(k.startsWith('entity_'))return c.entities?.[k.slice(7)];if(k==='show_title')return c.show_title??true;if(k.startsWith('show_'))return shown(c,k.slice(5));if(k.startsWith('label_'))return c.labels?.[k.slice(6)];return defaults[k];}
   function mergeForm(c,group,before,after){
     let next=cleanConfig(c);let changed=false;
     for(const {name:k} of schema[group]){
       const v=after[k];if(compare(before[k],v)||(absent(before[k])&&absent(v)))continue;changed=true;
-      const bucket=k.startsWith('entity_')?'entities':k.startsWith('show_')?'display':k.startsWith('label_')?'labels':null;
+      if(k==='device')delete next.device_id;
+      const bucket=k.startsWith('entity_')?'entities':k!=='show_title'&&k.startsWith('show_')?'display':k.startsWith('label_')?'labels':null;
       if(bucket){const f=k.slice(k.indexOf('_')+1);next[bucket]={...next[bucket]};if(absent(v))delete next[bucket][f];else next[bucket][f]=v;if(!Object.keys(next[bucket]).length)delete next[bucket];}
       else if(absent(v))delete next[k];else next[k]=v;
     }
@@ -392,17 +403,81 @@
     constructor(){super();this.attachShadow({mode:'open'});}
     setConfig(c){this._c=c||{};this.render()}
     set hass(h){this._h=h;this.render()}
+    fieldValue(key,c,resolved,read){
+      if(key==='device')return resolved.device;
+      if(key==='show_title')return c.show_title??true;
+      if(key==='name')return c.name??'Vehicle Trips';
+      if(key.startsWith('entity_'))return resolved.out[key.slice(7)];
+      return read(c,key);
+    }
+    describeFields(fields,c,resolved){
+      return fields.map(field=>{
+        if(!field.name.startsWith('entity_'))return field;
+        const key=field.name.slice(7), id=resolved.out[key];
+        const manual=Object.hasOwn(c.entities||{},key);
+        if(!id&&!manual)return field;
+        const state=this._h.states?.[id]?.state;
+        const unavailable=id&&(!state||state==='unavailable'||state==='unknown');
+        const mode=manual?(id?'Manual':'Disabled'):'Auto';
+        return {...field,label:field.label+' · '+mode+(unavailable?' · Unavailable':'')};
+      });
+    }
+    updateDiscovery(c,resolved){
+      const overrides=REQUIRED.filter(key=>Object.hasOwn(c.entities||{},key));
+      const restore=this.shadowRoot.querySelector('[data-restore]');
+      restore.hidden=this.shadowRoot.querySelector('[data-scope]').hidden=!overrides.length;
+      restore.onclick=()=>{
+        const next={...c,entities:{...c.entities}};
+        for(const key of overrides)delete next.entities[key];
+        if(!Object.keys(next.entities).length)delete next.entities;
+        this.emitConfig(next);
+      };
+      const status=this.shadowRoot.querySelector('[data-discovery]');
+      const missing=resolved.device&&!Object.values(this._h.entities||{}).some(e=>e.device_id===resolved.device&&!e.disabled_by);
+      const notice=resolved.multiple?'Multiple vehicles available. Choose a device for discovery.':missing?'Selected device unavailable.':'';
+      const manual=overrides.length?'Review manual mappings: '+overrides.join(', '):'';
+      const message=[notice,manual].filter(Boolean).join(' ');
+      if(status.textContent!==message)status.textContent=message;
+      status.hidden=!status.textContent;
+      // Wait for HA to attach its change listener. Never persist inferred entity IDs.
+      if(this.isConnected && resolved.device && !c.device && !c.device_id){
+        this._pendingDevice=resolved.device;
+        queueMicrotask(()=>{
+          if(this.isConnected && this._c===c && this._pendingDevice===resolved.device)
+            this.emitConfig({...c,device:resolved.device});
+        });
+      }else this._pendingDevice=null;
+    }
+    connectedCallback(){this.render();}
     init(){
-      this.shadowRoot.innerHTML='<style>:host{display:block}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color);border-radius:12px}summary{font-weight:600;cursor:pointer;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;line-height:1.4;color:var(--secondary-text-color)}</style><ha-form data-section="main"></ha-form>'+sections.map(([k,title,open])=>'<details '+(open?'open':'')+'><summary>'+title+'</summary>'+(k==='inputs'?'<p>All five entity inputs and battery capacity are required. A single compatible CarLinko device can supply automatic suggestions; manual values override them. Select active charging status, not cable connected.</p>':k==='reconstruction'?'<p>Recorder retention limits available data. Adjust active/inactive value lists if your integration uses different states.</p>':'')+'<ha-form data-section="'+k+'"></ha-form></details>').join('');
+      this.shadowRoot.innerHTML='<style>:host{display:block}[data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px}summary{font-weight:600;cursor:pointer;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;line-height:1.4;color:var(--secondary-text-color,#aaa)}</style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p><ha-form data-section="main"></ha-form>'+sections.map(([k,title,open])=>'<details '+(open?'open':'')+'><summary>'+title+'</summary>'+(k==='inputs'?'<p>All five sensors and battery capacity are required. Select active charging status separately from cable connection.</p>':k==='reconstruction'?'<p>Recorder retention limits available data. Adjust active/inactive value lists if your integration uses different states.</p>':'')+'<ha-form data-section="'+k+'"></ha-form></details>').join('');
       this._forms={};
       for(const f of this.shadowRoot.querySelectorAll('ha-form')){
         const k=f.dataset.section;this._forms[k]=f;f.schema=schema[k];f.computeLabel=x=>x.label||x.name;
-        f.addEventListener('value-changed',ev=>{ev.stopPropagation();if(!ev.detail?.value)return;const next=mergeForm(this._c,k,f._cardData||{},ev.detail.value);if(next!==this._c){this._c=next;this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:next},bubbles:true,composed:true}));this.render();}});
+        f.addEventListener('value-changed',ev=>{ev.stopPropagation();if(!ev.detail?.value)return;const next=mergeForm(this._c,k,f._cardData||{},ev.detail.value);if(next!==this._c)this.emitConfig(next);});
       }
+    }
+    emitConfig(next){
+      if(compare(next,this._c))return;
+      this._c=next;
+      this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:next},bubbles:true,composed:true}));
+      this.render();
     }
     render(){
       if(!this._c||!this._h)return;if(!this._forms)this.init();
-      for(const [k,f] of Object.entries(this._forms)){const data={};for(const x of schema[k]){const v=formValue(this._c,x.name);if(!absent(v))data[x.name]=v;}f.hass=this._h;if(!compare(f._cardData,data)){f._cardData={...data};f.data=data;}}
+      const c=this._c, resolved=choose(c,this._h);
+      this.updateDiscovery(c,resolved);
+      for(const [key,form] of Object.entries(this._forms)){
+        const fields=this.describeFields(schema[key],c,resolved);
+        const data={};
+        for(const field of fields){
+          const v=this.fieldValue(field.name,c,resolved,formValue);
+          if(!absent(v))data[field.name]=v;
+        }
+        form.hass=this._h;
+        if(!compare(form.schema,fields))form.schema=fields;
+        if(!compare(form._cardData,data)){form._cardData={...data};form.data=data;}
+      }
     }
   }
   if(!customElements.get('chery-trips-card'))customElements.define('chery-trips-card',TripsCard);

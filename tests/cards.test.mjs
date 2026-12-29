@@ -128,3 +128,173 @@ test('paint helpers keep the custom colour and restore the previous preset', () 
     assert.equal(restored.colour_preset, undefined);
   }
 });
+
+function vehicleRegistry(...devices) {
+  const entities = {}, states = {};
+  for (const device_id of devices) {
+    for (const translation_key of ['soc', 'range', 'pressure_front_left', 'speed', 'odometer']) {
+      const id = 'sensor.' + device_id + '_' + translation_key;
+      entities[id] = { device_id, platform: 'carlinko', translation_key };
+      states[id] = { state: '65', attributes: {} };
+    }
+  }
+  return { entities, states };
+}
+
+// Model the ha-form data contract. Exercise the real editor event handlers.
+function editorFixture(name, config, hass) {
+  const { elements, context } = runtime();
+  context.queueMicrotask = queueMicrotask;
+  context.CustomEvent = class { constructor(type, options) { Object.assign(this, options, { type }); } };
+  runInContext(bundle, context);
+  const editor = new (elements.get(name + '-editor'))();
+  const events = [], controls = new Map();
+  editor.isConnected = true;
+  editor.dispatchEvent = event => events.push(event.detail.config);
+  editor.renderConsumption = () => {};
+  editor.loadWheel = () => {};
+  editor.shadowRoot.querySelector = selector => {
+    if (!controls.has(selector)) controls.set(selector, {
+      style: {}, querySelector: editor.shadowRoot.querySelector,
+      addEventListener(type, fn) { this[type] = fn; }
+    });
+    return controls.get(selector);
+  };
+  editor.shadowRoot.querySelectorAll = () => Array.from(
+    editor.shadowRoot.innerHTML.matchAll(/<ha-form data-section="(\w+)"/g),
+    ([, section]) => ({
+      dataset: { section },
+      addEventListener(type, fn) { this[type] = fn; }
+    })
+  );
+  editor.setConfig(config);
+  editor.hass = hass;
+  const field = key => Object.values(editor._forms).find(f => f.schema.some(x => x.name === key));
+  const edit = (key, value) => {
+    const form = field(key);
+    form['value-changed']({ stopPropagation() {}, detail: { value: { ...form.data, [key]: value } } });
+  };
+  return { editor, events, controls, field, edit };
+}
+
+const cases = [
+  ['chery-car-card', 'battery', 'soc', 'Vehicle Overview', false],
+  ['chery-condition-card', 'pressure_front_left', 'pressure_front_left', 'Vehicle Condition', true],
+  ['chery-trips-card', 'soc', 'soc', 'Vehicle Trips', true]
+];
+for (const [name, key, suffix, title, visible] of cases) {
+  const selector = 'entity_' + key;
+  test(name + ' persists one vehicle once, keeps discovered values out of YAML and tracks availability', async () => {
+    const hass = vehicleRegistry('one', 'disabled');
+    for (const entry of Object.values(hass.entities)) if (entry.device_id === 'disabled') entry.disabled_by = 'user';
+    const { editor, events, field, edit } = editorFixture(name, {}, hass);
+    await Promise.resolve();
+    assert.equal(events.length, 1);
+    assert.equal(events[0].device, 'one');
+    assert.equal(events[0].entities, undefined);
+    const id = 'sensor.one_' + suffix;
+    assert.equal(field(selector).data[selector], id);
+    edit(selector, id);
+    editor.setConfig(events[0]);
+    hass.states[id].state = 'unavailable';
+    editor.hass = hass;
+    assert.match(field(selector).schema.find(x => x.name === selector).label, /Auto.*Unavailable/);
+    editor.hass = vehicleRegistry('two');
+    await Promise.resolve();
+    assert.equal(field('device').data.device, 'one');
+    assert.equal(field(selector).data[selector], undefined);
+    assert.equal(events.length, 1);
+  });
+
+  test(name + ' requires a choice for multiple vehicles and restores discovery without losing settings', async () => {
+    const config = { name: 'Custom', images: { default: '/local/demo.webp' }, consumption_tiles: [{ entity: 'sensor.week' }] };
+    const hass = vehicleRegistry('one','two');
+    const { field, edit, events, controls, editor } = editorFixture(name, config, hass);
+    await Promise.resolve();
+    assert.equal(events.length, 0);
+    assert.equal(field(selector).data[selector], undefined);
+    editor.setConfig({ ...config, device_id: 'one' });
+    assert.equal(field('device').data.device, 'one');
+    assert.equal(field(selector).data[selector], 'sensor.one_' + suffix);
+    edit(selector, 'sensor.external');
+    edit('device', 'two');
+    assert.equal(events.at(-1).device_id, undefined);
+    assert.equal(events.at(-1).entities[key], 'sensor.external');
+    assert.match(field(selector).schema.find(x => x.name === selector).label, /Manual/);
+    edit(selector, '');
+    assert.equal(field(selector).data[selector], 'sensor.two_' + suffix);
+    edit(selector, 'sensor.external');
+    controls.get('[data-restore]').onclick();
+    const saved = events.at(-1);
+    assert.equal(saved.entities, undefined);
+    assert.equal(saved.device, 'two');
+    assert.equal(saved.name, 'Custom');
+    assert.deepEqual(saved.images, config.images);
+    assert.deepEqual(saved.consumption_tiles, config.consumption_tiles);
+  });
+
+  test(name + ' title defaults, saved visibility and escaped headings', () => {
+    const hass = vehicleRegistry('one');
+    const { field, edit, events, editor } = editorFixture(name, {device:'one'}, hass);
+    assert.equal(field('show_title').data.show_title, visible);
+    assert.equal(field('name').data.name, title);
+    edit('name', '<b>Family EV</b>');
+    edit('show_title', true);
+    const { elements, context } = runtime();
+    runInContext(bundle, context);
+    const card = new (elements.get(name))();
+    card.setConfig(events.at(-1));
+    card.hass = hass;
+    assert.match(card.shadowRoot.innerHTML, /&lt;b&gt;Family EV/);
+    edit('show_title', false);
+    editor.setConfig(events.at(-1));
+    assert.equal(field('show_title').data.show_title, false);
+    assert.equal(field('name').data.name, '<b>Family EV</b>');
+    card.setConfig(events.at(-1));
+    assert.doesNotMatch(card.shadowRoot.innerHTML, /class="title"/);
+    if (name === names[2]) assert.match(card.shadowRoot.innerHTML, /Refresh history/);
+  });
+}
+
+test('picker names and Vehicle Card external range, image priority and consumption labels', () => {
+  const { elements, context } = runtime();
+  runInContext(bundle, context);
+  assert.deepEqual(Array.from(context.window.customCards, x => x.name),
+    ['CarLinko Vehicle Card','CarLinko Vehicle Condition Card','CarLinko Trips Card']);
+  const card = new (elements.get(names[0]))();
+  const states = {
+    'sensor.alt': { state:'183', attributes:{unit_of_measurement:'km'} },
+    'sensor.soc': { state:'67' }, 'binary_sensor.charge': { state:'off' },
+    'binary_sensor.home': { state:'on' }, 'sensor.week': { state:'12.34', attributes:{unit_of_measurement:'kWh/100km'} }
+  };
+  card.setConfig({ range_entity:'sensor.alt', images:{default:'/local/all.webp','car-day':'/local/home.webp'},
+    entities:{battery:'sensor.soc',charging:'binary_sensor.charge',at_home:'binary_sensor.home'},
+    consumption_tiles:[{entity:'sensor.week',name:'Seven days',decimals:1}] });
+  card.hass = { states };
+  assert.match(card.shadowRoot.innerHTML, /183<small>km/);
+  assert.match(card.shadowRoot.innerHTML, /src="\/local\/home.webp"/);
+  assert.match(card.shadowRoot.innerHTML, /Seven days 12.3 kWh/);
+});
+
+for (const name of names.slice(0, 2)) {
+  test(name + ' keeps the wheel next to the selector and restores paint without resetting the editor', () => {
+    const initial = { device:'one', vehicle_colour:'purple', show_title:false, background:'night' };
+    const { editor, events, edit, field, controls } = editorFixture(name, initial, vehicleRegistry('one'));
+    const appearance = field('vehicle_colour');
+    assert.deepEqual(Array.from(appearance.schema, x => x.name), ['vehicle_colour']);
+    assert.match(editor.shadowRoot.innerHTML, /data-section="appearance"><\/ha-form><div data-paint-picker hidden>/);
+    assert.equal(editor._picker.hidden, true);
+    edit('vehicle_colour','custom');
+    assert.equal(editor._picker.hidden, false);
+    const saved = events.at(-1);
+    assert.equal(saved.colour_preset, 'purple');
+    assert.match(saved.custom_colour, /^#[a-f0-9]{6}$/i);
+    editor.setConfig({ ...saved });
+    controls.get('button').click();
+    assert.equal(events.at(-1).vehicle_colour, 'purple');
+    assert.equal(events.at(-1).background, 'night');
+    assert.equal(events.at(-1).show_title, false);
+    assert.equal(editor._picker.hidden, true);
+    assert.equal(field('vehicle_colour'), appearance);
+  });
+}

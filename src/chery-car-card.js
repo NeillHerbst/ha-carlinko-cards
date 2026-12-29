@@ -133,7 +133,7 @@
     set hass(h){
       this._hass=h;
       if(!this._all || this._ents!==h.entities){this._ents=h.entities;this.find();}
-      const sig=JSON.stringify([this._all.map(id=>{let s=h.states[id];return s?[s.state,s.attributes?.unit_of_measurement,s.attributes?.friendly_name,s.attributes?.hvac_action]:null;}),h.themes?.darkMode,Math.floor(Date.now()/60000)]);
+      const sig=JSON.stringify([this._e,this._doors,this._windows,this._all.map(id=>{let s=h.states[id];return s?[s.state,s.attributes?.unit_of_measurement,s.attributes?.friendly_name,s.attributes?.hvac_action]:null;}),h.themes?.darkMode,Math.floor(Date.now()/60000)]);
       if(sig===this._sig)return;
       this._sig=sig;this.draw();
     }
@@ -150,11 +150,16 @@
     }
     disconnectedCallback(){clearInterval(this._timer);}
     find(){
-      const own=this._c.entities||{}, reg=Object.entries(this._hass.entities||{}).map(([id,e])=>({...e,entity_id:e.entity_id||id})).filter(e=>e.platform==='carlinko');
-      const explicitDevice=this._c.device||this._c.device_id||reg.find(e=>e.entity_id===own.battery)?.device_id;
-      const candidates=[...new Set(reg.filter(e=>FIND.battery.includes('sensor:'+e.translation_key)&&e.entity_id.startsWith('sensor.')&&e.device_id).map(e=>e.device_id))];
-      const dev=explicitDevice||(candidates.length===1?candidates[0]:null);
-      this._multiple=!explicitDevice&&candidates.length>1;
+      const own=this._c.entities||{};
+      const reg=Object.entries(this._hass.entities||{}).map(([id,e])=>({...e,entity_id:e.entity_id||id}))
+        .filter(e=>!e.disabled_by && /car[_-]?linko/i.test(e.platform||''));
+      const candidates=new Set(reg.filter(e=>e.device_id && e.entity_id.startsWith('sensor.') &&
+        FIND.battery.includes('sensor:'+e.translation_key)).map(e=>e.device_id));
+      const explicit=this._c.device||this._c.device_id;
+      this._multiple=!explicit && candidates.size>1;
+      const only=candidates.size===1 ? [...candidates][0] : null;
+      const batteryDevice=reg.find(e=>e.entity_id===own.battery)?.device_id;
+      const dev=this._device=explicit || (batteryDevice && batteryDevice!==only ? null : only);
       const mine=dev?reg.filter(e=>e.device_id===dev):[];
       const pick=w=>{const [d,k]=w.split(':');return mine.find(e=>e.translation_key===k&&e.entity_id.startsWith(d+'.')&&!e.disabled_by)?.entity_id;};
       this._e={};
@@ -203,7 +208,8 @@
     clock(h){const l=this._hass.locale||{},tz=l.time_zone==='server'?this._hass.config?.time_zone:undefined;return new Date(Date.now()+h*36e5).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:tz});}
     draw(){
       const E=this._e,C=this._c;
-      if(!E.battery){this._h=null;this.shadowRoot.innerHTML='<ha-card><div style="padding:16px">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'No car found. Select a device or manually configure entities.battery.')+'</div></ha-card>';return;}
+      const cardHeading=C.show_title===true?`<div class="title" role="heading" aria-level="2">${esc(C.name||'Vehicle Overview')}</div>`:'';
+      if(!E.battery){this._h=null;this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card>'+cardHeading+'<div style="padding:16px">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'No car found. Select a device or manually configure entities.battery.')+'</div></ha-card>';return;}
       const rawPct=this.n('battery'),pct=rawPct!==null&&rawPct>=0&&rawPct<=100?rawPct:null;
       const location=this.location(),connector=this.connector();
       const vehiclePower=this.read('charge_power','power'),wallPower=this.read('charger_power','power');
@@ -260,7 +266,7 @@
       const custom=C.images||{},localImage=custom[pic]||custom[scenario]||custom.default;
       const safeLocal=typeof localImage==='string'&&/^\/(?:local|media)\//.test(localImage)?localImage:null;
       const img=C.show_image===false?null:safeLocal||(C.image_pack!=='none'&&pic&&PICS[pic]?'data:image/webp;base64,'+PICS[pic]:null);
-      const dot=isCharging?'#22b455':driving?'#3d94f2':complete?'#22b455':connected?(charging===false?'#a78bfa':'#ebae57'):charging===null?'#ebae57':ready?'#2dd4bf':pct===null?'#ebae57':'#aab6c4';
+      const dot=isCharging?'#22b455':driving?'#3d94f2':complete?'#22b455':connected?(charging===false?'#ffab40':'#aab6c4'):charging===null?'#aab6c4':ready?'#2dd4bf':pct===null?'#ebae57':'#aab6c4';
       const screen=kw===null||C.show_charging===false?'':`<div class="mt ${connector==='dc'?'far':''}" data-e="${esc(powerId)}" tabindex="0" role="button"><b>${kw>=10?Math.round(kw):kw.toFixed(1)}<small> kW</small></b><span>${esc({'Wall power':'Wall Power','Vehicle power':'Vehicle Power','Estimated battery power':'Estimated Battery Power'}[powerKind]||powerKind)}</span>${amps!==null?`<span>${Math.round(amps)} A${volts>90?' at '+Math.round(volts)+' V':''}</span>`:''}</div>`;
       const charged=this.read('charged','energy');
       const label=(key,def)=>typeof C.labels?.[key]==='string'&&C.labels[key].trim()?C.labels[key]:def;
@@ -287,6 +293,7 @@
       const status=diag?`<div class="soft diag">${stale?'Data May Be Stale · ':''}${age!==null?'Last Reading '+(age<60?Math.floor(age)+' s':Math.floor(age/60)+' min')+' Ago': 'Last Reading Unknown'}</div>`:'';
       const hex=img&&!safeLocal?paintHex(C):null;
       const html=`<style>${CSS}</style><ha-card class="${this._hass.themes?.darkMode?'dark':''}">
+        ${cardHeading}
         <div class="hero ${img?'':'plain'}" data-e="${esc(E.battery)}" tabindex="0" role="button">${img?`<img data-paint="${hex||''}" src="${esc(img)}" alt="">`:''}<div class="st"><i class="${isCharging?'pulse':''}" style="background:${dot}"></i>${esc(head)} · ${esc(locLabel)}</div>${screen}</div>
         ${C.show_charging!==false&&cells.length?`<div class="fg tiles charging-tiles">${cells.map(x=>`<div class="tile" data-e="${esc(x.entity)}" tabindex="0" role="button" aria-label="${esc(x.label+' '+x.value+' '+x.unit)}"><span class="soft tile-label">${esc(x.label)}</span><b class="tile-value">${esc(x.value)}</b><span class="soft tile-unit">${esc(x.unit)}</span></div>`).join('')}</div>`:''}
         <div class="nums"><div class="big" data-e="${esc(rangeId||E.battery)}" tabindex="0" role="button">${d(km)}<small>${distUnit}</small></div><div class="rng"><b>${pct===null?'Battery Unavailable':Math.round(pct)+'% Battery'}</b><span class="soft">${esc(source)}${C.show_oem_range!==false&&rangeId!==E.range&&oem!==null?' · Vehicle '+d(oem)+' '+distUnit:''}</span>${C.show_energy===true&&energy!==null?`<span class="soft">${energy.toFixed(1)} kWh Remaining</span>`:''}</div></div>
@@ -300,23 +307,24 @@
     }
   }
   const CSS = `
-    :host{display:block;} ha-card{display:flex;flex-direction:column;overflow:hidden;border-radius:20px;height:100%;box-sizing:border-box;padding:0 18px 16px;color:var(--primary-text-color);}
-    [data-e],[data-toggle]{cursor:pointer;} .soft{color:var(--secondary-text-color);} button{font:inherit;}
+    :host{display:block;container-type:inline-size;} .title{font-size:clamp(16px,4.8cqw,22px);line-height:1.25;font-weight:700;text-align:left;overflow-wrap:anywhere;min-width:0} .title{padding:16px 0 12px} ha-card{background:var(--ha-card-background,var(--card-background-color,#1c1c1c));display:flex;flex-direction:column;overflow:hidden;border-radius:20px;height:100%;box-sizing:border-box;padding:0 18px 16px;color:var(--primary-text-color,#eee);}
+    [data-e],[data-toggle]{cursor:pointer;} .soft{color:var(--secondary-text-color,#aaa);} button{font:inherit;}
     .hero{position:relative;margin:0 -18px;aspect-ratio:1280/708;background:#1a2230;overflow:hidden;} .hero img,.hero canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
     .dark .hero::after{content:"";position:absolute;inset:auto 0 0;height:22%;background:linear-gradient(transparent,var(--ha-card-background,var(--card-background-color,#1c1c1c)));}
     .st{position:absolute;left:12px;top:12px;font-size:12.5px;font-weight:600;color:#fff;display:flex;align-items:center;gap:8px;padding:5px 11px 5px 9px;border-radius:15px;background:rgba(10,16,26,.68);} .st i{width:10px;height:10px;border-radius:50%;} .pulse{animation:pu 1.8s ease-in-out infinite;} @keyframes pu{50%{box-shadow:0 0 0 7px rgba(34,180,85,.22);}}
     .mt{position:absolute;right:21%;top:3%;display:flex;flex-direction:column;align-items:flex-end;padding:4px 10px 5px;border-radius:12px;background:rgba(9,15,26,.82);color:#fff;font-size:11px;line-height:1.2;} .mt.far{right:12%;} .mt b{font-size:18px;line-height:1.1;} .mt small{font-size:12px;font-weight:600;} .mt span{color:#dbe3ee;white-space:nowrap;}
-    .fg.charging-tiles{margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,86px),1fr));} .fg.charging-tiles .tile{background:color-mix(in srgb,#22b455 14%,var(--secondary-background-color));}
+    .fg.charging-tiles{margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,86px),1fr));} .fg.charging-tiles .tile{background:color-mix(in srgb,#22b455 14%,var(--secondary-background-color,#80808020));}
     .nums{display:flex;align-items:flex-end;gap:16px;margin-top:14px;} .big{font-size:56px;font-weight:700;line-height:.95;letter-spacing:-.02em;} .big small{font-size:26px;font-weight:500;margin-left:2px;} .rng{display:flex;flex-direction:column;font-size:14px;line-height:1.3;} .rng b{font-size:19px;font-weight:600;}
-    .bar{height:14px;border-radius:7px;background:var(--divider-color);margin-top:8px;overflow:hidden;} .bar i{display:block;height:100%;border-radius:7px;transition:width .6s;} .chg{background-image:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);background-size:200% 100%;animation:sh 1.8s linear infinite;} @keyframes sh{from{background-position:150% 0;}to{background-position:-50% 0;}}
-    .msg{margin-top:14px;font-size:15px;line-height:1.45;} .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;} .chip{display:inline-flex;align-items:center;gap:6px;font-size:14px;min-height:34px;padding:0 12px;border-radius:17px;background:color-mix(in srgb,#f0932b 24%,transparent);} .chip ha-icon{--mdc-icon-size:18px;color:#f0932b;}
-    button{width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:14px;border:0;border-top:1px solid var(--divider-color);background:none;color:inherit;font-size:15px;min-height:50px;padding:6px 0 0;} button i{flex:none;width:42px;height:25px;border-radius:13px;background:var(--divider-color);position:relative;} button i::after{content:"";position:absolute;width:19px;height:19px;border-radius:50%;background:#fff;top:3px;left:3px;box-shadow:0 1px 3px rgba(0,0,0,.4);} button[aria-checked=true] i{background:#3d94f2;} button[aria-checked=true] i::after{left:20px;}
-    .hero.plain{aspect-ratio:auto;min-height:78px;background:var(--secondary-background-color);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:12px;gap:8px;box-sizing:border-box;} .hero.plain .st,.hero.plain .mt{position:static;} .hero.plain::after{display:none;}
+    .bar{height:14px;border-radius:7px;background:var(--divider-color,#8886);margin-top:8px;overflow:hidden;} .bar i{display:block;height:100%;border-radius:7px;transition:width .6s;} .chg{background-image:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);background-size:200% 100%;animation:sh 1.8s linear infinite;} @keyframes sh{from{background-position:150% 0;}to{background-position:-50% 0;}}
+    .msg{margin-top:14px;font-size:15px;line-height:1.45;} .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;} .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:7px 10px;border-radius:99px;background:color-mix(in srgb,#f0932b 18%,transparent);} .chip ha-icon{--mdc-icon-size:18px;color:#f0932b;}
+    button{width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:14px;border:0;border-top:1px solid var(--divider-color,#8886);background:none;color:inherit;font-size:15px;min-height:50px;padding:6px 0 0;} button i{flex:none;width:42px;height:25px;border-radius:13px;background:var(--divider-color,#8886);position:relative;} button i::after{content:"";position:absolute;width:19px;height:19px;border-radius:50%;background:#fff;top:3px;left:3px;box-shadow:0 1px 3px rgba(0,0,0,.4);} button[aria-checked=true] i{background:#3d94f2;} button[aria-checked=true] i::after{left:20px;}
+    .hero.plain{aspect-ratio:auto;min-height:78px;background:var(--secondary-background-color,#80808020);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:12px;gap:8px;box-sizing:border-box;} .hero.plain .st,.hero.plain .mt{position:static;} .hero.plain::after{display:none;}
     .consumption-block{margin-top:12px;} .tile-heading{font-size:14px;font-weight:600;margin:0 0 6px;}
     .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,82px),1fr));gap:8px;margin-top:12px;} .consumption-block .tiles{margin-top:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,86px),1fr));}
-    .tile{display:grid;grid-template-rows:minmax(min-content,1fr) auto auto;align-content:center;justify-items:center;text-align:center;gap:3px;border-radius:12px;padding:12px 5px;background:var(--secondary-background-color);min-width:0;}
-    .tile-label{font-size:12px;line-height:1.15;align-self:center;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;} .tile-value{font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%;} .tile-unit{font-size:10px;line-height:1.2;white-space:nowrap;letter-spacing:-.15px;max-width:100%;} .tile ha-icon{--mdc-icon-size:14px;vertical-align:middle;} .diag{font-size:12px;margin-top:10px;}
-    .mt{z-index:1;right:10px;top:46px;} .mt.far{right:10px;} .st{z-index:1;max-width:calc(100% - 44px);} .nums{flex-wrap:wrap;} .big{font-size:clamp(36px,8vw,56px);}
+    .tile{display:grid;grid-template-rows:auto auto auto;align-content:center;justify-items:center;text-align:center;gap:3px;border-radius:12px;padding:12px 5px;background:var(--secondary-background-color,#80808020);min-width:0;}
+    .tile-label{font-size:12px;line-height:1.15;align-self:center;overflow-wrap:anywhere;max-width:100%;} .tile-value{font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%;} .tile-unit{font-size:10px;line-height:1.2;overflow-wrap:anywhere;letter-spacing:-.15px;max-width:100%;} .tile ha-icon{--mdc-icon-size:14px;vertical-align:middle;} .diag{font-size:12px;margin-top:10px;}
+    .mt{z-index:1;right:10px;top:49px;} .mt.far{right:10px;} .st{z-index:1;max-width:calc(100% - 44px);overflow-wrap:anywhere;} .nums{flex-wrap:wrap;} .msg,.rng{overflow-wrap:anywhere;min-width:0} .hero.plain .st{max-width:100%} .tile{grid-template-columns:minmax(0,1fr)} .big{font-size:clamp(36px,8vw,56px);}
+    @container(max-width:355px){.hero:not(.plain) .mt{top:auto;bottom:8px}.st{font-size:11px;top:8px;left:8px}}
     @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}`;
 
   // Native HA forms grouped into persistent disclosure sections. Hidden fields
@@ -388,7 +396,7 @@
         if(cleared(value)||!String(value).trim())delete labels[k];else labels[k]=value;
       }else if(key.startsWith('entity_')){
         const k=key.slice(7);nestedChanged=true;
-        if(cleared(value))delete entities[k];else entities[k]=value;
+        if(cleared(value)||(Array.isArray(value)&&!value.length))delete entities[k];else entities[k]=value;
       }else if(key==='device'){
         delete next.device_id;
         if(cleared(value))delete next.device;else next.device=value;
@@ -418,13 +426,25 @@
     entity('entity_energy_left','Remaining battery energy','sensor'),
     entity('location','Home/away location'),
     entity('entity_at_home','BLE home/away','binary_sensor'),
-    entity('entity_charging','Charging state','binary_sensor'),
+    entity('entity_charging','Active Charging','binary_sensor'),
     entity('entity_connector','Charging connector type','sensor'),
-    entity('entity_charging_status','Charging status','sensor'),
+    entity('entity_charging_status','Charging Status Sensor','sensor'),
     entity('entity_plugged_in','Plugged-in status','binary_sensor'),
     entity('entity_charge_power','Vehicle charging power','sensor'),
     entity('entity_charge_remaining','Charging time remaining','sensor'),
-    entity('entity_last_reading','Last reading timestamp','sensor')
+    entity('entity_speed','Vehicle Speed','sensor'),
+    entity('entity_moving','Moving'),
+    entity('entity_ignition','Ignition / HV Ready'),
+    entity('entity_hv_state','HV State'),
+    entity('entity_lock','Lock Status'),
+    entity('entity_boot','Boot Status'),
+    entity('entity_air_con','Climate'),
+    ...['doors','windows'].map(key=>({name:'entity_'+key,label:key==='doors'?'Doors':'Windows',selector:{entity:{multiple:true}}})),
+    entity('entity_last_reading','Last Reading Timestamp','sensor')
+  ];
+  const titleFields=[
+    {name:'show_title',label:'Show Card Title',selector:{boolean:{}}},
+    {name:'name',label:'Card Title',selector:{text:{}}}
   ];
   function editorSchemas(c){
     const v=k=>editorValue(c,k),method=v('range_method'),power=v('power_source');
@@ -435,13 +455,13 @@
     const wallRelevant=wallMode&&wallConfigured;
     const meterScopeRelevant=(wallMode||fallback||verifyMeter)&&wallConfigured||!!v('charged');
     const schemas={
-      vehicle:[{name:'device',label:'Vehicle device (optional with one car)',selector:{device:{integration:'carlinko'}}}],
+      vehicle:[{name:'device',label:'Vehicle Device (Optional)',selector:{device:{}}}],
       range:[
         select('range_method','Range calculation method',[['vehicle','Vehicle reported'],['external','External range sensor'],['consumption','Consumption based'],['fixed','Fixed full range']]),
         ...(method==='external'?[entity('range_entity','External range sensor','sensor')]:[]),
         ...(method==='fixed'?[number('full_range_km','Full battery range (km)',0,1500,1)]:[]),
         entity('entity_consumption','Consumption used for range and charging gain','sensor'),
-        number('battery_kwh','Usable battery capacity (kWh)',1,300,0.1),
+        number('battery_kwh','Usable Battery Capacity (kWh)',1,300,0.1),
         ...(method==='consumption'||v('show_charging')!==false?[number('fixed_consumption','Fallback consumption (kWh/100 km)',1,100,0.1)]:[])
       ],
       charging:[
@@ -461,12 +481,14 @@
       ],
       appearance:[
         select('vehicle_colour','Vehicle Colour',[['cream','Cream / Beige (Original)'],['purple','Purple (Lavender)'],['silver','Silver'],['white','White'],['grey','Grey'],['black','Black'],['blue','Blue'],['green','Green'],['custom','Custom']]),
-        select('distance_unit','Distance units',[['auto','Automatic'],['km','Kilometres'],['mi','Miles']]),
+      ],
+      appearanceOptions:[
+        select('distance_unit','Display Units',[['auto','Automatic'],['km','Kilometres'],['mi','Miles']]),
         bool('show_oem_range','Show OEM range'),bool('show_image','Show image'),
         bool('show_energy','Show remaining energy'),bool('show_condition','Show warnings')
       ],
       overrides:OVERRIDES.flatMap(f=>f.name==='location'&&v('location')?[f,bool('location_on_means_home','Location binary sensor on means home')]:[f]),
-      diagnostics:[bool('show_diagnostics','Show last reading'),number('stale_after_minutes','Stale warning threshold (minutes; 0 disables)',0,1440,1)],
+      diagnostics:[bool('show_diagnostics','Show last reading'),number('stale_after_minutes','Stale Warning Threshold (Minutes)',0,1440,1)],
       consumption:[bool('show_consumption','Show consumption section'),textField('consumption_heading','Section heading (blank hides it)'),...(!Array.isArray(c.consumption_tiles)?[textField('consumption_label','Automatic primary consumption label')]:[])]
     };
     return schemas;
@@ -474,35 +496,81 @@
   class CheryCarCardEditor extends HTMLElement {
     constructor(){super();this.attachShadow({mode:'open'});}
     setConfig(c){this._config=c||{};this.render();}
-    set hass(h){this._hass=h;if(this._forms){for(const f of this.shadowRoot.querySelectorAll('ha-form'))f.hass=h;}else this.render();}
+    set hass(h){this._hass=h;this.render();}
+    fieldValue(key,c,resolved,read){
+      if(key==='device')return resolved.device;
+      if(key==='show_title')return c.show_title??false;
+      if(key==='name')return c.name??'Vehicle Overview';
+      if(key==='entity_doors'||key==='entity_windows')return resolved.out[key.slice(7)]||[];
+      if(key.startsWith('entity_'))return resolved.out[key.slice(7)];
+      return read(c,key);
+    }
+    describeFields(fields,c,resolved){
+      return fields.map(field=>{
+        if(!field.name.startsWith('entity_'))return field;
+        const key=field.name.slice(7), id=resolved.out[key];
+        const manual=Object.hasOwn(c.entities||{},key);
+        if((!id||!id.length)&&!manual)return field;
+        const unavailable=states(id).some(item=>BAD.has(norm(this._hass.states?.[item]?.state)));
+        const mode=manual?(id?'Manual':'Disabled'):'Auto';
+        return {...field,label:field.label+' · '+mode+(unavailable?' · Unavailable':'')};
+      });
+    }
+    updateDiscovery(c,resolved){
+      const overrides=[...Object.keys(FIND),"doors","windows"].filter(key=>Object.hasOwn(c.entities||{},key));
+      const restore=this.shadowRoot.querySelector('[data-restore]');
+      restore.hidden=this.shadowRoot.querySelector('[data-scope]').hidden=!overrides.length;
+      restore.onclick=()=>{
+        const next={...c,entities:{...c.entities}};
+        for(const key of overrides)delete next.entities[key];
+        if(!Object.keys(next.entities).length)delete next.entities;
+        this.emitConfig(next);
+      };
+      const status=this.shadowRoot.querySelector('[data-discovery]');
+      const missing=resolved.device&&!Object.values(this._hass.entities||{}).some(e=>e.device_id===resolved.device&&!e.disabled_by);
+      const notice=resolved.multiple?'Multiple vehicles available. Choose a device for discovery.':missing?'Selected device unavailable.':'';
+      const manual=overrides.length?'Review manual mappings: '+overrides.join(', '):'';
+      const message=[notice,manual].filter(Boolean).join(' ');
+      if(status.textContent!==message)status.textContent=message;
+      status.hidden=!status.textContent;
+      // Wait for HA to attach its change listener. Never persist inferred entity IDs.
+      if(this.isConnected && resolved.device && !c.device && !c.device_id){
+        this._pendingDevice=resolved.device;
+        queueMicrotask(()=>{
+          if(this.isConnected && this._config===c && this._pendingDevice===resolved.device)
+            this.emitConfig({...c,device:resolved.device});
+        });
+      }else this._pendingDevice=null;
+    }
+    connectedCallback(){this.render();}
     init(){
       this.shadowRoot.innerHTML=`<style>
-        :host{display:block;} p{color:var(--secondary-text-color);font-size:13px;line-height:1.45;margin:8px 0;}
-        details{margin-top:10px;padding:12px;border:1px solid var(--divider-color);border-radius:12px;}
+        :host{display:block;} p{color:var(--secondary-text-color,#aaa);font-size:13px;line-height:1.45;margin:8px 0;}
+        [data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px;}
         summary{cursor:pointer;font-weight:600;line-height:1.4;min-height:24px;}
-        summary .count{font-weight:400;color:var(--secondary-text-color);font-size:12px;margin-left:5px;}
+        summary .count{font-weight:400;color:var(--secondary-text-color,#aaa);font-size:12px;margin-left:5px;}
         details[open] summary{margin-bottom:10px;}
         [data-paint-picker]{margin:12px 0;}
         [data-wheel] ha-hs-color-picker{display:block;width:min(100%,255px);aspect-ratio:1;margin:14px auto;}
         .paint-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;}
-        .paint-actions span{width:26px;height:26px;border:1px solid var(--divider-color);border-radius:50%;}
-        .paint-actions button{margin-left:auto;font:inherit;cursor:pointer;color:var(--primary-color);background:none;border:1px solid var(--divider-color);padding:10px;border-radius:10px;}
+        .paint-actions span{width:26px;height:26px;border:1px solid var(--divider-color,#8886);border-radius:50%;}
+        .paint-actions button{margin-left:auto;font:inherit;cursor:pointer;color:var(--primary-color);background:none;border:1px solid var(--divider-color,#8886);padding:10px;border-radius:10px;}
         [data-brightness]{width:100%;accent-color:var(--primary-color);margin:10px 0;}
-        .cons-options{margin:8px 0} .cons-row{padding:10px 0;border-top:1px solid var(--divider-color)}
+        .cons-options{margin:8px 0} .cons-row{padding:10px 0;border-top:1px solid var(--divider-color,#8886)}
         .cons-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px;}
-        .cons-editor button{font:inherit;color:var(--primary-text-color);background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:6px 10px;cursor:pointer;}
+        .cons-editor button{font:inherit;color:var(--primary-text-color,#eee);background:var(--secondary-background-color,#80808020);border:1px solid var(--divider-color,#8886);border-radius:8px;padding:6px 10px;cursor:pointer;}
         .cons-editor button:disabled{opacity:.45;cursor:default}
-      </style><p>Select your vehicle. The card discovers available CarLinko sensors automatically.</p>
+      </style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p>
       <ha-form data-section="vehicle"></ha-form>
-      <details open><summary>Range estimation</summary><ha-form data-section="range"></ha-form></details>
-      <details class="cons-editor"><summary>Consumption display</summary><p>Choose which consumption readings appear, independently of the calculation source.</p><div class="cons-options"><ha-form data-section="consumption"></ha-form><div class="cons-buttons"><button type="button" data-mode></button></div></div><div class="cons-rows"></div></details>
-      <details><summary>Charging settings</summary><ha-form data-section="charging"></ha-form></details>
-      <details><summary>Appearance</summary><ha-form data-section="appearance"></ha-form><div data-paint-picker hidden>
+      <details open><summary>Range Estimation</summary><ha-form data-section="range"></ha-form></details>
+      <details class="cons-editor"><summary>Consumption Display</summary><p>Choose which consumption readings appear, independently of the calculation source.</p><div class="cons-options"><ha-form data-section="consumption"></ha-form><div class="cons-buttons"><button type="button" data-mode></button></div></div><div class="cons-rows"></div></details>
+      <details><summary>Charging Settings</summary><ha-form data-section="charging"></ha-form></details>
+      <details><summary>Vehicle Appearance</summary><ha-form data-section="appearance"></ha-form><div data-paint-picker hidden>
         <div data-wheel></div><p role="status" data-loading></p>
         <label>Brightness <input data-brightness type="range" min="0" max="255" step="1"></label>
         <div class="paint-actions"><span></span><code></code><button type="button">Clear Custom Colour</button></div>
-      </div><p>The first four colours match the South African Chery Q range. Shades are approximate. Vehicle colour applies to built-in images only. Custom images and non-consumption tiles can be configured in YAML.</p></details>
-      <details><summary>Sensor overrides <span class="count" data-override-count></span></summary><p>Leave these blank to use automatic discovery. Only override sensors if needed.</p><ha-form data-section="overrides"></ha-form></details>
+      </div><ha-form data-section="appearanceOptions"></ha-form><p>The first four colours match the South African Chery Q range. Shades are approximate. Vehicle colour applies to built-in images only. Custom images and non-consumption tiles can be configured in YAML.</p></details>
+      <details><summary>Sensor Overrides <span class="count" data-override-count></span></summary><p>Clear a manual selection to resume discovery.</p><ha-form data-section="overrides"></ha-form></details>
       <details><summary>Diagnostics</summary><ha-form data-section="diagnostics"></ha-form></details>`;
       this._picker=this.shadowRoot.querySelector('[data-paint-picker]');
       this._brightness=this._picker.querySelector('[data-brightness]');
@@ -589,6 +657,13 @@
       if(!this._config||!this._hass)return;
       if(!this._forms)this.init();
       const c=this._config,schemas=editorSchemas(c);
+      const model=Object.create(CheryCarCard.prototype);
+      model._c=c;
+      model._hass=this._hass;
+      model.find();
+      const resolved={device:model._device, multiple:model._multiple, out:{...model._e,doors:model._doors,windows:model._windows}};
+      this.updateDiscovery(c,resolved);
+      schemas.vehicle.push(...titleFields);
       this._picker.hidden=c.vehicle_colour!=='custom';
       if(this._picker.hidden){this._paintValue=null;this._hsv=null;}
       else{
@@ -603,8 +678,8 @@
         this.loadWheel();
       }
       for(const [key,form] of Object.entries(this._forms)){
-        const schema=schemas[key],data={};
-        for(const field of schema){const value=editorValue(c,field.name);if(value!==undefined&&value!==null)data[field.name]=value;}
+        const schema=this.describeFields(schemas[key],c,resolved),data={};
+        for(const field of schema){const value=this.fieldValue(field.name,c,resolved,editorValue);if(value!==undefined&&value!==null)data[field.name]=value;}
         form.hass=this._hass;
         // Do not reset unchanged forms or recreate disclosure elements.
         if(!same(form._cardSchema,schema)){form._cardSchema=schema;form.schema=schema;}
@@ -615,6 +690,7 @@
       this.renderConsumption();
     }
     emitConfig(next){
+      if(same(next,this._config))return;
       this._config=next;
       this.dispatchEvent(new CustomEvent('config-changed',{detail:{config:next},bubbles:true,composed:true}));
       this.render();
@@ -623,7 +699,7 @@
       const container=this.shadowRoot.querySelector('.cons-rows'),opts=this.shadowRoot.querySelector('.cons-options');
       if(!container||!opts)return;
       const c=this._config,explicit=Array.isArray(c.consumption_tiles);
-      opts.querySelector('[data-mode]').textContent=explicit?'Restore automatic consumption display':'Customize consumption tiles';
+      opts.querySelector('[data-mode]').textContent=explicit?'Restore automatic consumption display':'Customise consumption tiles';
       if(!explicit){if(this._rowCount!==-1)container.replaceChildren();this._rowCount=-1;return;}
       const rows=c.consumption_tiles;
       if(this._rowCount!==rows.length||!container.querySelector('[data-add]')){
