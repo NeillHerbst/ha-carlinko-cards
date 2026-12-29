@@ -1,0 +1,39 @@
+# Paste one card, or use the full stack for a configuration comparison.
+type: vertical-stack
+cards:
+  - type: custom:chery-car-card
+  - type: custom:chery-car-card
+    range_method: external
+    range_entity: sensor.example_estimated_range
+    entities:
+      battery: sensor.example_soc
+      range: sensor.example_oem_range
+  - type: custom:chery-car-card
+    range_method: consumption
+    battery_kwh: 42.5
+    show_energy: true
+    show_oem_range: true
+    vehicle_colour: custom
+    custom_colour: "#176753"
+    entities:
+      battery: sensor.example_soc
+      range: sensor.example_oem_range
+      consumption: sensor.example_consumption_50km
+      at_home: binary_sensor.example_ble_home
+      charging: binary_sensor.example_active_charging
+      connector: sensor.example_connector
+      charge_remaining: sensor.example_charge_remaining
+    charger_power: sensor.example_wallbox_power
+    charger_scope: home
+    power_source: auto
+    verify_charging_with_meter: true
+    consumption_tiles:
+      - entity: sensor.example_consumption_50km
+        name: Last 50 km
+        decimals: 1
+      - entity: sensor.example_consumption_since_charge
+        name: Since Charge
+        decimals: 1
+      - entity: sensor.example_consumption_7d
+        name: Last 7 Days
+        decimals: 1
