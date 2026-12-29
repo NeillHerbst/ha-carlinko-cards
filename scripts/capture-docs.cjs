@@ -16,14 +16,6 @@ async function render(page, kind, variant) {
   await page.addScriptTag({ content: bundle });
   await page.evaluate(({ kind, variant, icons }) => {
     Date.now = () => Date.UTC(2026, 5, 18, 17, 20);
-    customElements.define('ha-card', class extends HTMLElement {
-      connectedCallback() {
-        this.style.display = 'block';
-        if (this.closest('chery-trips-card') || this.getRootNode().host?.localName === 'chery-trips-card') {
-          Object.assign(this.style, { padding: '16px', borderRadius: '18px', background: '#1c1e20' });
-        }
-      }
-    });
     customElements.define('ha-icon', class extends HTMLElement {
       connectedCallback() {
         const svg = icons[this.getAttribute('icon')?.split(':')[1]];
@@ -113,7 +105,8 @@ async function render(page, kind, variant) {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' });
   try {
     const page = await browser.newPage({ viewport: { width: 440, height: 1050 }, deviceScaleFactor: 2, timezoneId: 'UTC' });
-    page.on('pageerror', error => console.error(error));
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
     const groups = {
       car: { home: 'Door Open', 'away-night': 'Parked · Away', ac: 'Range Added', idle: 'Plugged In · Not Charging', dc: 'Charging · DC', driving: 'On the Road', purple: 'Parked', blue: 'Parked', custom: 'Parked' },
       condition: { day: 'Front Left', night: 'Front Left', studio: 'Front Left', custom: 'Front Left', warnings: 'Window Open' },
@@ -132,7 +125,40 @@ async function render(page, kind, variant) {
         if (kind === 'condition' && variant === 'custom') await card.locator('img[src^="data:image/png"]').waitFor();
         const png = await card.locator('ha-card').screenshot({ animations: 'disabled' });
         execFileSync('convert', ['png:-', '-quality', '90', 'docs/screenshots/' + kind + '-' + variant + '.webp'], { input: png });
+        if (variant === 'completed') assert.equal(await card.locator('.title').innerText(), 'Vehicle Trips');
+        await card.evaluate(el => {
+          const config = { ...el._c, name: 'An exceptionally long dashboard title for a family vehicle', show_title: true };
+          if (config.consumption_tiles) config.consumption_tiles[0].name = 'Consumption over the previous fifty kilometres';
+          config.labels = { distance: 'Total distance travelled', avg_speed: 'Estimated average speed' };
+          el.setConfig(config);
+        });
+        for (const width of [280, 320, 380, 480, 760]) {
+          for (const dark of [false, true]) {
+            const problems = await card.evaluate((el, { width, dark }) => {
+              el.parentElement.style.width = width + 'px';
+              el.style.setProperty('--ha-card-background', dark ? '#202020' : '#fff');
+              el.style.setProperty('--primary-text-color', dark ? '#eee' : '#222');
+              el.style.setProperty('--secondary-text-color', dark ? '#ccc' : '#555');
+              el.style.setProperty('--secondary-background-color', dark ? '#333' : '#eee');
+              el.hass = { ...el._hass, themes: { darkMode: dark } };
+              const root = el.shadowRoot;
+              const failures = [];
+              for (const item of root.querySelectorAll('ha-card,.title,.tile,.value,.label,.unit,td,th,.tile-unit,.tile-label,.chip,.st')) {
+                if (item.clientWidth && item.scrollWidth > item.clientWidth + 1) failures.push(item.className || item.tagName);
+              }
+              const tiles = [...root.querySelectorAll('.grid .tile')];
+              if (el.localName === 'chery-trips-card' && (tiles.length !== 4 || new Set(tiles.map(t => t.offsetTop)).size !== 1)) failures.push('trip row');
+              const status = root.querySelector('.st')?.getBoundingClientRect();
+              const meter = root.querySelector('.mt')?.getBoundingClientRect();
+              if (status && meter && status.bottom > meter.top && status.right > meter.left) failures.push('meter overlap');
+              return failures;
+            }, { width, dark });
+            assert.deepEqual(problems, [], [kind, variant, width, dark, problems].join(' '));
+          }
+        }
       }
     }
+    assert.deepEqual(errors, []);
+    console.log('17 captures, 170 layout and theme checks passed');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,24 +1,26 @@
-# Vehicle Card
+# CarLinko Vehicle Card
 
-Use `custom:chery-car-card`. Select a detected vehicle or use **Sensor overrides**. Select a discovered vehicle or map traction battery SOC under `entities.battery` to display the card. Supply a compatible range source for range readings. Speed or movement, ignition or HV state, location and charging inputs enable their respective status indicators. Missing readings remain unknown.
+**Card Title** (`name`) defaults to **Vehicle Overview**. **Show Card Title** (`show_title`) defaults to `false`. A custom title survives toggling visibility. See [device selection and overrides](../README.md#device-selection-and-overrides) for automatic assignment, saved devices and **Restore Automatic Discovery**.
+
+Use `custom:chery-car-card`. Select a discovered vehicle or map traction battery SOC under `entities.battery` to display the card. Supply a compatible range source for range readings. Speed or movement, ignition or HV state, location and charging inputs enable their respective status indicators. Missing readings remain unknown.
 
 ## Range and consumption
 
-**Range estimation** supports `vehicle` (OEM), `external` (`range_entity`), `consumption` (remaining energy divided by consumption), and `fixed` (`full_range_km` scaled by SOC). Existing YAML with `full_range_km` still selects fixed mode when the method is omitted. An unavailable alternate estimate can fall back to OEM unless `range_fallback: false`. Set `distance_unit` to `auto`, `km`, or `mi`.
+**Range Estimation** supports `vehicle` (OEM), `external` (`range_entity`), `consumption` (remaining energy divided by consumption), and `fixed` (`full_range_km` scaled by SOC). Existing YAML with `full_range_km` still selects fixed mode when the method is omitted. An unavailable alternate estimate can fall back to OEM unless `range_fallback: false`. Set `distance_unit` to `auto`, `km`, or `mi`.
 
-Consumption mode uses `entities.consumption` and `entities.energy_left`, or computes energy from usable `battery_kwh` and SOC. `fixed_consumption` in kWh/100 km can provide a fallback. **Consumption display** configures independent sensors, labels, order and decimal precision. An explicit empty `consumption_tiles` list hides the tiles. External sensors must report supported units.
+Consumption mode uses `entities.consumption` and `entities.energy_left`, or computes energy from usable `battery_kwh` and SOC. `fixed_consumption` in kWh/100 km can provide a fallback. **Consumption Display** configures independent sensors, labels, order and decimal precision. An explicit empty `consumption_tiles` list hides the tiles. External sensors must report supported units.
 
 ## Charging and location
 
-The charging binary sensor, connector and detailed status distinguish active charging, plugged-in idle, completion and unknown. Explicit off or idle status takes precedence over power. A scoped, valid AC wallbox reading below the threshold can veto a charging indication when meter verification is enabled. It does not apply to DC charging or an out-of-scope home meter. **Charging settings** configures power source, wallbox scope, target SOC and efficiency. Optional vehicle power and remaining time sensors can supply charging figures.
+The charging binary sensor, connector and detailed status distinguish active charging, plugged-in idle, completion and unknown. Explicit off or idle status takes precedence over power. A scoped, valid AC wallbox reading below the threshold can veto a charging indication when meter verification is enabled. It does not apply to DC charging or an out-of-scope home meter. **Charging Settings** configures power source, wallbox scope, target SOC and efficiency. Optional vehicle power and remaining time sensors can supply charging figures.
 
 BLE `at_home` maps on to home and off to away. A custom `location` tracker or binary sensor overrides it. Set `location_on_means_home: false` to invert the custom binary sensor. Unavailable location stays unknown.
 
 ## Appearance and warnings
 
-Set paint under **Appearance**, including a custom colour with the native Home Assistant colour wheel. Clearing it restores the saved preset. YAML uses `vehicle_colour` and quoted `custom_colour` hex. Day and night follow `sun.sun`. For another vehicle use `image_pack: none`, `show_image: false` or local replacement images under `images`. Optional lock, boot, door, window, climate and last-reading entities provide condition and stale telemetry warnings. Explicit null entity overrides disable the corresponding discovery.
+Set paint under **Vehicle Appearance**, including a custom colour with the native Home Assistant colour wheel. Clearing it restores the saved preset. YAML uses `vehicle_colour` and quoted `custom_colour` hex. Day and night follow `sun.sun`. For another vehicle use `image_pack: none`, `show_image: false` or local replacement images under `images`. Optional lock, boot, door, window, climate and last-reading entities provide condition and stale telemetry warnings. Explicit null entity overrides disable the corresponding discovery.
 
-See the [supplied reference](reference/README-original-reference-v2.8.txt) for legacy keys, labels and status details. Its standalone installation steps are superseded by the bundle instructions.
+Use **Sensor Overrides** to map vehicle readings. In **Diagnostics**, choose **Show last reading** and set a stale warning threshold in minutes. A value of zero disables the warning.
 
 ## Configuration reference
 
@@ -66,11 +68,12 @@ Use `entities.charge_remaining` for positive time remaining under 48 hours. Read
 | --- | --- |
 | Pulsing green | Actively charging |
 | Static green | Charge complete and connected |
-| Purple | Plugged in, idle |
+| Amber | Plugged in, idle |
 | Blue | Driving |
 | Teal | Ready, stationary |
 | Grey | Parked |
-| Amber | Charging status unknown or battery unavailable |
+| Amber | Battery unavailable |
+| Grey | Charging status unknown |
 
 ### Examples
 
@@ -131,4 +134,4 @@ Every scene key except `default` accepts `-day` and `-night` variants. The card 
 
 The card checks the specific scene and lighting key first, then the general scene key, then `default`. If there is no usable custom URL, it uses the matching bundled artwork when available and enabled. Use local URLs beginning with `/local/` or `/media/`. An invalid higher-priority URL can block lower-priority custom entries, and a missing file at a valid URL does not trigger another fallback. Remove unused mappings or verify every URL before saving.
 
-Start with a single default image. For multiple scenes, use approximately 16:9 landscape WebP or another suitably compressed format, similar dimensions, consistent vehicle placement and viewing angles. Add day and night versions where useful. Custom images retain their original paint colours. Dynamic recolouring uses masks tailored to the bundled artwork. Set `show_image: false` to hide all vehicle imagery. Replacing the Vehicle Condition Card's top-down artwork requires additional implementation.
+An opaque image works well. Transparency is optional. Start with a single default image. For multiple scenes, use approximately 16:9 landscape WebP or another suitably compressed format, similar dimensions, consistent vehicle placement and viewing angles. Add day and night versions where useful. Custom images retain their original paint colours. Dynamic recolouring uses masks tailored to the bundled artwork. Set `show_image: false` to hide all vehicle imagery. Replacing the Vehicle Condition Card's top-down artwork requires additional implementation.

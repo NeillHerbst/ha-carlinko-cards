@@ -1,8 +1,8 @@
 # Screenshot provenance
 
-The WebP gallery shows the actual cards from the development bundle at 408 CSS pixels and 2× device scale. The capture script uses fixed timestamps, fictional state changes and a mocked Recorder response. It supplies a minimal dark card host and renders Material Design Icons from the corresponding MDI SVG files. No private telemetry or Home Assistant editor mockups are included.
+The dashboard gallery shows the actual cards from the development bundle at 408 CSS pixels and 2× device scale. The capture script uses fixed timestamps, fictional state changes and a mocked Recorder response. It supplies a minimal dark card host and renders Material Design Icons from the corresponding MDI SVG files. No private telemetry or Home Assistant editor mockups are included.
 
-The older PNGs are previous browser captures. The earlier appearance previews described in the supplied screenshot reference are design references and do not appear in the gallery.
+The two editor details were captured separately with the actual Home Assistant frontend 20261223.0 form components and colour picker in Chromium, with synthetic registry and state data. Crops show the relevant controls. The dashboard capture script regenerates the 17 card views only. It also checks long labels and titles at five widths with light and dark theme variables.
 
 ## Regenerate
 

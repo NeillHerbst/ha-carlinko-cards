@@ -1,6 +1,8 @@
 type: vertical-stack
 cards:
   - type: custom:chery-car-card
+    name: City EV
+    show_title: true
     range_method: external
     range_entity: sensor.example_range
     entities:

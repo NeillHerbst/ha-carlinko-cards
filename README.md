@@ -4,7 +4,7 @@ CarLinko Cards is a collection of independent Home Assistant vehicle dashboard c
 
 [![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
 
-[Vehicle](#vehicle-card) · [Condition](#vehicle-condition-card) · [Trips](#carlinko-trips-card) · [Install](#installation) · [Examples](#configuration) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
+[Vehicle](#carlinko-vehicle-card) · [Condition](#carlinko-vehicle-condition-card) · [Trips](#carlinko-trips-card) · [Install](#installation) · [Examples](#configuration) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
 
 <img src="docs/screenshots/car-home.webp" width="250" alt="Vehicle parked at home"> <img src="docs/screenshots/condition-day.webp" width="250" alt="Condition driveway view"> <img src="docs/screenshots/trips-completed.webp" width="250" alt="Completed trip and recent history">
 
@@ -29,7 +29,7 @@ The **Chery Q EV** is currently the only model with dedicated built-in visuals a
 
 Entity availability depends on your vehicle and integration. The underlying cards support configurable Home Assistant entities from different integrations. For another model, use [your own Vehicle Card images](#using-your-own-vehicle-images) or hide imagery. The Condition Card can still report compatible readings, and the CarLinko Trips Card is vehicle-agnostic.
 
-## Vehicle Card
+## CarLinko Vehicle Card
 
 <img src="docs/screenshots/car-home.webp" width="385" alt="Daytime at home with range, consumption and warning">
 <img src="docs/screenshots/car-ac.webp" width="385" alt="Active AC charging with wall power and estimated ready time">
@@ -53,13 +53,13 @@ Entity availability depends on your vehicle and integration. The underlying card
 
 **Consumption.** Configure independently ordered tiles with custom labels and decimal places. Last 50 km, since charge and seven-day consumption are examples of external readings from template sensors or compatible integrations. A separate selection feeds range and charge-gain calculations. Values and units are styled separately, and additional entity tiles are available.
 
-**Charging.** An active charge differs from a connected cable. Use charging, connector and status sources with optional scoped AC wallbox verification or power fallback. The card can show wall power with voltage/current, vehicle power, or battery power estimated from usable capacity, target SOC and time remaining. It can display estimated Range Added per hour, Ready at and eligible session energy. These stat labels can be customized.
+**Charging.** An active charge differs from a connected cable. Use charging, connector and status sources with optional scoped AC wallbox verification or power fallback. The card can show wall power with voltage/current, vehicle power, or battery power estimated from usable capacity, target SOC and time remaining. It can display estimated Range Added per hour, Ready at and eligible session energy. These stat labels can be customised.
 
 **Location and warnings.** Use BLE home/away or a custom location entity with configurable binary polarity. Show door, window and boot warnings, unlocked and climate status, last reading and stale data. Add a custom message, generic entity tiles, and an optional on/off switch.
 
 [Vehicle settings, status colours and examples](docs/vehicle-card.md)
 
-## Vehicle Condition Card
+## CarLinko Vehicle Condition Card
 
 <img src="docs/screenshots/condition-day.webp" width="385" alt="Daytime driveway with tyre readings">
 <img src="docs/screenshots/condition-night.webp" width="385" alt="Night driveway with vehicle shadow">
@@ -92,10 +92,6 @@ A plain value means no reliability issue was detected, `~` means reduced confide
 
 [Trips settings and reconstruction details](docs/trips-card.md)
 
-## Development branch
-
-This branch packages the three cards for review. Marketplace normally installs from the default branch or a release. To test this branch before a release, use the manual installation steps with the bundle from `dev`.
-
 ## Installation
 
 ### Home Assistant Marketplace
@@ -108,6 +104,10 @@ Once the bundle is available on the default branch or in a release, install it a
 4. In dashboard edit mode, add **CarLinko Vehicle Card**, **CarLinko Vehicle Condition Card** or **CarLinko Trips Card** and configure it in the visual editor.
 
 Marketplace installs one JavaScript module for the collection. If you manage dashboard resources in YAML, add the resource shown in the install dialog. Marketplace serves dashboard resources under `/local/community/`. Older HACS installs can keep working with their existing `/hacsfiles/` URLs. See the [official Marketplace guide](https://www.home-assistant.io/integrations/marketplace/).
+
+### Legacy HACS
+
+On earlier installations using HACS, open **HACS → ⋮ → Custom repositories**, enter `https://github.com/NeillHerbst/ha-carlinko-cards` and select **Dashboard**. Once the bundle is available on the default branch or in a release, download **CarLinko Cards** and reload your browser. For YAML-managed resources, use the module URL shown by HACS, normally `/hacsfiles/ha-carlinko-cards/ha-carlinko-cards.js`.
 
 ### Manual installation
 
@@ -125,7 +125,7 @@ Marketplace installs one JavaScript module for the collection. If you manage das
 
 ### Upgrade
 
-1. Install the available update in Marketplace. For manual installations, replace the JavaScript file and update the version in the resource URL.
+1. Use **Settings → Updates** for Marketplace or update through legacy HACS. For manual installations, replace the JavaScript file and update the version in the resource URL.
 2. Reload the dashboard. Keep a single resource entry for the bundle.
 
 ## Configuration
@@ -147,6 +147,21 @@ cards:
 - [Vehicle Condition Card guide](docs/condition-card.md)
 - [CarLinko Trips Card guide](docs/trips-card.md)
 - [Manual entity dashboard example](examples/manual-entities.yaml)
+
+### Device selection and overrides
+
+The visual editor selects a single compatible device automatically. Saving the card persists its ID in `device`. When more than one is available, choose **Vehicle Device (Optional)** to enable discovery, or select sensors manually. An unavailable saved device stays selected. Older `device_id` configurations remain valid.
+
+**Auto** fields follow the selected device. **Manual** values stay in place when you switch vehicles, so review them before saving. Clear one override to resume discovery for that sensor, or use **Restore Automatic Discovery** to remove all listed sensor overrides on this card. This includes a manually selected calculation sensor for consumption. Separate consumption tiles, custom images and other settings are preserved.
+
+### Titles and appearance
+
+Use **Show Card Title** and **Card Title** in each editor, or set `show_title` and `name` in YAML. The Vehicle Card starts with **Vehicle Overview** hidden. **Vehicle Condition** and **Vehicle Trips** are visible by default. Each card keeps its own title when hidden.
+
+Open **Vehicle Appearance** on either image card and select **Custom** under **Vehicle Colour**. The Home Assistant colour wheel appears directly below the selector. Adjust brightness or use **Clear Custom Colour** to return to your previous preset. The cards follow Home Assistant theme colours while retaining the original photographic lighting.
+
+<img src="docs/screenshots/editor-sensors.webp" width="350" alt="Sensor Overrides with a manual battery selection and automatically discovered range">
+<img src="docs/screenshots/editor-colour.webp" width="350" alt="Custom title and native colour wheel directly below Vehicle Colour">
 
 ## Using Your Own Vehicle Images
 
@@ -180,6 +195,6 @@ Artwork, integration compatibility, bug fixes, features, documentation and tests
 
 ## Credits
 
-Thanks to [sunsetseatime](https://github.com/sunsetseatime), the original Chery car card author for the design and ten embedded Chery Q images, and to subsequent contributors for maintaining the three baseline cards. See [attribution and redistribution status](docs/attribution.md). This is a community project independent of CarLinko and Chery.
+Thanks to [sunsetseatime](https://github.com/sunsetseatime), the original Chery car card author, for the design and ten embedded Chery Q images, and to subsequent contributors for maintaining the three cards. See [attribution and redistribution status](docs/attribution.md). This is a community project independent of CarLinko and Chery.
 
 See the [MIT licence](LICENSE) for newly authored project code and the attribution guide for bundled source notices and artwork permissions.

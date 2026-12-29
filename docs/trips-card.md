@@ -1,6 +1,8 @@
 # CarLinko Trips Card
 
-Use `custom:chery-trips-card` and the unified module in the [installation guide](../README.md#installation). Open Vehicle Sensors, Reconstruction Settings, Display Options or Label Overrides in the visual editor. The card runs in the dashboard and estimates trips from Recorder history. Sensor resolution, delayed telemetry and retention limit the result. External trip-entity mode was removed in the supplied baseline.
+**Card Title** (`name`) defaults to **Vehicle Trips**. **Show Card Title** (`show_title`) defaults to `true`. A custom title survives toggling visibility. See [device selection and overrides](../README.md#device-selection-and-overrides) for automatic assignment, saved devices and **Restore Automatic Discovery**.
+
+Use `custom:chery-trips-card` and the unified module in the [installation guide](../README.md#installation). Open Vehicle Sensors, Reconstruction Settings, Display Options or Label Overrides in the visual editor. The card runs in the dashboard and estimates trips from Recorder history. Sensor resolution, delayed telemetry and retention limit the result.
 
 ## Reconstruct from Recorder
 
@@ -12,7 +14,7 @@ Example (replace all example IDs and capacity with actual values):
 
 ```yaml
 type: custom:chery-trips-card
-name: CarLinko Trips Card
+name: Vehicle Trips
 battery_kwh: 42.5
 history_days: 10
 recent_trip_count: 5
@@ -33,7 +35,7 @@ Ready and **active** charging status. A cable-connected binary sensor is not
 sufficient. The visual editor allows comma-separated active and inactive state
 values for ignition and charging, with unknown values remaining unknown.
 Fallback distance/speed units can be provided if an entity lacks a recorded
-unit. Metric and imperial sources are normalized internally.
+unit. Metric and imperial sources are normalised internally.
 
 The card starts a candidate trip after a known parked state and ignition-on
 while charging is inactive. Movement confirms the candidate. Ignition-off
@@ -62,7 +64,7 @@ does not invent a zero consumption value. Average speed includes stops;
 moving speed uses recorded speed changes, with a configurable upper bound on
 unsupported intervals (default five minutes). When coverage is insufficient
 moving speed is unavailable. Moving speed and energy are retained internally
-for analysis and consumption calculation but are not displayed as tiles in v0.1.5.
+for analysis and consumption calculation but are not displayed as tiles on the card.
 
 ### Timing and speed reliability
 
@@ -81,9 +83,7 @@ for analysis and consumption calculation but are not displayed as tiles in v0.1.
   heuristics to allow for whole-kilometre odometer steps and sparse updates.
 - A plain value means no reliability warning was detected; it does not
   guarantee accuracy. A tilde (~) indicates reduced confidence, and a dash
-  indicates unavailable or unsupported values. This uses the existing
-  metric tiles and recent-trips table, without new card sections. The footer
-  is omitted in v0.1.5; reduced and insufficient values have a title tooltip.
+  indicates unavailable or unsupported values. Reduced and insufficient values have a title tooltip.
 - Speed integration uses held state between changes, not a continuous
   speed trace. A missing or delayed report can evade the checks.
 
@@ -103,7 +103,7 @@ From the repository root, run `npm test` for the mocked Recorder reconstruction 
 
 | Key | Default and values |
 | --- | --- |
-| `name` | CarLinko Trips Card. |
+| `name` | Vehicle Trips. |
 | `device` | Optional. Can discover one CarLinko device automatically. |
 | `entities` | `odometer`, `speed`, `soc`, `ignition`, `charging`. Explicit selections override discovery. |
 | `battery_kwh` | Required positive usable battery capacity. No default. |

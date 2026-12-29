@@ -1,4 +1,6 @@
-# Vehicle Condition Card
+# CarLinko Vehicle Condition Card
+
+**Card Title** (`name`) defaults to **Vehicle Condition**. **Show Card Title** (`show_title`) defaults to `true`. A custom title survives toggling visibility. See [device selection and overrides](../README.md#device-selection-and-overrides) for automatic assignment, saved devices and **Restore Automatic Discovery**.
 
 Use `custom:chery-condition-card`. Choose a CarLinko device or manually map sensors in the visual editor. There are no required sensors. Supply tyre pressure and temperature for each position, with optional lock, boot, door, window, climate, auxiliary voltage, location and last-reading inputs. Unconfigured or unavailable values appear as unknown.
 
@@ -52,3 +54,10 @@ entities:
   pressure_front_left: sensor.example_front_left_pressure
   voltage: sensor.example_aux_voltage
 ```
+
+
+## Artwork and backgrounds
+
+Under **Vehicle Appearance**, select **Vehicle Colour** or choose **Custom** for the native wheel and brightness control. Choose **Automatic Driveway**, a fixed day or night scene, or **Studio** under **Background**. These settings use the bundled top-down Chery Q artwork, vehicle-specific paint masks and matching lighting. The Condition Card has no YAML field for uploading a replacement vehicle or background. The [local image mapping](vehicle-card.md#using-your-own-vehicle-images) applies to the side-view card.
+
+Hiding the title keeps the lock and location indicators available. In **Display Options**, choose which readings stay visible. In **Diagnostics**, set the last reading timestamp and stale warning threshold in minutes.

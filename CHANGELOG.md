@@ -4,17 +4,21 @@
 
 ### Added
 
-- Single HACS Dashboard module, individual card guides, synthetic tests and draft release automation.
-- Baseline cards: Vehicle v2.9, Vehicle Condition v1.0.4 and Vehicle Trips v0.1.5.
+- CarLinko Vehicle Card for battery, range, charging, consumption and warnings.
+- CarLinko Vehicle Condition Card for top-down tyre and vehicle monitoring.
+- CarLinko Trips Card for current and recent trips estimated from Recorder history.
+- One dashboard module, native visual editors, optional titles, device discovery and manual sensor overrides.
 
 ### Changed
 
-- Package all three baseline cards into one resource while retaining independent card and editor identifiers.
+- Aligned card styling and light and dark theme support. The colour wheel now opens directly below Vehicle Colour.
+- Preserved the original card and editor identifiers for existing dashboards.
 
 ### Fixed
 
-- Guard the Vehicle Card picker entry against duplicate registration when a resource is evaluated again.
+- Saved device selection persists across editor sessions. Automatic sensor assignments are visible and stay separate from manual overrides.
+- Repeated bundle loads keep one picker entry per card.
 
 ### Removed
 
-- No removals from the supplied baseline. Trips already uses Recorder exclusively.
+- None in this initial collection release.

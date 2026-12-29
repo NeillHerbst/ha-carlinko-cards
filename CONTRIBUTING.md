@@ -15,6 +15,10 @@ Preserve existing custom card and editor identifiers, maintain backwards compati
 
 For dedicated support, consider both cards. The Vehicle Card needs suitable side-view scenes and paint masks. The Vehicle Condition Card needs compatible top-down artwork, paint masks, marker positions, and lighting and shadows for its driveway and studio scenes. Keep assets with the cards that use them. Document the provenance and redistribution rights for each asset, and preserve existing licences and author credits.
 
+## Editor and layout checks
+
+Exercise both single-device and multiple-device configurations. Confirm that clearing a manual sensor restores discovery and that reopening the editor preserves the selected device and custom title. Check narrow and wide layouts in both themes. Follow the [browser capture instructions](docs/screenshots/README.md) to update affected screenshots using synthetic readings.
+
 ## Releases
 
 Maintainers update the package version and changelog, rebuild and validate, then push the validated commit and matching semantic version tag once redistribution is cleared. Check the draft release asset and complete a Marketplace custom repository smoke test before considering catalogue submission.
