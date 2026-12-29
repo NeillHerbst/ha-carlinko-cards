@@ -1,10 +1,29 @@
 # Changelog
 
-## Unreleased
+## v0.2.0-rc1
 
-- Added the Jaecoo J5 EV artwork pack and a Vehicle Model selector on both image cards.
-- Refined all five J5 paint masks and added White, Silver and Black display colours to both cards.
-- Kept Chery Q EV as the default. Jaecoo driving and charging still report live status while using location and lighting scenes.
+This release candidate adds Jaecoo J5 EV visuals to the Vehicle and Vehicle Condition cards. **v0.1.0 remains the stable release.**
+
+### Added
+
+- Select **Vehicle Appearance → Vehicle Model → Jaecoo J5 EV** independently on each card, or set `vehicle_model: jaecoo_j5_ev`.
+- Use home and away artwork by day and night, plus a top-down view with J5 door and window markers for the driveway and studio.
+- Choose Original Artwork, White, Silver, Black or Custom on either J5 card. The colours are visual approximations.
+
+### Changed
+
+- Both image cards use a shared vehicle artwork registry. Chery Q EV remains the default. Existing card identifiers, YAML, custom images and Trips behaviour are unchanged.
+- The README groups related screenshots for easier comparison.
+
+### Fixed
+
+- Extended J5 paint coverage around the bonnet, roof glass, pillars, wheel arches and rear panels.
+
+### Testing this candidate
+
+In HACS, open **CarLinko Cards → Download** (or **Redownload**), open **Need a different version?** and select **v0.2.0-rc1**. Reload the dashboard. For manual installs, use the attached `ha-carlinko-cards.js` module. Select **v0.1.0** to roll back.
+
+J5 charging reuses the location scene and driving uses the away scene. A stationary J5 with unknown location has a plain header unless a custom image matches. Status still follows sensor data.
 
 ## v0.1.0
 

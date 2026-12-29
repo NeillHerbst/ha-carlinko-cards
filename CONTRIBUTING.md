@@ -21,6 +21,6 @@ Exercise both single-device and multiple-device configurations. Confirm that cle
 
 ## Releases
 
-Maintainers update the package version and changelog, rebuild and validate, then push the validated commit and matching semantic version tag once redistribution is cleared. Check the draft release asset and complete a Marketplace custom repository smoke test before considering catalogue submission.
+Maintainers update the package version and changelog, rebuild and validate, then push the validated commit and matching semantic version tag once redistribution is cleared. Tags such as `v0.2.0-rc1` publish a GitHub pre-release using the matching changelog section. Stable tags create a draft for review. Check the release asset and complete a Marketplace custom repository smoke test before considering catalogue submission.
 
 See the [vehicle pack guide](docs/vehicle-packs.md) for adding model assets, paint masks and fallbacks.

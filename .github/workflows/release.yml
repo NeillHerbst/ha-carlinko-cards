@@ -20,8 +20,16 @@ jobs:
           npm test
           npm run build
           git diff --exit-code -- dist
-      - name: Attach bundle to draft release
+      - name: Publish release candidate or prepare draft
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" dist/ha-carlinko-cards.js --draft --verify-tag --title "$TAG" --notes-file CHANGELOG.md
+        run: |
+          if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc[0-9]+$ ]]; then
+            notes="$RUNNER_TEMP/notes.md"
+            awk -v tag="$TAG" '/^## / { if (found) exit; found = ($0 == "## " tag); next } found' CHANGELOG.md > "$notes"
+            grep -q '[^[:space:]]' "$notes"
+            gh release create "$TAG" dist/ha-carlinko-cards.js --verify-tag --title "$TAG" --notes-file "$notes" --prerelease --latest=false
+          else
+            gh release create "$TAG" dist/ha-carlinko-cards.js --draft --verify-tag --title "$TAG" --notes-file CHANGELOG.md
+          fi
