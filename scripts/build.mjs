@@ -6,7 +6,7 @@ const cards = await Promise.all(names.map(name =>
 ));
 const packSource = await readFile(new URL('../src/vehicle-packs.js', import.meta.url), 'utf8');
 const scenes = ['car-day', 'car-night', 'town-day', 'town-night', 'top'];
-const assetDirectories = { jaecoo_j5_ev: 'jaecoo-j5-ev' };
+const assetDirectories = { jaecoo_j5_ev: 'jaecoo-j5-ev', omoda_e5: 'omoda-e5' };
 const packagedVehicleImages = Object.fromEntries(await Promise.all(
   Object.entries(assetDirectories).map(async ([model, directory]) => {
     const images = await Promise.all(scenes.map(async scene => {

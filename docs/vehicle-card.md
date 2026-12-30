@@ -6,16 +6,16 @@ Use `custom:chery-car-card`. Select a discovered vehicle or map traction battery
 
 ## Vehicle model
 
-Select **Vehicle Model** in **Vehicle Appearance**. `vehicle_model` defaults to `chery_q_ev` and also accepts `jaecoo_j5_ev`. Device selection and sensor overrides remain independent.
+Select **Vehicle Model** in **Vehicle Appearance**. `vehicle_model` defaults to `chery_q_ev` and also accepts `jaecoo_j5_ev` and `omoda_e5`. Device selection and sensor overrides remain independent.
 
 ```yaml
 type: custom:chery-car-card
 vehicle_model: jaecoo_j5_ev
 ```
 
-The J5 EV uses day and night art for home and away. Charging and plugged-in states use the scene for the reported location. Driving uses the away art. A stationary J5 with unknown location uses the home artwork. The artwork never changes the status text. Existing custom images still take priority using the original operational scene keys, such as `plug-night` during home AC charging.
+The J5 EV and OMODA E5 use day and night art for home and away. Charging and plugged-in states use the scene for the reported location. Driving uses the away art. A stationary J5 or E5 with unknown location uses the home artwork. The artwork never changes the status text. Existing custom images still take priority using the original operational scene keys, such as `plug-night` during home AC charging.
 
-For the J5 EV, set `vehicle_colour` to `original` (default), `white`, `silver`, `black` or `custom`. The standard colours are visual approximations. Switching models falls back to the new pack's default if your preset is unavailable there. A valid custom colour carries across.
+For the J5 EV and OMODA E5, set `vehicle_colour` to `original` (default), `white`, `silver`, `black` or `custom`. The standard colours are visual approximations. Switching models falls back to the new pack's default if your preset is unavailable there. A valid custom colour carries across.
 
 ## Range and consumption
 

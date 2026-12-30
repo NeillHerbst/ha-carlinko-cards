@@ -2,7 +2,7 @@
 
 Install one Home Assistant dashboard resource for three independent cards. Check EV range and charging, monitor tyres and doors, or reconstruct recent trips from Recorder history. Connect CarLinko or map compatible sensors from another vehicle integration.
 
-**[v0.2.0-rc2](CHANGELOG.md#v020-rc2)** includes Jaecoo J5 EV artwork alongside the Chery Q EV. [Try the candidate in HACS](#hacs) or stay on **v0.1.0** for the stable version.
+**[v0.2.0-rc2](CHANGELOG.md#v020-rc2)** includes Jaecoo J5 EV artwork alongside the Chery Q EV. [Try the candidate in HACS](#hacs) or stay on **v0.1.1** for the stable version.
 
 [![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
 
@@ -24,22 +24,40 @@ Card previews use Chromium and fictional telemetry. Select an image to see the f
 
 ## Supported vehicles
 
-| Built-in artwork | Chery Q EV | Jaecoo J5 EV |
+| Built-in artwork | Chery Q EV | Jaecoo J5 EV and OMODA E5 |
 | --- | --- | --- |
 | Home and away scenes | Day and night | Day and night |
 | Driving and charging | Dedicated scenes where supported | Driving uses the away scene. Charging follows location. |
-| Top-down Condition Card | Driveway day/night and studio | Driveway day/night and studio, with J5-specific marker positions |
+| Top-down Condition Card | Driveway day/night and studio | Driveway day/night and studio, with model-specific marker positions |
 | Paint | Chery presets and Custom | Original Artwork, White, Silver, Black and Custom |
 
-Choose **Vehicle Model** under **Vehicle Appearance** separately on each image card. The same choice can be set in YAML with `vehicle_model: jaecoo_j5_ev`. Existing cards default to the Chery Q EV. The model affects artwork and paint. The Home Assistant device and sensor mappings still control vehicle status, charging, range and condition.
+Choose **Vehicle Model** under **Vehicle Appearance** separately on each image card. In YAML, use `vehicle_model: jaecoo_j5_ev` or `vehicle_model: omoda_e5`. Existing cards default to the Chery Q EV. The model affects artwork and paint. The Home Assistant device and sensor mappings still control vehicle status, charging, range and condition.
 
-For another vehicle, use [your own Vehicle Card images](#using-your-own-vehicle-images) or hide the imagery. The Trips Card uses compatible EV sensors with Recorder history regardless of model. See the [J5 gallery and vehicle pack guide](docs/vehicle-packs.md) for the new scenes, model selector and contribution details.
+For another vehicle, use [your own Vehicle Card images](#using-your-own-vehicle-images) or hide the imagery. The Trips Card uses compatible EV sensors with Recorder history regardless of model. See the [vehicle pack guide and galleries](docs/vehicle-packs.md) for the new scenes, model selector and contribution details.
 
 <p align="center">
   <img src="docs/screenshots/j5-car-home.webp" width="32%" alt="Jaecoo J5 EV parked at home in daylight">
   <img src="docs/screenshots/j5-car-ac-night.webp" width="32%" alt="Jaecoo J5 EV actively charging while using the home night artwork">
   <img src="docs/screenshots/j5-condition-custom.webp" width="32%" alt="Jaecoo J5 EV top-down in the studio with custom blue paint">
   <br><em>Jaecoo J5 EV · Home by day, AC charging at night and custom blue in the studio</em>
+</p>
+
+### OMODA E5 preview
+
+Select **OMODA E5** under **Vehicle Appearance** in both cards. This pack is in development for v0.2.0.
+
+<p align="center">
+  <img src="docs/screenshots/e5-car-home.webp" width="32%" alt="OMODA E5 Parked at home by day">
+  <img src="docs/screenshots/e5-car-home-night.webp" width="32%" alt="OMODA E5 Parked at home at night">
+  <img src="docs/screenshots/e5-car-away-day.webp" width="32%" alt="OMODA E5 Parked away">
+  <br><em>Home by day · Home at night · Parked away</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/e5-car-ac-night.webp" width="32%" alt="OMODA E5 AC charging at home at night">
+  <img src="docs/screenshots/e5-condition-day.webp" width="32%" alt="OMODA E5 Driver door, window and boot warnings on the daytime driveway">
+  <img src="docs/screenshots/e5-condition-custom.webp" width="32%" alt="OMODA E5 Custom blue paint against the studio background">
+  <br><em>AC charging · Driveway with warnings · Studio with custom paint</em>
 </p>
 
 ## CarLinko Vehicle Card
@@ -60,7 +78,7 @@ For another vehicle, use [your own Vehicle Card images](#using-your-own-vehicle-
   <br><em>Connected but idle · AC charging · DC charging</em>
 </p>
 
-**Paint.** The Chery Q starts in cream/beige and offers lavender, silver, white, grey, black, blue and green. The J5 starts with **Original Artwork** and offers white, silver and black as approximate display colours. Factory finishes have not been verified. Both models support **Custom** with the Home Assistant colour picker. Recolouring preserves reflections and trim. Replacement images keep their original colours.
+**Paint.** The Chery Q starts in cream/beige and offers lavender, silver, white, grey, black, blue and green. The J5 and E5 start with **Original Artwork** and offers white, silver and black as approximate display colours. Factory finishes have not been verified. Both models support **Custom** with the Home Assistant colour picker. Recolouring preserves reflections and trim. Replacement images keep their original colours.
 
 <p align="center">
   <img src="docs/screenshots/car-purple.webp" width="32%" alt="Lavender preset">
@@ -137,9 +155,9 @@ Marketplace installs one JavaScript module for the collection. If you manage das
 
 1. For a first install, open **HACS → ⋮ → Custom repositories**. Add `https://github.com/NeillHerbst/ha-carlinko-cards` as **Dashboard**.
 2. Open **CarLinko Cards** and select **Download**, or **⋮ → Redownload** for an existing installation.
-3. For the stable release, select **v0.1.0**. To test the J5 artwork, open **Need a different version?** and select **v0.2.0-rc2** in the version list.
+3. For the stable release, select **v0.1.1**. To test the J5 artwork, open **Need a different version?** and select **v0.2.0-rc2** in the version list.
 4. Confirm the download and reload the browser. If you manage resources in YAML, use the JavaScript module URL shown by HACS, normally `/hacsfiles/ha-carlinko-cards/ha-carlinko-cards.js`.
-5. To return to stable, repeat the download with **v0.1.0**. The stable version has Chery Q artwork only.
+5. To return to stable, repeat the download with **v0.1.1**. The stable version has Chery Q artwork only.
 
 ### Manual installation
 

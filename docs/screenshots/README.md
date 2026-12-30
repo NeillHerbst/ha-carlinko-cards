@@ -16,3 +16,5 @@ The three editor previews use the Vehicle Card editor with genuine Home Assistan
 Use `MDI_DIR=/path/to/svg node scripts/capture-docs.cjs --jaecoo` to capture the J5 dashboard gallery and run its layout checks without replacing the Chery Q screenshots. Both runs check long titles and labels at five widths in light and dark themes. Editor previews are captured separately.
 
 Run `node scripts/check-j5-paint.cjs` to check panel coverage, protected details and transparency in Chromium without writing screenshots.
+
+Use `MDI_DIR=/path/to/svg node scripts/capture-docs.cjs --omoda` to capture the OMODA E5 gallery and test its card layouts.

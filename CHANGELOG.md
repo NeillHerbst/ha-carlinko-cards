@@ -4,6 +4,10 @@
 
 ### Added
 
+- Added OMODA E5 to the Vehicle and Vehicle Condition cards with four location scenes, an overhead view and approximate display colours.
+
+### Added
+
 - The Condition Card shows a status per wheel for cars with indirect tyre monitoring.
 
 ### Fixed
