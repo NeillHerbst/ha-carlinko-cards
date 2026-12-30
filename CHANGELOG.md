@@ -2,8 +2,15 @@
 
 ## Unreleased
 
+### Added
+
+- The Condition Card shows a status per wheel for cars with indirect tyre monitoring.
+
 ### Fixed
 
+- The Condition Card discovers the ha-carlinko 12 V battery sensor.
+- The Trips Card discovers the ha-carlinko battery sensor from its translation key, so renamed or translated entity IDs work.
+- The Trips Card recognises the `charge_complete`, `charge_canceled`, `stop_charging` and `hot_charging` states, and keeps trips that start in the same update that ends a charge.
 - Both vehicle packs now show parked artwork when no dedicated scene applies. Unknown location uses the home image without adding a location suffix or enabling a home-only meter.
 
 ## v0.2.0-rc2
