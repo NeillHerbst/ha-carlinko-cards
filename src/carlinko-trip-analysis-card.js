@@ -56,7 +56,7 @@
       this.controls.select.addEventListener('change',event=>this.select(Number(event.target.value)));
       for(const section of [this.controls.speed,this.controls.soc]){
         const host=section.querySelector('.svg-host');
-        host.addEventListener('pointermove',event=>{if(event.pointerType!=='touch')this.pointAt(event,host);});
+        host.addEventListener('pointermove',event=>{if(event.pointerType!=='touch'||event.buttons)this.pointAt(event,host);});
         host.addEventListener('pointerdown',event=>this.pointAt(event,host));
         section.addEventListener('keydown',event=>{
           if(event.key==='Escape'){this.cursorTime=null;this.showCursor();return;}

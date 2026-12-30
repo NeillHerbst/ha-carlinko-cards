@@ -300,6 +300,19 @@ const vehiclePacks = (() => {
   };
 })();
 
+// Use the native grid schema's spacing token instead of overriding selector
+// internals. An unnamed grid keeps value-changed data flat.
+const editorLayout = {
+  schema: fields => fields.length>1 ? [{type:'grid',name:'',flatten:true,schema:fields}] : fields,
+  css: `
+    ha-form{display:block;--form-grid-column-count:1;--ha-space-6:10px}
+    ha-form + ha-form{margin-block-start:10px}
+    details{margin-block-start:16px;padding:12px}
+    details[open] summary{margin-block-end:10px}
+  `
+};
+
+;
 // Shared Recorder reconstruction and CarLinko trip entity discovery.
 const tripEngine = (() => {
   const DAY=86400000, MILE=1.609344;
@@ -792,6 +805,7 @@ const tripGraphs = (() => {
     .soc-line{stroke:var(--carlinko-soc-color,#c6ad76)}
     .speed-point{fill:var(--carlinko-speed-color,var(--info-color,#42a5f5))}
     .soc-point{fill:var(--carlinko-soc-color,#c6ad76)}
+    .trip-analysis-card .svg-host{touch-action:pan-y}
     .speed-cursor-marker,.soc-cursor-marker{pointer-events:none;stroke:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#1c1c1c)));stroke-width:1;vector-effect:non-scaling-stroke}
     .chart-cursor{stroke:var(--carlinko-chart-axis-color,var(--secondary-text-color,#aaa));pointer-events:none;stroke-dasharray:3 3}
     .chart-tooltip{padding:7px 9px;margin-top:8px;background:var(--carlinko-chart-tooltip-background,var(--secondary-background-color,#80808020));border-radius:8px;font-size:12px;overflow-wrap:anywhere}
@@ -1001,13 +1015,20 @@ const tripGraphs = (() => {
         advanced:tripCardEditor.advancedReconstruction,
         charts:definition.options.map(([name,label])=>boolean('show_'+name,label)),
         appearance:[boolean('show_title','Show Card Title'),text('name','Card Title'),select('units','Display Units',[{value:'metric',label:'Metric'},{value:'imperial',label:'Imperial'}]),
-          ...Object.entries(definition.metrics).flatMap(([key,[label]])=>[boolean('show_'+key,'Show '+label),text('label_'+key,label+' label')])],
+          ...Object.entries(definition.metrics).flatMap(([key,[label]])=>[boolean('show_'+key,'Show '+label),text('label_'+key,label+' Label')])],
         overrides:REQUIRED.map(name=>({name:'entity_'+name,label:fields[name],selector:{entity:{}}}))
       };
       if(definition.recent)schemas.charts.unshift(number('recent_trip_count','Number of recent trips',1,30));
       class Editor extends tripCardEditor.Base{
         get defaultTitle(){return definition.title;}
         get editorSchema(){return schemas;}
+        fieldValue(key,config,resolved,read){
+          if(key.startsWith('label_')){
+            const metric=key.slice(6);
+            return config.labels?.[metric]||definition.metrics[metric][0];
+          }
+          return super.fieldValue(key,config,resolved,read);
+        }
         get editorSections(){return [
           ['sources','Vehicle and Data Sources',true],['settings','Trip Settings'],
           ['advanced','Advanced Reconstruction Settings'],
@@ -1673,6 +1694,7 @@ const tripGraphs = (() => {
         .cons-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px;}
         .cons-editor button{font:inherit;color:var(--primary-text-color,#eee);background:var(--secondary-background-color,#80808020);border:1px solid var(--divider-color,#8886);border-radius:8px;padding:6px 10px;cursor:pointer;}
         .cons-editor button:disabled{opacity:.45;cursor:default}
+        ${editorLayout.css}
       </style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p>
       <ha-form data-section="vehicle"></ha-form>
       <details open><summary>Range Estimation</summary><ha-form data-section="range"></ha-form></details>
@@ -1795,7 +1817,7 @@ const tripGraphs = (() => {
         for(const field of schema){const value=this.fieldValue(field.name,c,resolved,editorValue);if(value!==undefined&&value!==null)data[field.name]=value;}
         form.hass=this._hass;
         // Do not reset unchanged forms or recreate disclosure elements.
-        if(!same(form._cardSchema,schema)){form._cardSchema=schema;form.schema=schema;}
+        if(!same(form._cardSchema,schema)){form._cardSchema=schema;form.schema=editorLayout.schema(schema);}
         if(!same(form._cardData,data)){form._cardData={...data};form.data=data;}
       }
       const count=OVERRIDES.filter(f=>!cleared(editorValue(c,f.name))).length;
@@ -1821,7 +1843,7 @@ const tripGraphs = (() => {
           const el=document.createElement('div');el.className='cons-row';
           el.innerHTML='<ha-form></ha-form><div class="cons-buttons"><button type="button" data-up>Move up</button><button type="button" data-down>Move down</button><button type="button" data-remove>Remove</button></div>';
           const f=el.querySelector('ha-form');f.computeLabel=x=>x.label||x.name;
-          f.schema=[entity('entity','Consumption sensor','sensor'),textField('name','Tile label'),number('decimals','Decimal places',0,6,1)];
+          f.schema=editorLayout.schema([entity('entity','Consumption sensor','sensor'),textField('name','Tile label'),number('decimals','Decimal places',0,6,1)]);
           f.addEventListener('value-changed',e=>{
             e.stopPropagation();const nextRows=this._config.consumption_tiles.map(t=>({...t})),d=e.detail.value||{};
             if(!nextRows[i])return;const row={...nextRows[i]};
@@ -2196,7 +2218,7 @@ const tripGraphs = (() => {
     connectedCallback(){this.render();}
     init(){
       const sections=[['appearance','Vehicle Appearance'],['tyres','Tyre Sensors'],['doors','Door Sensors'],['windows','Window Sensors'],['security','Lock, Boot & Climate'],['battery','12 V Battery'],['thresholds','Warning Thresholds'],['display','Display Options'],['diagnostics','Diagnostics']];
-      this.shadowRoot.innerHTML='<style>:host{display:block}[data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px}summary{cursor:pointer;font-weight:600;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;color:var(--secondary-text-color,#aaa);line-height:1.4}[data-wheel] ha-hs-color-picker{display:block;width:min(100%,255px);aspect-ratio:1;margin:14px auto}[data-brightness]{width:100%;accent-color:var(--primary-color)}.paint-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}.paint-actions span{width:26px;height:26px;border:1px solid var(--divider-color,#8886);border-radius:50%}.paint-actions button{margin-left:auto;font:inherit;background:none;border:1px solid var(--divider-color,#8886);color:var(--primary-color);padding:10px;border-radius:10px;cursor:pointer}</style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p><ha-form data-section="vehicle"></ha-form>'+sections.map(([key,label])=>'<details '+(key==='appearance'?'open':'')+'><summary>'+label+'</summary>'+(key==='appearance'?'<ha-form data-section="model"></ha-form>':'')+(key==='thresholds'?'<p>Optional thresholds in bar, °C and volts regardless of display units. Leave blank to disable a limit; use your vehicle specifications.</p>':'')+'<ha-form data-section="'+key+'"></ha-form>'+(key==='appearance'?'<div data-paint-picker hidden><div data-wheel></div><p role="status" data-loading></p><label>Brightness <input data-brightness type="range" min="0" max="255" step="1"></label><div class="paint-actions"><span></span><code></code><button type="button">Clear Custom Colour</button></div></div><ha-form data-section="appearanceOptions"></ha-form>':'')+'</details>').join('');
+      this.shadowRoot.innerHTML='<style>:host{display:block}[data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px}summary{cursor:pointer;font-weight:600;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;color:var(--secondary-text-color,#aaa);line-height:1.4}[data-wheel] ha-hs-color-picker{display:block;width:min(100%,255px);aspect-ratio:1;margin:14px auto}[data-brightness]{width:100%;accent-color:var(--primary-color)}.paint-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}.paint-actions span{width:26px;height:26px;border:1px solid var(--divider-color,#8886);border-radius:50%}.paint-actions button{margin-left:auto;font:inherit;background:none;border:1px solid var(--divider-color,#8886);color:var(--primary-color);padding:10px;border-radius:10px;cursor:pointer}'+editorLayout.css+'</style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p><ha-form data-section="vehicle"></ha-form>'+sections.map(([key,label])=>'<details '+(key==='appearance'?'open':'')+'><summary>'+label+'</summary>'+(key==='appearance'?'<ha-form data-section="model"></ha-form>':'')+(key==='thresholds'?'<p>Optional thresholds in bar, °C and volts regardless of display units. Leave blank to disable a limit; use your vehicle specifications.</p>':'')+'<ha-form data-section="'+key+'"></ha-form>'+(key==='appearance'?'<div data-paint-picker hidden><div data-wheel></div><p role="status" data-loading></p><label>Brightness <input data-brightness type="range" min="0" max="255" step="1"></label><div class="paint-actions"><span></span><code></code><button type="button">Clear Custom Colour</button></div></div><ha-form data-section="appearanceOptions"></ha-form>':'')+'</details>').join('');
       this._picker=this.shadowRoot.querySelector('[data-paint-picker]');this._brightness=this._picker.querySelector('[data-brightness]');
       this._picker.querySelector('button').addEventListener('click',()=>this.emitConfig(clearPaint(this._config)));
       this._brightness.addEventListener('input',()=>{if(!this._hsv)return;this._hsv[2]=Number(this._brightness.value);if(this._wheel)this._wheel.colorBrightness=this._hsv[2];this.paintPreview(this._hsv);});
@@ -2204,7 +2226,7 @@ const tripGraphs = (() => {
       this._forms={};
       for(const f of this.shadowRoot.querySelectorAll('ha-form')){
         const key=f.dataset.section;this._forms[key]=f;f.computeLabel=s=>s.label||s.name;f.schema=schemas[key];
-        f.addEventListener('value-changed',e=>{e.stopPropagation();if(!e.detail?.value)return;const next=update(this._config,f.schema,f._cardData||{},e.detail.value);if(next!==this._config)this.emitConfig(next);});
+        f.addEventListener('value-changed',e=>{e.stopPropagation();if(!e.detail?.value)return;const next=update(this._config,f._cardSchema,f._cardData||{},e.detail.value);if(next!==this._config)this.emitConfig(next);});
       }
     }
         paintPreview(hsv){
@@ -2276,7 +2298,7 @@ const tripGraphs = (() => {
           if(!cleared(v))data[field.name]=v;
         }
         form.hass=this._hass;
-        if(!same(form.schema,fields))form.schema=fields;
+        if(!same(form._cardSchema,fields)){form._cardSchema=fields;form.schema=editorLayout.schema(fields);}
         if(!same(form._cardData,data)){form._cardData={...data};form.data=data;}
       }
     }
@@ -2497,11 +2519,11 @@ const tripGraphs = (() => {
     }
     connectedCallback(){this.render();}
     init(){
-      this.shadowRoot.innerHTML='<style>:host{display:block}[data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px}summary{font-weight:600;cursor:pointer;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;line-height:1.4;color:var(--secondary-text-color,#aaa)}</style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p><ha-form data-section="main"></ha-form>'+this.editorSections.map(([k,title,open])=>'<details '+(open?'open':'')+'><summary>'+title+'</summary>'+(k==='inputs'?'<p>All five sensors are required. Battery capacity is optional and enables estimated consumption. Select active charging status separately from cable connection.</p>':k==='reconstruction'?'<p>Recorder retention limits available data. Adjust active/inactive value lists if your integration uses different states.</p>':'')+'<ha-form data-section="'+k+'"></ha-form></details>').join('');
+      this.shadowRoot.innerHTML='<style>:host{display:block}[data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px}summary{font-weight:600;cursor:pointer;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;line-height:1.4;color:var(--secondary-text-color,#aaa)}'+editorLayout.css+'</style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p><ha-form data-section="main"></ha-form>'+this.editorSections.map(([k,title,open])=>'<details '+(open?'open':'')+'><summary>'+title+'</summary>'+(k==='inputs'?'<p>All five sensors are required. Battery capacity is optional and enables estimated consumption. Select active charging status separately from cable connection.</p>':k==='reconstruction'?'<p>Recorder retention limits available data. Adjust active/inactive value lists if your integration uses different states.</p>':'')+'<ha-form data-section="'+k+'"></ha-form></details>').join('');
       this._forms={};
       for(const f of this.shadowRoot.querySelectorAll('ha-form')){
-        const k=f.dataset.section;this._forms[k]=f;f.schema=this.editorSchema[k];f.computeLabel=x=>x.label||x.name;
-        f.addEventListener('value-changed',ev=>{ev.stopPropagation();if(!ev.detail?.value)return;const next=this.mergeEditorValues(k,f._cardData||{},ev.detail.value);if(next!==this._c)this.emitConfig(next);});
+        const k=f.dataset.section;this._forms[k]=f;f.computeLabel=x=>x.label||x.name;
+        f.addEventListener('value-changed',ev=>{ev.stopPropagation();if(!ev.detail?.value)return;const next=this.mergeEditorValues(k,f._cardData||{},ev.detail.value);if(!compare(next,this._c))this.emitConfig(next);else if(!compare(ev.detail.value,f._cardData))f.data={...f._cardData};});
       }
     }
     emitConfig(next){
@@ -2522,7 +2544,7 @@ const tripGraphs = (() => {
           if(!absent(v))data[field.name]=v;
         }
         form.hass=this._h;
-        if(!compare(form.schema,fields))form.schema=fields;
+        if(!compare(form._cardSchema,fields)){form._cardSchema=fields;form.schema=editorLayout.schema(fields);}
         if(!compare(form._cardData,data)){form._cardData={...data};form.data=data;}
       }
     }
@@ -2595,7 +2617,7 @@ const tripGraphs = (() => {
       this.controls.select.addEventListener('change',event=>this.select(Number(event.target.value)));
       for(const section of [this.controls.speed,this.controls.soc]){
         const host=section.querySelector('.svg-host');
-        host.addEventListener('pointermove',event=>{if(event.pointerType!=='touch')this.pointAt(event,host);});
+        host.addEventListener('pointermove',event=>{if(event.pointerType!=='touch'||event.buttons)this.pointAt(event,host);});
         host.addEventListener('pointerdown',event=>this.pointAt(event,host));
         section.addEventListener('keydown',event=>{
           if(event.key==='Escape'){this.cursorTime=null;this.showCursor();return;}
@@ -2777,10 +2799,10 @@ const tripGraphs = (() => {
     connectedCallback(){
       super.connectedCallback();
       this.dismissOutside=event=>{
-        if(!event.composedPath().includes(this.controls.plot))this.clearSelection();
+        if(this.selectedStart!=null&&!event.composedPath().includes(this.controls.plot))this.clearSelection();
       };
       this.dismissWithEscape=event=>{if(event.key==='Escape')this.clearSelection();};
-      this.ownerDocument.addEventListener('pointerdown',this.dismissOutside,true);
+      this.ownerDocument.addEventListener('click',this.dismissOutside,true);
       this.ownerDocument.addEventListener('keydown',this.dismissWithEscape);
       this.chartObserver=new ResizeObserver(()=>{
         if(this.config&&this._hass)this.renderData();
@@ -2789,7 +2811,7 @@ const tripGraphs = (() => {
     }
     disconnectedCallback(){
       this.chartObserver?.disconnect();
-      this.ownerDocument.removeEventListener('pointerdown',this.dismissOutside,true);
+      this.ownerDocument.removeEventListener('click',this.dismissOutside,true);
       this.ownerDocument.removeEventListener('keydown',this.dismissWithEscape);
       this.clearSelection();
       super.disconnectedCallback();

@@ -45,10 +45,10 @@
     connectedCallback(){
       super.connectedCallback();
       this.dismissOutside=event=>{
-        if(!event.composedPath().includes(this.controls.plot))this.clearSelection();
+        if(this.selectedStart!=null&&!event.composedPath().includes(this.controls.plot))this.clearSelection();
       };
       this.dismissWithEscape=event=>{if(event.key==='Escape')this.clearSelection();};
-      this.ownerDocument.addEventListener('pointerdown',this.dismissOutside,true);
+      this.ownerDocument.addEventListener('click',this.dismissOutside,true);
       this.ownerDocument.addEventListener('keydown',this.dismissWithEscape);
       this.chartObserver=new ResizeObserver(()=>{
         if(this.config&&this._hass)this.renderData();
@@ -57,7 +57,7 @@
     }
     disconnectedCallback(){
       this.chartObserver?.disconnect();
-      this.ownerDocument.removeEventListener('pointerdown',this.dismissOutside,true);
+      this.ownerDocument.removeEventListener('click',this.dismissOutside,true);
       this.ownerDocument.removeEventListener('keydown',this.dismissWithEscape);
       this.clearSelection();
       super.disconnectedCallback();

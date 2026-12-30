@@ -165,6 +165,8 @@ function editorFixture(name, config, hass) {
     editor.shadowRoot.innerHTML.matchAll(/<ha-form data-section="(\w+)"/g),
     ([, section]) => ({
       dataset: { section },
+      set schema(value) { this.nativeSchema=value; },
+      get schema() { return this.nativeSchema?.[0]?.type==='grid'?this.nativeSchema[0].schema:this.nativeSchema; },
       addEventListener(type, fn) { this[type] = fn; }
     })
   );
@@ -579,7 +581,18 @@ for (const [name,title] of [['carlinko-trip-analysis-card','Trip Analysis'],
     edit('entity_soc','sensor.manual_soc');
     assert.equal(events.at(-1).entities.soc,'sensor.manual_soc');
     assert.match(field('entity_soc').schema.find(field=>field.name==='entity_soc').label,/Manual/);
+    const metric=name.includes('consumption')?'total_distance':'distance';
+    const label='label_'+metric, fallback=metric==='total_distance'?'Total Distance':'Distance';
+    assert.equal(field(label).data[label],fallback);
+    assert.equal(field(label).nativeSchema[0].type,'grid');
+    assert.equal(field(label).nativeSchema[0].flatten,true);
     edit('name','Family journeys');
+    assert.equal(events.at(-1).labels,undefined);
+    edit(label,'  My Custom Label  ');
+    assert.equal(events.at(-1).labels[metric],'  My Custom Label  ');
+    edit(label,'');
+    assert.equal(events.at(-1).labels,undefined);
+    assert.equal(field(label).data[label],fallback);
     const advanced=['speed_gap_minutes','late_update_minutes','odometer_unit','speed_unit',
       'ignition_on','ignition_off','charging_on','charging_off'];
     const values=[10,0,'mi','mph','go','stop','plugged','idle'];

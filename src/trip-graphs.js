@@ -30,6 +30,7 @@ const tripGraphs = (() => {
     .soc-line{stroke:var(--carlinko-soc-color,#c6ad76)}
     .speed-point{fill:var(--carlinko-speed-color,var(--info-color,#42a5f5))}
     .soc-point{fill:var(--carlinko-soc-color,#c6ad76)}
+    .trip-analysis-card .svg-host{touch-action:pan-y}
     .speed-cursor-marker,.soc-cursor-marker{pointer-events:none;stroke:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#1c1c1c)));stroke-width:1;vector-effect:non-scaling-stroke}
     .chart-cursor{stroke:var(--carlinko-chart-axis-color,var(--secondary-text-color,#aaa));pointer-events:none;stroke-dasharray:3 3}
     .chart-tooltip{padding:7px 9px;margin-top:8px;background:var(--carlinko-chart-tooltip-background,var(--secondary-background-color,#80808020));border-radius:8px;font-size:12px;overflow-wrap:anywhere}
@@ -239,13 +240,20 @@ const tripGraphs = (() => {
         advanced:tripCardEditor.advancedReconstruction,
         charts:definition.options.map(([name,label])=>boolean('show_'+name,label)),
         appearance:[boolean('show_title','Show Card Title'),text('name','Card Title'),select('units','Display Units',[{value:'metric',label:'Metric'},{value:'imperial',label:'Imperial'}]),
-          ...Object.entries(definition.metrics).flatMap(([key,[label]])=>[boolean('show_'+key,'Show '+label),text('label_'+key,label+' label')])],
+          ...Object.entries(definition.metrics).flatMap(([key,[label]])=>[boolean('show_'+key,'Show '+label),text('label_'+key,label+' Label')])],
         overrides:REQUIRED.map(name=>({name:'entity_'+name,label:fields[name],selector:{entity:{}}}))
       };
       if(definition.recent)schemas.charts.unshift(number('recent_trip_count','Number of recent trips',1,30));
       class Editor extends tripCardEditor.Base{
         get defaultTitle(){return definition.title;}
         get editorSchema(){return schemas;}
+        fieldValue(key,config,resolved,read){
+          if(key.startsWith('label_')){
+            const metric=key.slice(6);
+            return config.labels?.[metric]||definition.metrics[metric][0];
+          }
+          return super.fieldValue(key,config,resolved,read);
+        }
         get editorSections(){return [
           ['sources','Vehicle and Data Sources',true],['settings','Trip Settings'],
           ['advanced','Advanced Reconstruction Settings'],

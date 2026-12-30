@@ -9,6 +9,7 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' });
   try {
     const page = await browser.newPage({ viewport:{width:456,height:820}, deviceScaleFactor:2, timezoneId:'UTC' });
+    await page.clock.install();
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.setContent(`<style>
@@ -109,7 +110,7 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
     });
 
     const analysis = page.locator('carlinko-trip-analysis-card').first();
-    const comparison = page.locator('carlinko-trip-consumption-card');
+    const comparison = page.locator('carlinko-trip-consumption-card').first();
     await analysis.locator('.speed-line').waitFor({state:'attached'});
     await comparison.locator('.consumption-bar').first().waitFor({state:'attached'});
     assert.equal(await page.evaluate(()=>requests.length),1,'all three cards share one Recorder request');
@@ -117,6 +118,12 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
     assert.equal(await comparison.locator('.trip-bar').count(),5);
     assert.equal(await comparison.locator('.metric-label').last().innerText(),'Total Distance');
     assert.equal(await comparison.locator('.consumption-bar.unavailable').count(),0);
+    const pressed=comparison.locator('.trip-bar[aria-pressed="true"]');
+    const details=comparison.locator('.chart-tooltip');
+    assert.equal(await pressed.count(),0);
+    assert.equal(await details.isVisible(),false);
+    assert.equal(await details.evaluate(node=>node.getBoundingClientRect().height),0);
+    assert.equal(await comparison.locator('.weighted-average-legend').innerText(),'Weighted Average');
     await page.evaluate(()=>comparison.setConfig({...cardConfig,recent_trip_count:7}));
     assert.equal(await comparison.locator('.consumption-bar.unavailable').count(),1);
     assert.match(await analysis.locator('.soc-line').getAttribute('d'),/H.*V/);
@@ -148,9 +155,43 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
       oldPath===analysis.shadowRoot.querySelector('.speed-line')&&oldSelect===analysis.shadowRoot.querySelector('select')));
     await analysis.locator('.speed-chart').dispatchEvent('pointerdown',{pointerType:'touch',clientX:140,clientY:320});
     assert.equal(await analysis.locator('.chart-tooltip').isVisible(),true);
-    await comparison.locator('.trip-bar').first().focus();
-    await comparison.locator('.trip-bar').first().press('ArrowRight');
-    assert.equal(await comparison.locator('.trip-bar').nth(1).getAttribute('aria-pressed'),'true');
+    const firstBar=comparison.locator('.trip-bar').first();
+    await firstBar.hover();
+    await firstBar.focus();
+    await firstBar.press('ArrowRight');
+    assert.equal(await pressed.count(),0);
+    const secondBar=comparison.locator('.trip-bar').nth(1);
+    await secondBar.press('Enter');
+    assert.equal(await secondBar.getAttribute('aria-pressed'),'true');
+    assert.equal(await details.isVisible(),true);
+    await page.clock.fastForward(6000);
+    await firstBar.click();
+    await page.clock.fastForward(5000);
+    assert.equal(await firstBar.getAttribute('aria-pressed'),'true');
+    await page.evaluate(()=>comparison.hass={...hass,states:{...hass.states}});
+    await page.clock.fastForward(5100);
+    assert.equal(await details.isVisible(),false);
+    assert.ok(await firstBar.evaluate(node=>node.getRootNode().activeElement===node));
+    await firstBar.click();
+    await firstBar.click();
+    assert.equal(await pressed.count(),0);
+    await firstBar.press('Space');
+    await firstBar.press('Escape');
+    assert.equal(await details.isVisible(),false);
+    await firstBar.click();
+    await analysis.locator('.card-title').click();
+    assert.equal(await pressed.count(),0);
+    await analysis.locator('.speed-chart').evaluate(svg=>{
+      const p=svg.createSVGPoint();
+      p.x=42+408*330/1320;p.y=70;
+      const position=p.matrixTransform(svg.getScreenCTM());
+      svg.dispatchEvent(new PointerEvent('pointermove',{bubbles:true,pointerType:'mouse',clientX:position.x,clientY:position.y}));
+    });
+    assert.match(await analysis.locator('.chart-tooltip').innerText(),/5:30 · Speed 72 km\/h · SOC 83%/);
+    const marker = analysis.locator('.speed-cursor-marker');
+    assert.equal(await marker.getAttribute('visibility'),'visible');
+    assert.equal(await marker.getAttribute('cx'),await analysis.locator('.soc-cursor-marker').getAttribute('cx'));
+    assert.equal(await marker.getAttribute('cy'),'50.84');
 
     await page.evaluate(()=>{
       window.other=attach('carlinko-trip-analysis-card',{...cardConfig,device:'other',battery_kwh:undefined,units:'imperial'});
@@ -160,6 +201,10 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
     assert.equal(await other.locator('option').count(),2);
     assert.equal(await other.locator('.metric-value').nth(1).innerText(),'—');
     assert.match(await other.locator('.metrics-grid').innerText(),/mi/);
+    await other.locator('.speed-section').focus();
+    await other.locator('.speed-section').press('End');
+    assert.match(await other.locator('.chart-tooltip').innerText(),/Speed 0 mph/);
+    assert.equal(await other.locator('.speed-cursor-marker').getAttribute('cy'),'125');
     assert.equal(await page.evaluate(()=>requests.length),2);
     await page.evaluate(()=>{
       other.remove();
@@ -195,6 +240,16 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
           main.style.setProperty('--card-background-color',dark?'#202225':'#fff');
           main.style.setProperty('--primary-text-color',dark?'#eff0f3':'#181a1e');
           main.style.setProperty('--secondary-text-color',dark?'#b6bbc4':'#4b5059');
+          const bars=comparison.shadowRoot.querySelectorAll('.trip-bar');
+          let lastRight=-Infinity;
+          for(const bar of bars){
+            const date=bar.querySelector('.trip-date-label').getBBox();
+            const distance=bar.querySelector('.trip-distance-label').getBBox();
+            if(date.y+date.height>distance.y)throw Error('Comparison date and distance overlap');
+            const left=Math.min(date.x,distance.x);
+            if(left<lastRight)throw Error('Adjacent comparison labels overlap');
+            lastRight=Math.max(date.x+date.width,distance.x+distance.width);
+          }
           for(const card of [analysis,comparison]){
             for(const tile of card.shadowRoot.querySelectorAll('.metric-tile')){
               if(tile.scrollWidth>tile.clientWidth+1)throw Error('Metric overflows at '+width);
@@ -254,8 +309,11 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
       await analysis.locator('select').selectOption('1');
       await capture(analysis,'trip-analysis-unavailable',660);
       await analysis.locator('select').selectOption('6');
-      await page.evaluate(()=>comparison.setConfig({...cardConfig,recent_trip_count:6,display:{bar_value_labels:true}}));
-      await capture(comparison,'trip-consumption',450);
+      await page.evaluate(()=>comparison.setConfig({...cardConfig,recent_trip_count:5,display:{bar_value_labels:true}}));
+      await capture(comparison,'trip-consumption',420);
+      await comparison.locator('.trip-bar').last().click();
+      await capture(comparison,'trip-consumption-selected',460);
+      await comparison.locator('.trip-bar').last().press('Escape');
     }
     const started=await page.evaluate(()=>analysis.activeStart);
     await page.evaluate(async()=>{completeNewTrip();await analysis.refresh(true);});
@@ -282,6 +340,12 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
         analysis.shadowRoot.querySelector('.metric-consumption strong').textContent==='—'&&
         comparison.shadowRoot.querySelectorAll('.consumption-bar.unavailable').length===1;
     }));
+    await page.evaluate(async()=>{await comparison.refresh(true);});
+    assert.equal(await pressed.count(),0);
+    assert.equal(await details.isVisible(),false);
+    await comparison.locator('.trip-bar').first().click();
+    await page.evaluate(()=>comparison.remove());
+    assert.equal(await page.evaluate(()=>comparison.selectionTimer),null);
     assert.deepEqual(errors,[]);
     console.log('Trip graphs passed Recorder, navigation, input, focus, CSS and responsive Chromium checks');
   } finally {
