@@ -2,12 +2,12 @@
 
 CarLinko Cards is a Marketplace-compatible collection of three independent dashboard cards. Install the collection as one resource through Home Assistant Marketplace (formerly HACS). Check EV range and charging, monitor tyres and doors, or reconstruct recent trips from Recorder history. Connect CarLinko or map compatible sensors from another vehicle integration.
 
-**[v0.2.0-rc2](CHANGELOG.md#v020-rc2)** includes Jaecoo J5 EV artwork alongside the Chery Q EV. [Try the candidate in Marketplace](#install-a-pre-release) or stay on **v0.1.1** for the stable version.
+**[v0.2.0-rc2](CHANGELOG.md#v020-rc2)** includes Jaecoo J5 EV artwork alongside the Chery Q EV. [View the pre-release](https://github.com/NeillHerbst/ha-carlinko-cards/releases/tag/v0.2.0-rc2) or stay on **v0.1.1** for the stable version.
 
-[![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NeillHerbst&repository=ha-carlinko-cards)
+[![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NeillHerbst&repository=ha-carlinko-cards&category=plugin)
 [![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
 
-[Vehicle](#carlinko-vehicle-card) · [Condition](#carlinko-vehicle-condition-card) · [Trips](#carlinko-trips-card) · [Install](#installation) · [Examples](#configuration) · [Supported vehicles](#supported-vehicles) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
+[Vehicle](#carlinko-vehicle-card) · [Condition](#carlinko-vehicle-condition-card) · [Trips](#carlinko-trips-card)<!-- ha-marketplace:exclude-start --> · [Install](#installation)<!-- ha-marketplace:exclude-end --> · [Examples](#configuration) · [Supported vehicles](#supported-vehicles) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
 
 <p align="center">
   <img src="docs/screenshots/car-home.webp" width="32%" alt="Daytime at home with range, consumption and warning">
@@ -139,6 +139,8 @@ A plain value means no reliability issue was detected, `~` means reduced confide
 
 [Trips settings and reconstruction details](docs/trips-card.md)
 
+<!-- ha-marketplace:exclude-start -->
+
 ## Installation
 
 ### Home Assistant Marketplace
@@ -188,6 +190,8 @@ Use these steps if you're running Home Assistant **prior to 2026.11** with HACS 
 
 1. In Home Assistant Marketplace, install updates from **Settings → Updates**. On older installations, update through legacy HACS. For manual installations, replace the JavaScript file and update the version in the resource URL.
 2. Reload the dashboard. Keep a single resource entry for the bundle.
+
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
