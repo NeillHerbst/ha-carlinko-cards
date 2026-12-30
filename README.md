@@ -1,9 +1,10 @@
 # CarLinko Cards
 
-Install one Home Assistant dashboard resource for three independent cards. Check EV range and charging, monitor tyres and doors, or reconstruct recent trips from Recorder history. Connect CarLinko or map compatible sensors from another vehicle integration.
+CarLinko Cards is a Marketplace-compatible collection of three independent dashboard cards. Install the collection as one resource through Home Assistant Marketplace (formerly HACS). Check EV range and charging, monitor tyres and doors, or reconstruct recent trips from Recorder history. Connect CarLinko or map compatible sensors from another vehicle integration.
 
-**[v0.2.0-rc2](CHANGELOG.md#v020-rc2)** includes Jaecoo J5 EV artwork alongside the Chery Q EV. [Try the candidate in HACS](#hacs) or stay on **v0.1.1** for the stable version.
+**[v0.2.0-rc2](CHANGELOG.md#v020-rc2)** includes Jaecoo J5 EV artwork alongside the Chery Q EV. [Try the candidate in Marketplace](#install-a-pre-release) or stay on **v0.1.1** for the stable version.
 
+[![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NeillHerbst&repository=ha-carlinko-cards)
 [![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
 
 [Vehicle](#carlinko-vehicle-card) · [Condition](#carlinko-vehicle-condition-card) · [Trips](#carlinko-trips-card) · [Install](#installation) · [Examples](#configuration) · [Supported vehicles](#supported-vehicles) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
@@ -142,22 +143,32 @@ A plain value means no reliability issue was detected, `~` means reduced confide
 
 ### Home Assistant Marketplace
 
-Use Marketplace for the stable release. For the J5 preview, follow the [HACS](#hacs) or [manual installation](#manual-installation) steps.
+Marketplace is the recommended installation method for Home Assistant **2026.11 and later**. Add CarLinko Cards as a custom repository. Marketplace offers stable releases by default.
 
-1. In Home Assistant 2026.11 or later, open **Settings → Marketplace → Add from link**.
-2. Connect GitHub if prompted, enter `https://github.com/NeillHerbst/ha-carlinko-cards`, then select **Add**. Choose **Dashboard** if asked for the content type.
-3. Open **CarLinko Cards**, select **Install**, then reload the dashboard.
-4. In dashboard edit mode, add **CarLinko Vehicle Card**, **CarLinko Vehicle Condition Card** or **CarLinko Trips Card** and configure it in the visual editor.
+1. Go to **Settings → Marketplace** and select **Add from link**.
+2. Connect GitHub if prompted. Under **GitHub link**, enter `https://github.com/NeillHerbst/ha-carlinko-cards` and select **Add**. If Marketplace asks for the content type, select **Dashboard** and then **Add** again.
+3. Open **CarLinko Cards**, select **Install**, review the version shown in the dialog, and select **Install** to confirm.
+4. Reload your browser. In dashboard edit mode, add **CarLinko Vehicle Card**, **CarLinko Vehicle Condition Card** or **CarLinko Trips Card**.
 
-Marketplace installs one JavaScript module for the collection. If you manage dashboard resources in YAML, add the resource shown in the install dialog. Marketplace serves dashboard resources under `/local/community/`. Older HACS installs can keep working with their existing `/hacsfiles/` URLs. See the [official Marketplace guide](https://www.home-assistant.io/integrations/marketplace/).
+Marketplace adds a single dashboard resource under `/local/community/`. If you manage resources in YAML, add the module URL shown in the install dialog. Home Assistant migrates existing HACS installs when you upgrade, and existing `/hacsfiles/` URLs continue to work. [Official Marketplace guide](https://www.home-assistant.io/integrations/marketplace/)
 
-### HACS
+#### Install a pre-release
+
+1. Install CarLinko Cards using the steps above, then open **Settings → Devices & services → Marketplace** and select the **CarLinko Cards** repository device.
+2. Enable its **Pre-release** entity, which is disabled by default, then turn on the **Pre-release** switch.
+3. Open **Settings → Updates**, review the available version, and install the pre-release. For a specific available version, open the repository page in Marketplace and choose **⋮ → Install another version**. To roll back after an update, restore a backup.
+4. Reload your browser. Turn off the **Pre-release** switch when you want future updates to follow the stable channel.
+
+[Official Marketplace update and pre-release instructions](https://www.home-assistant.io/integrations/marketplace/#keeping-installations-up-to-date)
+
+### Legacy HACS
+
+Use these steps if you're running Home Assistant **prior to 2026.11** with HACS installed.
 
 1. For a first install, open **HACS → ⋮ → Custom repositories**. Add `https://github.com/NeillHerbst/ha-carlinko-cards` as **Dashboard**.
 2. Open **CarLinko Cards** and select **Download**, or **⋮ → Redownload** for an existing installation.
-3. For the stable release, select **v0.1.1**. To test the J5 artwork, open **Need a different version?** and select **v0.2.0-rc2** in the version list.
-4. Confirm the download and reload the browser. If you manage resources in YAML, use the JavaScript module URL shown by HACS, normally `/hacsfiles/ha-carlinko-cards/ha-carlinko-cards.js`.
-5. To return to stable, repeat the download with **v0.1.1**. The stable version has Chery Q artwork only.
+3. Confirm the stable version shown. To select a pre-release or a specific stable version, expand **Need a different version?** and choose the version from the list. In older HACS versions you may need to enable **Show beta versions**.
+4. Confirm the download and reload the browser. If you manage resources in YAML, use the module URL shown by HACS, normally `/hacsfiles/ha-carlinko-cards/ha-carlinko-cards.js`.
 
 ### Manual installation
 
@@ -169,13 +180,13 @@ Marketplace installs one JavaScript module for the collection. If you manage das
 
 ### Migrate from standalone cards
 
-1. Install the bundled resource through Marketplace or manually.
+1. Install the bundled resource through Home Assistant Marketplace or manually.
 2. Remove the old resource entries for `chery-car-card.js`, `chery-condition-card.js` and `chery-trips-card.js`. Keep your existing card YAML.
 3. Reload all open dashboard tabs.
 
 ### Upgrade
 
-1. Use **Settings → Updates** for Marketplace or update through legacy HACS. For manual installations, replace the JavaScript file and update the version in the resource URL.
+1. In Home Assistant Marketplace, install updates from **Settings → Updates**. On older installations, update through legacy HACS. For manual installations, replace the JavaScript file and update the version in the resource URL.
 2. Reload the dashboard. Keep a single resource entry for the bundle.
 
 ## Configuration

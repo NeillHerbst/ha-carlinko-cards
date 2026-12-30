@@ -1,5 +1,7 @@
 # CarLinko Vehicle Card
 
+Install the shared dashboard module through [Home Assistant Marketplace](../README.md#home-assistant-marketplace).
+
 **Card Title** (`name`) defaults to **Vehicle Overview**. **Show Card Title** (`show_title`) defaults to `false`. A custom title survives toggling visibility. See [device selection and overrides](../README.md#device-selection-and-overrides) for automatic assignment, saved devices and **Restore Automatic Discovery**.
 
 Use `custom:chery-car-card`. Select a discovered vehicle or map traction battery SOC under `entities.battery` to display the card. Supply a compatible range source for range readings. Speed or movement, ignition or HV state, location and charging inputs enable their respective status indicators. Missing readings remain unknown.

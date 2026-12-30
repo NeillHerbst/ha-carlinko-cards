@@ -2,7 +2,7 @@
 
 **Card Title** (`name`) defaults to **Vehicle Trips**. **Show Card Title** (`show_title`) defaults to `true`. A custom title survives toggling visibility. See [device selection and overrides](../README.md#device-selection-and-overrides) for automatic assignment, saved devices and **Restore Automatic Discovery**.
 
-Use `custom:chery-trips-card` and the unified module in the [installation guide](../README.md#installation). Open Vehicle Sensors, Reconstruction Settings, Display Options or Label Overrides in the visual editor. The card runs in the dashboard and estimates trips from Recorder history. Sensor resolution, delayed telemetry and retention limit the result.
+Use `custom:chery-trips-card` and the shared dashboard module. See the [Home Assistant Marketplace installation guide](../README.md#home-assistant-marketplace). Open Vehicle Sensors, Reconstruction Settings, Display Options or Label Overrides in the visual editor. The card runs in the dashboard and estimates trips from Recorder history. Sensor resolution, delayed telemetry and retention limit the result.
 
 ## Reconstruct from Recorder
 

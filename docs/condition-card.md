@@ -1,5 +1,7 @@
 # CarLinko Vehicle Condition Card
 
+Install the shared dashboard module through [Home Assistant Marketplace](../README.md#home-assistant-marketplace).
+
 **Card Title** (`name`) defaults to **Vehicle Condition**. **Show Card Title** (`show_title`) defaults to `true`. A custom title survives toggling visibility. See [device selection and overrides](../README.md#device-selection-and-overrides) for automatic assignment, saved devices and **Restore Automatic Discovery**.
 
 Use `custom:chery-condition-card`. Choose a CarLinko device or manually map sensors in the visual editor. There are no required sensors. Supply tyre pressure and temperature for each position, with optional lock, boot, door, window, climate, auxiliary voltage, location and last-reading inputs. Unconfigured or unavailable values appear as unknown.
