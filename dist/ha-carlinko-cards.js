@@ -798,6 +798,15 @@ const tripGraphs = (() => {
     .chart-legend,.diagnostics,.empty-state{color:var(--secondary-text-color,#aaa);font-size:12px;margin:8px 0 0}
     .diagnostics[hidden],.empty-state[hidden],[hidden]{display:none}
     .chart-scroll{overflow-x:auto;padding:3px}
+    .consumption-section .chart-title{font-size:14px;font-weight:650;margin-bottom:7px}
+    .consumption-chart{height:var(--carlinko-chart-height,180px);font-variant-numeric:tabular-nums}
+    .consumption-chart .chart-axis{font-size:11px}
+    .consumption-chart > .axis-label{font-size:12px;font-weight:600}
+    .consumption-chart .trip-date-label{font-size:11px}
+    .consumption-chart .trip-distance-label{font-size:12px;fill:var(--primary-text-color,#eee);font-weight:600}
+    .consumption-chart .bar-value{font-size:12px;font-weight:600}
+    .weighted-average-legend:not([hidden]){display:flex;align-items:center;gap:7px}
+    .weighted-average-sample{width:20px;border-top:2px dashed var(--carlinko-chart-average-color,var(--secondary-text-color,#aaa))}
     .consumption-bar{fill:var(--carlinko-consumption-good-color,var(--success-color,#5aab7a))}
     .consumption-bar.high{fill:var(--carlinko-consumption-high-color,#be9b5c)}
     .consumption-bar.unavailable{fill:none;stroke:var(--carlinko-consumption-unavailable-color,var(--disabled-text-color,#8d9093));stroke-dasharray:3 2}
@@ -2739,7 +2748,9 @@ const tripGraphs = (() => {
         <section class="chart-container consumption-section" part="consumption-section" aria-label="Completed trip comparison">
           <h3 class="chart-title">Consumption by trip</h3>
           <div class="chart-scroll"><div class="bar-plot"></div></div>
-          <p class="chart-legend"></p>
+          <p class="chart-legend weighted-average-legend" part="chart-legend weighted-average-legend" hidden>
+            <span class="weighted-average-sample" part="weighted-average-sample" aria-hidden="true"></span>Weighted Average
+          </p>
           <p class="chart-tooltip" part="chart-tooltip" aria-live="polite" hidden></p>
         </section>
       </div>`;}
@@ -2747,24 +2758,62 @@ const tripGraphs = (() => {
       this.controls={empty:find('.empty-state'),details:find('.trip-details'),metrics:find('.metrics-grid'),
         plot:find('.bar-plot'),legend:find('.chart-legend'),tooltip:find('.chart-tooltip')};
       const plot=this.controls.plot;
-      for(const name of ['click','pointerover','focusin']){
-        plot.addEventListener(name,event=>{
-          const target=event.target.closest('[data-trip]');
-          if(target)this.inspect(Number(target.dataset.trip));
-        });
-      }
+      plot.addEventListener('click',event=>{
+        const target=event.target.closest('[data-trip]');
+        if(target)this.activate(Number(target.dataset.trip));
+        else this.clearSelection();
+      });
       plot.addEventListener('keydown',event=>{
         const target=event.target.closest('[data-trip]');
         if(!target)return;
         const index=Number(target.dataset.trip);
-        if(event.key==='Enter'||event.key===' '){event.preventDefault();this.inspect(index);}
+        if(event.key==='Enter'||event.key===' '){event.preventDefault();this.activate(index);}
         if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
           event.preventDefault();
           plot.querySelector(`[data-trip="${index+(event.key==='ArrowLeft'?-1:1)}"]`)?.focus();
         }
       });
     }
-    resetSelection(){this.selectedStart=null;this.source=null;this.chartSignature=null;}
+    connectedCallback(){
+      super.connectedCallback();
+      this.dismissOutside=event=>{
+        if(!event.composedPath().includes(this.controls.plot))this.clearSelection();
+      };
+      this.dismissWithEscape=event=>{if(event.key==='Escape')this.clearSelection();};
+      this.ownerDocument.addEventListener('pointerdown',this.dismissOutside,true);
+      this.ownerDocument.addEventListener('keydown',this.dismissWithEscape);
+      this.chartObserver=new ResizeObserver(()=>{
+        if(this.config&&this._hass)this.renderData();
+      });
+      this.chartObserver.observe(this.controls.plot.parentElement);
+    }
+    disconnectedCallback(){
+      this.chartObserver?.disconnect();
+      this.ownerDocument.removeEventListener('pointerdown',this.dismissOutside,true);
+      this.ownerDocument.removeEventListener('keydown',this.dismissWithEscape);
+      this.clearSelection();
+      super.disconnectedCallback();
+    }
+    clearSelection(){
+      clearTimeout(this.selectionTimer);
+      this.selectionTimer=null;
+      this.selectedStart=null;
+      const e=this.controls;
+      if(e){
+        e.plot.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
+        e.tooltip.hidden=true;
+      }
+    }
+    activate(index){
+      const row=this.comparison?.rows[index];
+      if(!row)return;
+      if(this.selectedStart===row.start){this.clearSelection();return;}
+      this.clearSelection();
+      this.selectedStart=row.start;
+      this.inspect(index);
+      this.selectionTimer=setTimeout(()=>this.clearSelection(),10000);
+    }
+    resetSelection(){this.clearSelection();this.source=null;this.chartSignature=null;}
     renderData(){
       const c=this.config,e=this.controls;
       const trips=this.result?.computed.trips;
@@ -2777,23 +2826,33 @@ const tripGraphs = (() => {
       const rows=figures.rows;
       e.details.hidden=!rows.length;
       e.empty.hidden=Boolean(rows.length||!this.result||this.missing?.length);
-      if(!rows.length)return;
+      if(!rows.length){this.clearSelection();return;}
       renderIfChanged(e.metrics,metrics(c,definitions,figures));
       e.metrics.hidden=Object.keys(definitions).every(key=>c.display?.[key]===false);
-      const signature=[figures,c.units,c.display?.bar_value_labels,c.display?.average_line,this._hass.locale?.language,this._hass.language,this._hass.config?.time_zone];
+      const plotWidth=e.plot.parentElement.clientWidth-6;
+      const signature=[plotWidth,figures,c.units,c.display?.bar_value_labels,c.display?.average_line,this._hass.locale?.language,this._hass.language,this._hass.config?.time_zone];
       if(!this.chartSignature||signature.some((value,index)=>value!==this.chartSignature[index])){
         this.chartSignature=signature;
         const focused=this.shadowRoot.activeElement?.closest('[data-trip]')?.dataset.start;
-        this.drawChart(figures);
+        this.drawChart(figures,plotWidth);
         if(focused)e.plot.querySelector(`[data-start="${focused}"]`)?.focus({preventScroll:true});
       }
       const selected=rows.findIndex(row=>row.start===this.selectedStart);
-      this.inspect(selected<0?rows.length-1:selected);
+      if(selected>=0)this.inspect(selected);else if(this.selectedStart!=null)this.clearSelection();
     }
-    drawChart({rows,average}){
+    drawChart({rows,average},plotWidth){
       const {plot,legend}=this.controls,c=this.config;
       const scale=consumptionFactor(c), unit=c.units==='imperial'?'kWh/100 mi':'kWh/100 km';
-      const width=Math.max(320,rows.length*56+42), left=35,right=width-5,top=24,bottom=129;
+      const dates=rows.map(row=>dateLabel(row.start,this._hass,false));
+      const context=document.createElement('canvas').getContext('2d');
+      const font=getComputedStyle(this).fontFamily;
+      const measure=(value,size)=>{
+        context.font=size+'px '+font;
+        return context.measureText(value).width;
+      };
+      const column=Math.ceil(Math.max(65,...dates.map(date=>measure(date,11)+16),
+        ...rows.map(row=>measure(measurement(row.distance,'distance',c),12)+16)));
+      const width=Math.max(plotWidth,rows.length*column+50),left=40,right=width-6,top=30,bottom=139;
       const step=(right-left)/rows.length;
       const highest=Math.max(0,...rows.map(row=>consumeValid(row)?row.consumption*scale:0));
       const maximum=Math.max(4,Math.ceil(highest/4)*4);
@@ -2804,7 +2863,7 @@ const tripGraphs = (() => {
         const valid=consumeValid(row), x=left+step*(i+.5), w=Math.min(28,step*.56);
         const yBar=valid?Math.min(bottom-1,y(row.consumption*scale)):bottom-10;
         const high=valid&&average!==null&&row.consumption>average;
-        const date=dateLabel(row.start,this._hass,false);
+        const date=dates[i];
         const distance=measurement(row.distance,'distance',c);
         const value=valid?measurement(row.consumption,'consumption',c):'Unavailable consumption';
         return `<g class="trip-bar" data-trip="${i}" data-start="${row.start}" tabindex="0" role="button"
@@ -2813,16 +2872,15 @@ const tripGraphs = (() => {
           <rect class="consumption-bar ${valid?(high?'high':'good'):'unavailable'}" x="${x-w/2}" y="${yBar}"
             width="${w}" height="${bottom-yBar}" rx="2"/>
           ${valid&&c.display?.bar_value_labels? `<text class="bar-value" x="${x}" y="${yBar-4}" text-anchor="middle">${(row.consumption*scale).toFixed(1)}</text>` : ''}
-          <text class="axis-label" x="${x}" y="${bottom+14}" text-anchor="middle">${esc(date)}</text>
-          <text class="axis-label" x="${x}" y="${bottom+28}" text-anchor="middle">${esc(distance)}</text>
+          <text class="axis-label trip-date-label" x="${x}" y="${bottom+16}" text-anchor="middle">${esc(date)}</text>
+          <text class="axis-label trip-distance-label" x="${x}" y="${bottom+33}" text-anchor="middle">${esc(distance)}</text>
         </g>`;
       }).join('');
-      plot.style.minWidth=rows.length>5?width+'px':'';
-      renderIfChanged(plot,`<svg class="consumption-chart" part="consumption-chart" viewBox="0 0 ${width} 165"
-        preserveAspectRatio="none" role="group" aria-label="Trip consumption in ${unit}">
+      plot.style.minWidth=width+'px';
+      renderIfChanged(plot,`<svg class="consumption-chart" part="consumption-chart" viewBox="0 0 ${width} 180"
+        preserveAspectRatio="xMinYMin meet" role="group" aria-label="Estimated trip consumption in ${unit}">
         ${chartAxes({left,right,top,bottom,maximum,unit})}${bars}${guide}</svg>`);
-      legend.textContent=average===null?'Consumption unavailable':
-        'Estimated weighted average '+measurement(average,'consumption',c)+' · Dashed bars indicate unavailable consumption';
+      legend.hidden=!guide;
     }
     inspect(index){
       const row=this.comparison?.rows[index];

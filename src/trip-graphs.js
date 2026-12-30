@@ -36,6 +36,15 @@ const tripGraphs = (() => {
     .chart-legend,.diagnostics,.empty-state{color:var(--secondary-text-color,#aaa);font-size:12px;margin:8px 0 0}
     .diagnostics[hidden],.empty-state[hidden],[hidden]{display:none}
     .chart-scroll{overflow-x:auto;padding:3px}
+    .consumption-section .chart-title{font-size:14px;font-weight:650;margin-bottom:7px}
+    .consumption-chart{height:var(--carlinko-chart-height,180px);font-variant-numeric:tabular-nums}
+    .consumption-chart .chart-axis{font-size:11px}
+    .consumption-chart > .axis-label{font-size:12px;font-weight:600}
+    .consumption-chart .trip-date-label{font-size:11px}
+    .consumption-chart .trip-distance-label{font-size:12px;fill:var(--primary-text-color,#eee);font-weight:600}
+    .consumption-chart .bar-value{font-size:12px;font-weight:600}
+    .weighted-average-legend:not([hidden]){display:flex;align-items:center;gap:7px}
+    .weighted-average-sample{width:20px;border-top:2px dashed var(--carlinko-chart-average-color,var(--secondary-text-color,#aaa))}
     .consumption-bar{fill:var(--carlinko-consumption-good-color,var(--success-color,#5aab7a))}
     .consumption-bar.high{fill:var(--carlinko-consumption-high-color,#be9b5c)}
     .consumption-bar.unavailable{fill:none;stroke:var(--carlinko-consumption-unavailable-color,var(--disabled-text-color,#8d9093));stroke-dasharray:3 2}
