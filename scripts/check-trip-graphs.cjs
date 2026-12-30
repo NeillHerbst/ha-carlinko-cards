@@ -19,7 +19,7 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
     </style><main></main>`);
     await page.addScriptTag({ path:'dist/ha-carlinko-cards.js' });
     await page.evaluate(() => {
-      const now = Date.UTC(2026,5,18,18);
+      let now = Date.UTC(2026,5,18,18);
       Date.now=()=>now;
       const keys=['odometer','speed','soc','ignition','charging'];
       const units={odometer:'km',speed:'km/h',soc:'%'};
@@ -45,7 +45,7 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
           put('ignition',0,'on');put('speed',0,0);put('soc',0,soc);
           for(const [minute,speed] of [[1,18],[2,38],[3,51],[4,67],[5,72],[6,66],[7,55],[8,32],
             [9,0],[10,0],[11,28],[12,44],[13,73],[14,84],[15,78],[16,62],[17,35],
-            [18,i===tripCount-1?'unavailable':49],[19,54],[20,39],[21,21],[22,0]])put('speed',minute,speed);
+            [18,i===1?'unavailable':49],[19,54],[20,39],[21,21],[22,0]])put('speed',minute,speed);
           for(const [minute,fraction] of [[2,.25],[5,.40],[8,.5],[12,.62],[15,.72],[18,.87],[20,.93],[22,1]]){
             put('odometer',minute,Number((odo+distance*fraction).toFixed(1)));
             put('soc',minute,soc-Math.floor(drop*fraction));
@@ -61,6 +61,19 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
       const states={...one.states,...two.states};
       const entities={...one.registry,...two.registry};
       window.requests=[];
+      window.completeNewTrip=()=>{
+        for(const [id,readings] of Object.entries(one.historyByEntity)){
+          const key=keys.find(key=>id.endsWith('_'+key));
+          const odo=Number(readings.at(-1)[1]);
+          const rows={
+            ignition:[[0,'on'],[12,'off']],charging:[[0,'off']],
+            speed:[[0,0],[1,40],[5,52],[9,30],[12,0]],
+            soc:[[0,90],[12,88]],odometer:[[0,odo],[5,odo+4],[12,odo+8]]
+          };
+          for(const [minute,value] of rows[key])readings.push([now+minute*60000,String(value)]);
+        }
+        now+=20*60000;
+      };
       window.hass={
         connection:{},entities,states,devices:{e5:{id:'e5',name:'Family EV'},other:{id:'other',name:'City EV'}},
         config:{time_zone:'Africa/Johannesburg'},locale:{language:'en-GB'},themes:{darkMode:true},
@@ -106,7 +119,13 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
     await page.evaluate(()=>comparison.setConfig({...cardConfig,recent_trip_count:7}));
     assert.equal(await comparison.locator('.consumption-bar.unavailable').count(),1);
     assert.match(await analysis.locator('.soc-line').getAttribute('d'),/H.*V/);
+    await analysis.locator('.speed-section').focus();
+    await analysis.locator('.speed-section').press('End');
+    assert.equal(await analysis.locator('.chart-tooltip').innerText(),'22:00 · Speed 0 km/h · SOC 80%');
+    await analysis.locator('select').selectOption('1');
     assert.match(await analysis.locator('.speed-line').getAttribute('d'),/M.*M/);
+    assert.match(await analysis.locator('.soc-line').getAttribute('d'),/M.*M/);
+    await analysis.locator('select').selectOption('6');
     await analysis.locator('.previous-trip').click();
     assert.equal(await analysis.locator('select').inputValue(),'5');
     await analysis.locator('select').selectOption('0');
@@ -165,6 +184,8 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
     assert.equal(await stale.locator('option').count(),2);
     await page.evaluate(()=>stale.remove());
 
+    await page.evaluate(()=>comparison.setConfig({...cardConfig,recent_trip_count:7,
+      labels:{total_distance:'Total recorded distance across all completed trips'}}));
     for(const width of [280,340,420,680]){
       for(const dark of [false,true]){
         await page.evaluate(({width,dark})=>{
@@ -174,6 +195,9 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
           main.style.setProperty('--primary-text-color',dark?'#eff0f3':'#181a1e');
           main.style.setProperty('--secondary-text-color',dark?'#b6bbc4':'#4b5059');
           for(const card of [analysis,comparison]){
+            for(const tile of card.shadowRoot.querySelectorAll('.metric-tile')){
+              if(tile.scrollWidth>tile.clientWidth+1)throw Error('Metric overflows at '+width);
+            }
             const actual=card.shadowRoot.querySelector('ha-card');
             if(actual.scrollWidth>actual.clientWidth+1)throw Error('Card overflows at '+width);
           }
@@ -190,25 +214,57 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
     assert.equal(await analysis.locator('.metric-tile').count(),3);
     assert.equal(await analysis.locator('.metric-label').first().innerText(),'Journey Distance');
     assert.equal(await analysis.locator('.speed-line').evaluate(node=>getComputedStyle(node).stroke),'rgb(99, 221, 204)');
+    await page.evaluate(()=>{
+      const style=document.createElement('style');
+      style.id='test-card-mod';
+      style.textContent='.metric-distance .metric-value { letter-spacing: 1px; }';
+      analysis.shadowRoot.append(style);
+      analysis.hass={...hass,states:{...hass.states}};
+    });
+    assert.equal(await analysis.locator('.metric-distance .metric-value').evaluate(node=>
+      getComputedStyle(node).letterSpacing),'1px');
+    assert.equal(await analysis.locator('.metric-duration').count(),0);
+    assert.equal(await comparison.locator('.metric-total-distance').count(),1);
+    assert.ok(await page.evaluate(()=>analysis.result.computed===comparison.result.computed&&
+      analysis.result.computed===legacy._meta));
+    await page.evaluate(()=>{
+      analysis.setConfig({...cardConfig,show_title:false,display:{speed_graph:false,battery_graph:false}});
+    });
+    assert.equal(await analysis.locator('.card-title').isVisible(),false);
+    assert.equal(await analysis.locator('.chart-tooltip').isVisible(),false);
+    await page.evaluate(()=>analysis.setConfig(cardConfig));
     if(output){
       mkdirSync(output,{recursive:true});
-      async function capture(card,name){
+      async function capture(card,name,height){
         const target=card.locator('ha-card');
         const bounds=await target.boundingBox();
-        assert.ok(bounds.height<=700);
+        assert.ok(bounds.height<=height, name+' exceeds the capture canvas');
         await target.scrollIntoViewIfNeeded();
         const screenshot=await target.screenshot({animations:'disabled'});
-        execFileSync('convert',['png:-','-background','#17191c','-gravity','north','-extent','840x1400','-quality','92',output+'/'+name+'.webp'],{input:screenshot});
+        execFileSync('convert',['png:-','-background','#17191c','-gravity','north','-extent','840x'+height*2,'-quality','92',output+'/'+name+'.webp'],{input:screenshot});
       }
-      await capture(analysis,'trip-analysis-styled');
+      await page.evaluate(()=>analysis.setConfig({...cardConfig,labels:{distance:'Journey Distance'},display:{duration:false}}));
+      await capture(analysis,'trip-analysis-styled',660);
       await page.evaluate(()=>{
         for(const key of ['speed-color','tile-background','soc-color'])analysis.style.removeProperty('--carlinko-'+key);
         analysis.setConfig(cardConfig);
       });
-      await capture(analysis,'trip-analysis');
+      await capture(analysis,'trip-analysis',660);
+      await analysis.locator('select').selectOption('1');
+      await capture(analysis,'trip-analysis-unavailable',660);
+      await analysis.locator('select').selectOption('6');
       await page.evaluate(()=>comparison.setConfig({...cardConfig,recent_trip_count:6,display:{bar_value_labels:true}}));
-      await capture(comparison,'trip-consumption');
+      await capture(comparison,'trip-consumption',450);
     }
+    const started=await page.evaluate(()=>analysis.activeStart);
+    await page.evaluate(async()=>{completeNewTrip();await analysis.refresh(true);});
+    assert.ok(await page.evaluate(started=>analysis.activeStart>started,started));
+    await analysis.locator('select').selectOption('0');
+    const older=await page.evaluate(()=>analysis.activeStart);
+    await page.evaluate(async()=>{completeNewTrip();await analysis.refresh(true);});
+    assert.equal(await page.evaluate(()=>analysis.activeStart),older);
+    await page.evaluate(()=>analysis.setConfig({...cardConfig,history_days:1}));
+    await page.waitForFunction(older=>analysis.activeStart>older&&analysis.selectedStart===null,older);
     assert.deepEqual(errors,[]);
     console.log('Trip graphs passed Recorder, navigation, input, focus, CSS and responsive Chromium checks');
   } finally {

@@ -425,7 +425,7 @@ const tripEngine = (() => {
       trip={start:lead?.time??t,odo0:baseline.odometer??state.odometer,soc0:lead?baseline.soc:(baseline.soc??state.soc),odo1:state.odometer,soc1:state.soc,moved:!!lead,moving:lead?.moving??0,movingKnown:lead?.movingKnown??true,speedDistance:lead?.speedDistance??0,maxSpeed:Math.max(lead?.maxSpeed??0,state.speed??0),delayedStart,uncertainEnd:false,distanceValid:true,energyValid:lead?lead.energyValid:true,lastSpeed:t,lastOdo:state.odometer};
       preMove=null;
     }
-    function finish(t,endState,active=false){
+    function finish(t,endState,active=false,boundary={}){
       if(!trip)return null;
       const d=trip.odo0!==null&&endState.odometer!==null?endState.odometer-trip.odo0:null,duration=Math.max(0,(t-trip.start)/1000);
       if(!trip.moved||!trip.distanceValid||d===null||d<c.minimum_trip_km||duration<=0||(!trip.delayedStart&&d/(duration/3600)>250)){if(trip.moved&&!active)skipped++;return null;}
@@ -441,30 +441,37 @@ const tripEngine = (() => {
       const movingOK=trip.movingKnown&&moving!==null&&moving<=250&&trip.maxSpeed>1&&moving<=plausibleMax;
       const timingConfidence=uncertainTime?'reduced':'high';
       const speedConfidence=uncertainTime||mismatch||!trip.movingKnown?'reduced':'high';
-      return {start:trip.start,end:t,active,soc_start:trip.soc0,soc_end:endState.soc,distance:d,energy,consumption:energy===null?null:energy/d*100,duration,avg_speed:avgOK?avg:null,moving_speed:movingOK?moving:null,estimated:true,
+      return {start:trip.start,end:t,active,soc_start:trip.soc0,soc_end:endState.soc,...boundary,distance:d,energy,consumption:energy===null?null:energy/d*100,duration,avg_speed:avgOK?avg:null,moving_speed:movingOK?moving:null,estimated:true,
         confidence:{duration:timingConfidence,avg_speed:avgOK?speedConfidence:'insufficient',moving_speed:movingOK?speedConfidence:'insufficient'},
         reliability:{delayedStart:trip.delayedStart,uncertainEnd:trip.uncertainEnd,speedDistance:trip.speedDistance,speedDistanceMismatch:mismatch,movingCoverage:trip.movingKnown,maxSpeed:trip.maxSpeed}};
     }
     function commitStaged(){
       if(!staged)return;
-      const held=trip;trip=staged.trip;const x=finish(staged.time,staged.end);if(x)trips.push(x);trip=held;staged=null;
+      const held=trip;
+      trip=staged.trip;
+      const x=finish(staged.time,staged.end,false,{soc_end_reported_at:staged.socReportedAt});
+      if(x)trips.push(x);
+      trip=held;
+      staged=null;
     }
     for(let i=0;i<ev.length;){
       const t=ev[i].t, before=snapshot(),delta=Math.max(0,t-prev);
       if(trip)trackSpeed(trip,before.speed,delta,t);
       else if(preMove)trackSpeed(preMove,before.speed,delta,t);
       const changed=new Set();
+      let socReportedAt=null;
       // Apply different fields from a near-simultaneous acquisition as one batch.
       // A second transition of the same entity is a separate acquisition unless
       // its timestamp is exactly identical (e.g. an initial history boundary).
       while(i<ev.length&&ev[i].t-t<=sampleWindow){
         if(ev[i].t!==t&&changed.has(ev[i].k))break;
         const e=ev[i++];state[e.k]=e.v;changed.add(e.k);
+        if(e.k==='soc')socReportedAt=e.rawTime;
       }
       prev=t;
       // A following active charge is never counted as part of a drive.
       if(state.charging===true){
-        if(trip){trip.uncertainEnd=true;const x=finish(t,before);if(x)trips.push(x);trip=null;}
+        if(trip){trip.uncertainEnd=true;const x=finish(t,before,false,{ends_at_charging:true});if(x)trips.push(x);trip=null;}
         // Unplugging and ignition-on can arrive together, so keep a parked state seen while charging.
         commitStaged();preMove=null;seenParked=state.ignition===false;continue;
       }
@@ -482,7 +489,7 @@ const tripEngine = (() => {
           if(state.soc===null)trip.energyValid=false;
           trip.uncertainEnd=state.speed===null||state.speed>1;
           const end={...state};if(state.speed>1||((end.odometer??-1)>(trip.odo0??Infinity)))trip.moved=true;
-          staged={trip,end,time:t,initialOdo:end.odometer,lateOdoAt:null,lateSoc:null,lateBlocked:false};trip=null;preMove=null;
+          staged={trip,end,time:t,initialOdo:end.odometer,lateOdoAt:null,lateSoc:null,lateBlocked:false,socReportedAt};trip=null;preMove=null;
         }else{
           // A genuine new zero-to-moving speed transition is a possible next trip.
           // Do not assign its distance to the staged, ignition-off trip.
@@ -504,10 +511,11 @@ const tripEngine = (() => {
             }
             if(changed.has('soc')){
               // A standalone parked SOC decline is not driving consumption.
-              staged.lateSoc=state.soc!==null&&staged.end.soc!==null&&state.soc<=staged.end.soc?{value:state.soc,time:t}:null;
+              staged.lateSoc=state.soc!==null&&staged.end.soc!==null&&state.soc<=staged.end.soc?{value:state.soc,time:t,reportedAt:socReportedAt}:null;
             }
             if(!staged.lateBlocked&&staged.lateOdoAt!==null&&staged.lateSoc&&Math.abs(staged.lateOdoAt-staged.lateSoc.time)<=60000){
               staged.end.soc=staged.lateSoc.value;
+              staged.socReportedAt=staged.lateSoc.reportedAt;
             }
           }
         }
@@ -618,9 +626,9 @@ const tripHistory = (() => {
   async function load(hass,key,entities,config,force=false){
     const now=Date.now(), cutoff=now-config.history_days*DAY;
     const entries=entriesFor(hass);
+    prune(entries,now);
     let entry=entries.get(key);
     if(!entry){
-      prune(entries,now);
       if(entries.size>=maxEntries){
         const idle=[...entries].find(([,candidate])=>!candidate.pending);
         if(!idle)throw Error('Several Recorder requests are running. Try refreshing in a moment.');
@@ -668,6 +676,7 @@ const tripGraphs = (() => {
     :host{display:block;color:var(--primary-text-color,#eee)}
     ha-card{display:block;container-type:inline-size;padding:var(--carlinko-card-padding,14px);border-radius:var(--carlinko-card-radius,var(--ha-card-border-radius,12px));background:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#1c1c1c)))}
     .card-header,.trip-navigation{display:flex;gap:8px;align-items:center;justify-content:space-between}
+    .card-header:has(.card-title[hidden]){justify-content:flex-end}
     .card-title{font-size:var(--carlinko-title-font-size,18px);margin:0;overflow-wrap:anywhere}
     button,select{font:inherit;color:inherit;background:var(--carlinko-tile-background,var(--secondary-background-color,#80808020));border:1px solid var(--divider-color,#80808055);border-radius:8px;min-height:36px}
     button{min-width:36px;cursor:pointer}button:disabled,button[aria-disabled="true"]{opacity:.4;cursor:default}
@@ -677,6 +686,7 @@ const tripGraphs = (() => {
     .metrics-grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--carlinko-tile-gap,6px);margin:10px 0 12px}
     .metric-tile{display:grid;grid-template-rows:1fr auto 1fr;align-items:center;justify-items:center;gap:3px;text-align:center;padding:8px 3px;background:var(--carlinko-tile-background,var(--secondary-background-color,#80808020));border-radius:var(--carlinko-tile-radius,10px)}
     .metric-label,.metric-unit{font-size:var(--carlinko-label-font-size,clamp(9px,3cqw,12px));color:var(--secondary-text-color,#aaa);overflow-wrap:anywhere;max-width:100%}
+    .metric-estimate{white-space:nowrap}
     .metric-unit{font-size:var(--carlinko-unit-font-size,clamp(8px,2.8cqw,11px))}
     .metric-value{font-size:var(--carlinko-value-font-size,clamp(13px,5cqw,23px));font-weight:700;line-height:1.2;overflow-wrap:anywhere;max-width:100%;font-variant-numeric:tabular-nums}
     .chart-container{margin:12px 0 0;min-width:0}.chart-title{font-size:13px;margin:0 0 5px;font-weight:600}
@@ -722,13 +732,18 @@ const tripGraphs = (() => {
     return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
   };
 
+  const metricClasses={
+    distance:'metric-distance',consumption:'metric-consumption',duration:'metric-duration',
+    avg_speed:'metric-average-speed',average:'metric-average',best:'metric-best-trip',
+    total_distance:'metric-total-distance'
+  };
   function metrics(config,definitions,values,confidence={}){
     return Object.entries(definitions).filter(([key])=>config.display?.[key]!==false).map(([key,[label,type]])=>{
       const [value,unit]=formatValue(values[key],type,config);
       const reduced=confidence[key]==='reduced'&&value!=='—';
-      return `<div class="metric-tile" part="metric-tile"><span class="metric-label" part="metric-label">${esc(config.labels?.[key]||label)}</span>
+      return `<div class="metric-tile ${metricClasses[key]}" part="metric-tile ${metricClasses[key]}"><span class="metric-label" part="metric-label">${esc(config.labels?.[key]||label)}</span>
         <strong class="metric-value" part="metric-value"${reduced?' title="Reduced confidence"':''}>${reduced?'~':''}${value}</strong>
-        <span class="metric-unit" part="metric-unit">${unit}</span></div>`;
+        <span class="metric-unit" part="metric-unit">${unit}${type==='consumption'&&unit?' <span class="metric-estimate" title="Estimated from battery SOC and distance">est.</span>':''}</span></div>`;
     }).join('');
   }
 
@@ -747,44 +762,75 @@ const tripGraphs = (() => {
     return {rows,total_distance,average:validDistance>0?100*energy/validDistance:null,best};
   }
 
-  // Downsample each time bucket to its first, last, extrema and gap edges.
-  // If there are more gap edges than the budget can represent, omit that
-  // bucket's interior instead of connecting across an unavailable interval.
+  // Keep bounds and extrema in each bucket, then restore a break between
+  // any retained points that straddle missing readings.
   function compress(points,duration,budget=220){
     if(points.length<=budget)return points;
-    const buckets=new Map(),count=Math.floor(budget/6);
-    for(const point of points){
-      const key=Math.min(count-1,Math.floor(point.t/Math.max(duration,1)*count));
-      if(!buckets.has(key))buckets.set(key,[]);
-      buckets.get(key).push(point);
+    const buckets=new Map(),count=Math.floor(budget/8);
+    for(let i=0;i<points.length;i++){
+      const {t,v}=points[i];
+      const key=Math.min(count-1,Math.floor(t/Math.max(duration,1)*count));
+      if(!buckets.has(key))buckets.set(key,{first:i,min:null,max:null});
+      const bucket=buckets.get(key);
+      bucket.last=i;
+      if(v===null)continue;
+      if(bucket.min===null||points[bucket.min].v>v)bucket.min=i;
+      if(bucket.max===null||points[bucket.max].v<v)bucket.max=i;
     }
-    return [...buckets.values()].flatMap(bucket=>{
-      const first=bucket[0],last=bucket.at(-1);
-      const gap=bucket.find(point=>point.v===null);
-      if(gap)return [...new Set([first,gap,last])];
-      let min=first,max=first;
-      for(const point of bucket){
-        if(point.v<min.v)min=point;
-        if(point.v>max.v)max=point;
+    const indices=[...new Set([...buckets.values()].flatMap(Object.values))]
+      .filter(i=>i!==null).sort((a,b)=>a-b);
+    const result=[];
+    let previous=-1;
+    for(const index of indices){
+      const point=points[index];
+      if(point.v!==null&&result.at(-1)?.v!=null){
+        for(let i=previous+1;i<index;i++){
+          if(points[i].v===null){result.push(points[i]);break;}
+        }
       }
-      return [...new Set([first,min,max,last])].sort((a,b)=>a.t-b.t);
-    });
+      result.push(point);
+      previous=index;
+    }
+    return result;
   }
 
   function samples(rows,kind,trip,config){
-    const points=[];
-    const gap=config.speed_gap_minutes*60;
-    let previous=null;
-    for(const row of rows||[]){
-      if(row.t<trip.start)continue;
-      if(row.t>=trip.end)break;
-      const t=(row.t-trip.start)/1000;
-      const value=stateValue(kind,row,config,row.attributes?.unit_of_measurement);
-      if(previous!==null&&t-previous>gap)points.push({t:previous+gap,v:null,synthetic:true});
-      points.push({t,v:value});
-      previous=t;
+    const history=rows||[],points=[];
+    const soc=kind==='soc',gap=config.speed_gap_minutes*60000;
+    const duration=(trip.end-trip.start)/1000;
+    const value=row=>stateValue(kind,row,config,row.attributes?.unit_of_measurement);
+    let low=0,high=history.length;
+    while(low<high){
+      const mid=Math.floor((low+high)/2);
+      if(history[mid].t<trip.start)low=mid+1;else high=mid;
     }
-    return compress(points,(trip.end-trip.start)/1000);
+
+    let previous=low>0?history[low-1]:null;
+    let last=previous?value(previous):null;
+    if(history[low]?.t!==trip.start&&previous&&last!==null&&(soc||trip.start-previous.t<=gap)){
+      points.push({t:0,v:last,synthetic:true});
+    }
+    for(let i=low;i<history.length;i++){
+      const row=history[i];
+      // The batch that starts charging was excluded from the drive's SOC summary.
+      if(row.t>trip.end||(soc&&trip.ends_at_charging&&row.t===trip.end))break;
+      const t=(row.t-trip.start)/1000,v=value(row);
+      if(!soc&&previous&&last!==null&&row.t-previous.t>gap&&points.length){
+        points.push({t:(previous.t+gap-trip.start)/1000,v:null,synthetic:true});
+      }
+      if(soc&&v===null&&last!==null&&points.length){
+        // Recorder holds the last state up to the explicit unavailable transition.
+        points.push({t,v:last,synthetic:true});
+      }
+      points.push({t,v});
+      previous=row;
+      last=v;
+    }
+    const tail=points.at(-1);
+    if(tail&&tail.v!==null&&tail.t<duration&&(soc||trip.end-previous.t<=gap)){
+      points.push({t:duration,v:tail.v,synthetic:true});
+    }
+    return compress(points,duration);
   }
 
   function plotPaths(points,x,y,baseline){
@@ -832,6 +878,7 @@ const tripGraphs = (() => {
         main:[],
         sources:[{name:'device',label:'Vehicle Device (Optional)',selector:{device:{}}},number('battery_kwh','Usable Battery Capacity (kWh, optional)',1,1000,.1)],
         settings:[number('history_days','History days',1,30),number('minimum_trip_km','Minimum trip distance (km)',.1,50,.1),number('refresh_minutes','Refresh interval (minutes)',1,60)],
+        advanced:tripCardEditor.advancedReconstruction,
         charts:definition.options.map(([name,label])=>boolean('show_'+name,label)),
         appearance:[boolean('show_title','Show Card Title'),text('name','Card Title'),select('units','Display Units',[{value:'metric',label:'Metric'},{value:'imperial',label:'Imperial'}]),
           ...Object.entries(definition.metrics).flatMap(([key,[label]])=>[boolean('show_'+key,'Show '+label),text('label_'+key,label+' label')])],
@@ -843,6 +890,7 @@ const tripGraphs = (() => {
         get editorSchema(){return schemas;}
         get editorSections(){return [
           ['sources','Vehicle and Data Sources',true],['settings','Trip Settings'],
+          ['advanced','Advanced Reconstruction Settings'],
           ['charts','Chart Display'],['appearance','Appearance'],['overrides','Sensor Overrides']
         ];}
         mergeEditorValues(group,before,after){
@@ -2245,10 +2293,11 @@ const tripGraphs = (() => {
     {name:'show_title',label:'Show Card Title',selector:{boolean:{}}},
     {name:'name',label:'Card Title',selector:{text:{}}}
   ];
+  const advancedReconstruction=[number('speed_gap_minutes','Maximum speed interval for moving-time estimate (minutes)',1,30,1),number('late_update_minutes','Late odometer update allowance (minutes; 0 disables)',0,10,1),select('odometer_unit','Odometer fallback unit (if missing)',[['km','km'],['mi','miles']]),select('speed_unit','Speed fallback unit (if missing)',[['km/h','km/h'],['mph','mph']]),text('ignition_on','Ignition active values (comma separated)'),text('ignition_off','Ignition inactive values'),text('charging_on','Actively charging values'),text('charging_off','Charging inactive values')];
   const schema={
     main:[...titleFields,select('units','Display Units',[['metric','Metric'],['imperial','Imperial']])],
     inputs:[field('device','Vehicle Device (Optional)',{device:{}}),...REQUIRED.map(k=>entity(k,({odometer:'Odometer',speed:'Vehicle speed',soc:'Battery SOC',ignition:'Ignition / HV Ready',charging:'Charging Status Sensor'})[k])),number('battery_kwh','Usable Battery Capacity (kWh)',1,1000,.1)],
-    reconstruction:[number('history_days','History days (1–30)',1,30,1),number('minimum_trip_km','Minimum completed trip distance (km)',.1,50,.1),number('refresh_minutes','History refresh (minutes)',1,60,1),number('speed_gap_minutes','Maximum speed interval for moving-time estimate (minutes)',1,30,1),number('late_update_minutes','Late odometer update allowance (minutes; 0 disables)',0,10,1),select('odometer_unit','Odometer fallback unit (if missing)',[['km','km'],['mi','miles']]),select('speed_unit','Speed fallback unit (if missing)',[['km/h','km/h'],['mph','mph']]),text('ignition_on','Ignition active values (comma separated)'),text('ignition_off','Ignition inactive values'),text('charging_on','Actively charging values'),text('charging_off','Charging inactive values')],
+    reconstruction:[number('history_days','History days (1–30)',1,30,1),number('minimum_trip_km','Minimum completed trip distance (km)',.1,50,.1),number('refresh_minutes','History refresh (minutes)',1,60,1),...advancedReconstruction],
     display:[...Object.entries(TITLES).map(([k,v])=>field('show_'+k,'Show '+v,{boolean:{}})),number('recent_trip_count','Number of recent trips',1,30,1)],
     labels:[...Object.entries(TITLES).map(([k,v])=>text('label_'+k,v+' heading')), ...Object.entries(METRICS).map(([k,v])=>text('label_'+k,v[0]+' label')),text('label_date','Date column label')]
   };
@@ -2359,6 +2408,7 @@ const tripGraphs = (() => {
     }
   }
   tripCardEditor.Base=TripsEditor;
+  tripCardEditor.advancedReconstruction=advancedReconstruction;
   if(!customElements.get('chery-trips-card'))customElements.define('chery-trips-card',TripsCard);
   if(!customElements.get('chery-trips-card-editor'))customElements.define('chery-trips-card-editor',TripsEditor);
   if(!(window.customCards||[]).some(x=>x.type==='chery-trips-card'))(window.customCards=window.customCards||[]).push({type:'chery-trips-card',name:'CarLinko Trips Card',description:'Vehicle trip statistics from recorded sensor history',preview:true});
@@ -2396,17 +2446,17 @@ const tripGraphs = (() => {
     get cardClass(){return 'trip-analysis-card';}
     get content(){return `
       <nav class="trip-selector trip-navigation" part="trip-selector" aria-label="Completed trips">
-        <button class="previous-trip" aria-label="Older trip">‹</button>
-        <select class="trip-list" aria-label="Select a completed trip"></select>
-        <button class="next-trip" aria-label="Newer trip">›</button>
+        <button class="previous-trip" part="previous-trip" aria-label="Older trip">‹</button>
+        <select class="trip-list" part="trip-list" aria-label="Select a completed trip"></select>
+        <button class="next-trip" part="next-trip" aria-label="Newer trip">›</button>
       </nav>
       <p class="empty-state" hidden>No completed trips in the selected period.</p>
       <div class="trip-details" hidden>
-        <section class="metrics-grid" part="metrics" aria-label="Trip summary"></section>
-        <section class="chart-container speed-section" aria-label="Speed chart. Use arrow keys to inspect readings." tabindex="0">
+        <section class="metrics-grid trip-analysis-metrics" part="metrics trip-analysis-metrics" aria-label="Trip summary"></section>
+        <section class="chart-container speed-section" part="speed-section" aria-label="Speed chart. Use arrow keys to inspect readings." tabindex="0">
           <h3 class="chart-title">Speed</h3><div class="svg-host"></div>
         </section>
-        <section class="chart-container soc-section" aria-label="Battery charge chart. Use arrow keys to inspect readings." tabindex="0">
+        <section class="chart-container soc-section" part="soc-section" aria-label="Battery charge chart. Use arrow keys to inspect readings." tabindex="0">
           <h3 class="chart-title">Battery SOC</h3><div class="svg-host"></div><p class="chart-legend"></p>
         </section>
         <p class="chart-tooltip" part="chart-tooltip" aria-live="polite" hidden></p>
@@ -2436,11 +2486,11 @@ const tripGraphs = (() => {
         });
       }
     }
-    resetSelection(){this.selectedStart=null;this.cursorTime=null;this.signature=null;}
+    resetSelection(){this.selectedStart=null;this.activeStart=null;this.cursorTime=null;this.signature=null;}
     select(index){
       const trip=this.rows[index];
       if(!trip)return;
-      this.selectedStart=trip.start;
+      this.selectedStart=index===this.rows.length-1?null:trip.start;
       this.cursorTime=null;
       this.renderData();
     }
@@ -2454,8 +2504,9 @@ const tripGraphs = (() => {
       e.details.hidden=!trip;
       e.empty.hidden=Boolean(trip||this.missing?.length||!this.result);
       if(!trip)return;
-      if(this.selectedStart!==trip.start)this.cursorTime=null;
-      this.selectedStart=trip.start;
+      if(this.activeStart!==trip.start)this.cursorTime=null;
+      this.activeStart=trip.start;
+      if(found<0)this.selectedStart=null;
       const optionSignature=[this.rows,this._hass.locale?.language,this._hass.language,this._hass.config?.time_zone];
       if(!this.optionSignature||optionSignature.some((value,i)=>value!==this.optionSignature[i])){
         this.optionSignature=optionSignature;
@@ -2481,19 +2532,20 @@ const tripGraphs = (() => {
         const avg=c.display?.average_speed_line!==false&&trip.avg_speed!=null?trip.avg_speed*speedFactor(c):null;
         const yMax=Math.max(20,Math.ceil(Math.max(avg??0,...this.speed.map(p=>p.v??0))/20)*20);
         this.times=[...new Set([...this.speed,...this.soc].filter(p=>!p.synthetic).map(p=>p.t))].sort((a,b)=>a-b);
-        this.speedAt=new Map(this.speed.map(p=>[p.t,p.v]));
-        this.socAt=new Map(this.soc.map(p=>[p.t,p.v]));
+        this.speedAt=new Map(this.speed.filter(p=>!p.synthetic).map(p=>[p.t,p.v]));
+        this.socAt=new Map(this.soc.filter(p=>!p.synthetic).map(p=>[p.t,p.v]));
         if(showSpeed)renderIfChanged(e.speed.querySelector('.svg-host'),chart(this.speed,trip.duration,'speed',
           c.units==='imperial'?'mph':'km/h',yMax,avg));
         if(showSoc){
           const levels=[trip.soc_start,trip.soc_end,...this.soc.map(point=>point.v)].filter(Number.isFinite);
-          const minimum=levels.length?Math.max(0,Math.floor((Math.min(...levels)-2)/5)*5):0;
-          const maximum=levels.length?Math.min(100,Math.ceil((Math.max(...levels)+2)/5)*5):100;
+          const minimum=levels.length?Math.max(0,Math.floor((Math.min(...levels)-2)/4)*4):0;
+          const maximum=levels.length?Math.min(100,Math.ceil((Math.max(...levels)+2)/4)*4):100;
           renderIfChanged(e.soc.querySelector('.svg-host'),chart(this.soc,trip.duration,'soc','%',maximum,null,minimum));
         }
       }
       const socText=value=>value==null?'—':value+'%';
-      const legend='Start '+socText(trip.soc_start)+' · End '+socText(trip.soc_end);
+      const endNote=trip.soc_end_reported_at>trip.end?' (reported after trip)':'';
+      const legend='Start '+socText(trip.soc_start)+' · End '+socText(trip.soc_end)+endNote;
       if(e.legend.textContent!==legend)e.legend.textContent=legend;
       this.showCursor();
     }
@@ -2556,8 +2608,8 @@ const tripGraphs = (() => {
     get content(){return `
       <p class="empty-state" hidden>No completed trips in the selected period.</p>
       <div class="trip-details" hidden>
-        <section class="metrics-grid" part="metrics" aria-label="Trip comparison summary"></section>
-        <section class="chart-container" aria-label="Completed trip comparison">
+        <section class="metrics-grid trip-consumption-metrics" part="metrics trip-consumption-metrics" aria-label="Trip comparison summary"></section>
+        <section class="chart-container consumption-section" part="consumption-section" aria-label="Completed trip comparison">
           <h3 class="chart-title">Consumption by trip</h3>
           <div class="chart-scroll"><div class="bar-plot"></div></div>
           <p class="chart-legend"></p>
@@ -2643,7 +2695,7 @@ const tripGraphs = (() => {
         preserveAspectRatio="none" role="group" aria-label="Trip consumption in ${unit}">
         ${chartAxes({left,right,top,bottom,maximum,unit})}${bars}${guide}</svg>`);
       legend.textContent=average===null?'Consumption unavailable':
-        'Weighted average '+measurement(average,'consumption',c)+' · Dashed bars indicate unavailable consumption';
+        'Estimated weighted average '+measurement(average,'consumption',c)+' · Dashed bars indicate unavailable consumption';
     }
     inspect(index){
       const row=this.comparison?.rows[index];

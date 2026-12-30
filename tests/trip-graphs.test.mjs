@@ -89,17 +89,152 @@ test('capacity changes consumption without changing trip boundaries, even when c
   for(const name of ['start','end','distance','avg_speed','duration'])assert.equal(optional[name],withCapacity[name]);
 });
 
-test('recorded series preserve zero, steps and gaps and bound rendered points',()=>{
+function sample(t,state,unit='%'){
+  return {t,state,attributes:{unit_of_measurement:unit}};
+}
+const pairs=points=>Array.from(points,p=>[p.t,p.v]);
+
+test('SOC holds its recorded state from the baseline to end and across sparse readings',()=>{
   const {tripEngine,tripGraphs}=engineContext();
   const settings=tripEngine.cfg({speed_gap_minutes:1});
-  const sample=(t,state)=>({t,state,attributes:{unit_of_measurement:'%'}});
-  const points=tripGraphs.samples([sample(0,85),sample(1000,84),sample(2100,'unavailable'),sample(70000,83),sample(71000,0)],
-    'soc',{start:0,end:80000},settings);
-  assert.deepEqual(Array.from(points,p=>p.v),[85,84,null,null,83,0]);
-  const paths=tripGraphs.plotPaths(points,x=>x,y=>y,100);
-  assert.equal(paths.line,'M0,85H1V84M70,83H71V0');
-  const dense=Array.from({length:5000},(_,i)=>sample(i,i===1500?100:70+(i%20)));
-  const reduced=tripGraphs.samples(dense,'soc',{start:0,end:6000},settings);
+  const trip={start:30000,end:730000};
+  const constant=tripGraphs.samples([sample(4000,85)],'soc',trip,settings);
+  assert.deepEqual(pairs(constant),[[0,85],[700,85]]);
+  assert.ok(constant.every(p=>p.synthetic));
+  const short=tripGraphs.samples([sample(30000,85)],'soc',{...trip,end:45000},settings);
+  assert.deepEqual(pairs(short),[[0,85],[15,85]]);
+  const changes=tripGraphs.samples([sample(4000,85),sample(400000,83),sample(730000,81),
+    sample(730001,99)],'soc',trip,settings);
+  assert.deepEqual(pairs(changes),[[0,85],[370,83],[700,81]]);
+  assert.equal(changes.at(-1).synthetic,undefined);
+  assert.equal(tripGraphs.plotPaths(changes,x=>x,y=>y,100).line,'M0,85H370V83H700V81');
+});
+
+test('SOC holds only until an explicit unknown or unavailable reading',()=>{
+  const {tripEngine,tripGraphs}=engineContext();
+  const settings=tripEngine.cfg({speed_gap_minutes:1});
+  const points=tripGraphs.samples([sample(0,85),sample(1000,84),sample(2100,'unavailable'),
+    sample(70000,83),sample(71000,0),sample(72000,'unknown')],'soc',{start:0,end:80000},settings);
+  assert.deepEqual(pairs(points),[[0,85],[1,84],[2.1,84],[2.1,null],[70,83],[71,0],[72,0],[72,null]]);
+  assert.equal(tripGraphs.plotPaths(points,x=>x,y=>y,100).line,'M0,85H1V84H2.1V84M70,83H71V0H72V0');
+  const noBaseline=tripGraphs.samples([sample(0,85),sample(1000,'unavailable'),sample(5000,80)],
+    'soc',{start:2000,end:6000},settings);
+  assert.deepEqual(pairs(noBaseline),[[3,80],[4,80]]);
+});
+
+test('speed retains zero and exact endpoints without extending stale movement',()=>{
+  const {tripEngine,tripGraphs}=engineContext();
+  const settings=tripEngine.cfg({speed_gap_minutes:1});
+  const speed=(t,state)=>sample(t,state,'km/h');
+  const points=tripGraphs.samples([speed(0,0),speed(15000,45),speed(150000,40),speed(165000,0),
+    speed(170000,70)],'speed',{start:10000,end:165000},settings);
+  assert.deepEqual(pairs(points),[[0,0],[5,45],[65,null],[140,40],[155,0]]);
+  assert.equal(points.at(-1).synthetic,undefined);
+  assert.equal(tripGraphs.plotPaths(points,x=>x,y=>y,100).line,'M0,0H5V45M140,40H155V0');
+  assert.deepEqual(pairs(tripGraphs.samples([speed(0,60)],'speed',{start:65000,end:70000},settings)),[]);
+});
+
+test('downsampling preserves speed extrema, gaps and final zero',()=>{
+  const {tripEngine,tripGraphs}=engineContext();
+  const dense=Array.from({length:5000},(_,i)=>sample(i,i===1500?140:i===1520?'unknown':
+    i===4999?0:70+(i%20),'km/h'));
+  const reduced=tripGraphs.samples(dense,'speed',{start:0,end:4999},tripEngine.cfg({}));
   assert.ok(reduced.length<=220);
-  assert.ok(reduced.some(point=>point.t===1.5&&point.v===100));
+  assert.ok(reduced.some(point=>point.t===1.5&&point.v===140));
+  assert.ok(reduced.some(point=>point.t===1.52&&point.v===null));
+  assert.equal(reduced.at(-1).v,0);
+});
+
+function reconstructionFixture(start){
+  const out={odometer:'odo',speed:'speed',soc:'soc',charging:'charging',ignition:'ignition'};
+  const history={
+    odo:[[0,100],[5,104],[12,109],[20,109],[25,113],[30,117]],
+    speed:[[0,0],[1,60],[8,40],[11,0],[21,60],[30,0]],
+    soc:[[0,80],[7,79],[12.5,77],[14,95],[21,94],[30,93]],
+    charging:[[0,'off'],[14,'charging'],[19,'off']],
+    ignition:[[0,'off'],[1,'on'],[11,'off'],[21,'on'],[30,'off']]
+  };
+  return {out,history:Object.fromEntries(Object.entries(history).map(([key,rows])=>
+    [key,rows.map(([min,state])=>sample(start+min*60000,state,({odo:'km',speed:'km/h',soc:'%'})[key]))]))};
+}
+
+test('accepted late odometer and SOC update shared summary without fabricating graph samples',()=>{
+  const {tripEngine,tripGraphs,now}=engineContext();
+  const start=now()-3600000;
+  const {out,history}=reconstructionFixture(start);
+  const config=tripEngine.cfg({battery_kwh:50});
+  const early=tripEngine.reconstruct(history,out,config,start,start+11.5*60000).trips[0];
+  const result=tripEngine.reconstruct(history,out,config,start,now());
+  const [first,second]=result.trips;
+  assert.deepEqual([early.distance,early.soc_end],[4,79]);
+  assert.deepEqual([first.distance,first.soc_end,first.energy],[9,77,1.5]);
+  assert.equal(first.end,early.end);
+  assert.equal(first.soc_end_reported_at,start+12.5*60000);
+  const series=tripGraphs.samples(history.soc,'soc',first,config);
+  assert.deepEqual(pairs(series),[[0,80],[360,79],[600,79]]);
+  assert.deepEqual(pairs(tripGraphs.samples(history.soc,'soc',second,config)),[[0,94],[540,93]]);
+  assert.equal(tripEngine.summaries(result).recent[1],first);
+  assert.equal(tripGraphs.comparison(result.trips,5).rows[0],first);
+});
+
+test('SOC from a charge starting exactly at the trip boundary stays out of the graph',()=>{
+  const {tripEngine,tripGraphs,now}=engineContext();
+  const start=now()-3600000;
+  const {out,history}=reconstructionFixture(start);
+  history.ignition=history.ignition.filter(row=>row.t!==start+11*60000);
+  history.charging[1].t=start+11*60000;
+  history.soc=[...history.soc.slice(0,2),sample(start+11*60000,97),...history.soc.slice(4)];
+  const config=tripEngine.cfg({battery_kwh:50});
+  const [trip]=tripEngine.reconstruct(history,out,config,start,now()).trips;
+  assert.equal(trip.ends_at_charging,true);
+  assert.equal(trip.soc_end,79);
+  assert.deepEqual(pairs(tripGraphs.samples(history.soc,'soc',trip,config)),[[0,80],[360,79],[600,79]]);
+  assert.equal(tripGraphs.samples(history.speed,'speed',trip,config).at(-1).v,0);
+});
+
+test('current shared finalisation excludes ignition that starts before delayed charging-off telemetry',()=>{
+  const {tripEngine,now}=engineContext();
+  const start=now()-3600000;
+  const {out,history}=reconstructionFixture(start);
+  history.charging=[sample(start,'charging'),sample(start+2*60000,'off')];
+  // A separate parked-to-driving transition still produces the second trip.
+  const result=tripEngine.reconstruct(history,out,{battery_kwh:50},start,now());
+  assert.equal(result.trips.length,1);
+  assert.equal(result.trips[0].start,start+21*60000);
+});
+
+test('history windows reuse compatible data and the connection evicts idle entries',async()=>{
+  const {tripEngine,tripHistory,advance}=engineContext();
+  const out=Object.fromEntries(tripEngine.REQUIRED.map(key=>[key,'sensor.'+key]));
+  const id=device=>tripHistory.identity({device,out});
+  const calls=[];
+  const hass={connection:{},async callApi(method,url){calls.push(url);return [];}};
+  const wide=tripEngine.cfg({history_days:2,refresh_minutes:60}),narrow=tripEngine.cfg({history_days:1});
+  await Promise.all([tripHistory.load(hass,id('wide'),out,wide),tripHistory.load(hass,id('wide'),out,narrow)]);
+  assert.equal(calls.length,1);
+  await Promise.all([tripHistory.load(hass,id('other'),out,narrow),tripHistory.load(hass,id('other'),out,wide)]);
+  assert.equal(calls.length,3);
+  for(let i=0;i<6;i++)await tripHistory.load(hass,id(i),out,wide);
+  await tripHistory.load(hass,id('wide'),out,wide);
+  assert.equal(calls.length,10);
+  advance(31*60000);
+  await tripHistory.load(hass,id('wide'),out,wide);
+  assert.equal(calls.length,11);
+});
+
+test('oversized Recorder results are rejected and do not poison a retry',async()=>{
+  const {tripEngine,tripHistory,now}=engineContext();
+  const out=Object.fromEntries(tripEngine.REQUIRED.map(key=>[key,'sensor.'+key]));
+  const id=tripHistory.identity({device:'large',out});
+  const config=tripEngine.cfg({history_days:1});
+  let first=true;
+  const hass={connection:{},async callApi(){
+    if(!first)return [];
+    first=false;
+    return [Array.from({length:150001},(_,i)=>({
+      entity_id:out.speed,state:i%2?'1':'0',last_changed:now()-151000+i
+    }))];
+  }};
+  await assert.rejects(tripHistory.load(hass,id,out,config),/shorter history period/);
+  assert.equal((await tripHistory.load(hass,id,out,config,true)).computed.trips.length,0);
 });

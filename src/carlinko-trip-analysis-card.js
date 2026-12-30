@@ -27,17 +27,17 @@
     get cardClass(){return 'trip-analysis-card';}
     get content(){return `
       <nav class="trip-selector trip-navigation" part="trip-selector" aria-label="Completed trips">
-        <button class="previous-trip" aria-label="Older trip">‹</button>
-        <select class="trip-list" aria-label="Select a completed trip"></select>
-        <button class="next-trip" aria-label="Newer trip">›</button>
+        <button class="previous-trip" part="previous-trip" aria-label="Older trip">‹</button>
+        <select class="trip-list" part="trip-list" aria-label="Select a completed trip"></select>
+        <button class="next-trip" part="next-trip" aria-label="Newer trip">›</button>
       </nav>
       <p class="empty-state" hidden>No completed trips in the selected period.</p>
       <div class="trip-details" hidden>
-        <section class="metrics-grid" part="metrics" aria-label="Trip summary"></section>
-        <section class="chart-container speed-section" aria-label="Speed chart. Use arrow keys to inspect readings." tabindex="0">
+        <section class="metrics-grid trip-analysis-metrics" part="metrics trip-analysis-metrics" aria-label="Trip summary"></section>
+        <section class="chart-container speed-section" part="speed-section" aria-label="Speed chart. Use arrow keys to inspect readings." tabindex="0">
           <h3 class="chart-title">Speed</h3><div class="svg-host"></div>
         </section>
-        <section class="chart-container soc-section" aria-label="Battery charge chart. Use arrow keys to inspect readings." tabindex="0">
+        <section class="chart-container soc-section" part="soc-section" aria-label="Battery charge chart. Use arrow keys to inspect readings." tabindex="0">
           <h3 class="chart-title">Battery SOC</h3><div class="svg-host"></div><p class="chart-legend"></p>
         </section>
         <p class="chart-tooltip" part="chart-tooltip" aria-live="polite" hidden></p>
@@ -67,11 +67,11 @@
         });
       }
     }
-    resetSelection(){this.selectedStart=null;this.cursorTime=null;this.signature=null;}
+    resetSelection(){this.selectedStart=null;this.activeStart=null;this.cursorTime=null;this.signature=null;}
     select(index){
       const trip=this.rows[index];
       if(!trip)return;
-      this.selectedStart=trip.start;
+      this.selectedStart=index===this.rows.length-1?null:trip.start;
       this.cursorTime=null;
       this.renderData();
     }
@@ -85,8 +85,9 @@
       e.details.hidden=!trip;
       e.empty.hidden=Boolean(trip||this.missing?.length||!this.result);
       if(!trip)return;
-      if(this.selectedStart!==trip.start)this.cursorTime=null;
-      this.selectedStart=trip.start;
+      if(this.activeStart!==trip.start)this.cursorTime=null;
+      this.activeStart=trip.start;
+      if(found<0)this.selectedStart=null;
       const optionSignature=[this.rows,this._hass.locale?.language,this._hass.language,this._hass.config?.time_zone];
       if(!this.optionSignature||optionSignature.some((value,i)=>value!==this.optionSignature[i])){
         this.optionSignature=optionSignature;
@@ -112,19 +113,20 @@
         const avg=c.display?.average_speed_line!==false&&trip.avg_speed!=null?trip.avg_speed*speedFactor(c):null;
         const yMax=Math.max(20,Math.ceil(Math.max(avg??0,...this.speed.map(p=>p.v??0))/20)*20);
         this.times=[...new Set([...this.speed,...this.soc].filter(p=>!p.synthetic).map(p=>p.t))].sort((a,b)=>a-b);
-        this.speedAt=new Map(this.speed.map(p=>[p.t,p.v]));
-        this.socAt=new Map(this.soc.map(p=>[p.t,p.v]));
+        this.speedAt=new Map(this.speed.filter(p=>!p.synthetic).map(p=>[p.t,p.v]));
+        this.socAt=new Map(this.soc.filter(p=>!p.synthetic).map(p=>[p.t,p.v]));
         if(showSpeed)renderIfChanged(e.speed.querySelector('.svg-host'),chart(this.speed,trip.duration,'speed',
           c.units==='imperial'?'mph':'km/h',yMax,avg));
         if(showSoc){
           const levels=[trip.soc_start,trip.soc_end,...this.soc.map(point=>point.v)].filter(Number.isFinite);
-          const minimum=levels.length?Math.max(0,Math.floor((Math.min(...levels)-2)/5)*5):0;
-          const maximum=levels.length?Math.min(100,Math.ceil((Math.max(...levels)+2)/5)*5):100;
+          const minimum=levels.length?Math.max(0,Math.floor((Math.min(...levels)-2)/4)*4):0;
+          const maximum=levels.length?Math.min(100,Math.ceil((Math.max(...levels)+2)/4)*4):100;
           renderIfChanged(e.soc.querySelector('.svg-host'),chart(this.soc,trip.duration,'soc','%',maximum,null,minimum));
         }
       }
       const socText=value=>value==null?'—':value+'%';
-      const legend='Start '+socText(trip.soc_start)+' · End '+socText(trip.soc_end);
+      const endNote=trip.soc_end_reported_at>trip.end?' (reported after trip)':'';
+      const legend='Start '+socText(trip.soc_start)+' · End '+socText(trip.soc_end)+endNote;
       if(e.legend.textContent!==legend)e.legend.textContent=legend;
       this.showCursor();
     }

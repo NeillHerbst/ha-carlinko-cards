@@ -12,8 +12,8 @@
     get content(){return `
       <p class="empty-state" hidden>No completed trips in the selected period.</p>
       <div class="trip-details" hidden>
-        <section class="metrics-grid" part="metrics" aria-label="Trip comparison summary"></section>
-        <section class="chart-container" aria-label="Completed trip comparison">
+        <section class="metrics-grid trip-consumption-metrics" part="metrics trip-consumption-metrics" aria-label="Trip comparison summary"></section>
+        <section class="chart-container consumption-section" part="consumption-section" aria-label="Completed trip comparison">
           <h3 class="chart-title">Consumption by trip</h3>
           <div class="chart-scroll"><div class="bar-plot"></div></div>
           <p class="chart-legend"></p>
@@ -99,7 +99,7 @@
         preserveAspectRatio="none" role="group" aria-label="Trip consumption in ${unit}">
         ${chartAxes({left,right,top,bottom,maximum,unit})}${bars}${guide}</svg>`);
       legend.textContent=average===null?'Consumption unavailable':
-        'Weighted average '+measurement(average,'consumption',c)+' · Dashed bars indicate unavailable consumption';
+        'Estimated weighted average '+measurement(average,'consumption',c)+' · Dashed bars indicate unavailable consumption';
     }
     inspect(index){
       const row=this.comparison?.rows[index];

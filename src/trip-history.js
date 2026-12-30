@@ -63,9 +63,9 @@ const tripHistory = (() => {
   async function load(hass,key,entities,config,force=false){
     const now=Date.now(), cutoff=now-config.history_days*DAY;
     const entries=entriesFor(hass);
+    prune(entries,now);
     let entry=entries.get(key);
     if(!entry){
-      prune(entries,now);
       if(entries.size>=maxEntries){
         const idle=[...entries].find(([,candidate])=>!candidate.pending);
         if(!idle)throw Error('Several Recorder requests are running. Try refreshing in a moment.');

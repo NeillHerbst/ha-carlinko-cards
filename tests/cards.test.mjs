@@ -580,6 +580,20 @@ for (const [name,title] of [['carlinko-trip-analysis-card','Trip Analysis'],
     assert.equal(events.at(-1).entities.soc,'sensor.manual_soc');
     assert.match(field('entity_soc').schema.find(field=>field.name==='entity_soc').label,/Manual/);
     edit('name','Family journeys');
+    const advanced=['speed_gap_minutes','late_update_minutes','odometer_unit','speed_unit',
+      'ignition_on','ignition_off','charging_on','charging_off'];
+    const values=[10,0,'mi','mph','go','stop','plugged','idle'];
+    assert.match(editor.shadowRoot.innerHTML,/Advanced Reconstruction Settings/);
+    const defaultSpeed=field(advanced[0]).data[advanced[0]];
+    assert.equal(defaultSpeed,5);
+    for(const [index,key] of advanced.entries()){
+      edit(key,values[index]);
+      assert.equal(events.at(-1)[key],values[index]);
+    }
+    if(name.includes('consumption')){
+      edit('label_total_distance','All kilometres');
+      assert.equal(events.at(-1).labels.total_distance,'All kilometres');
+    }
     const chart=name.includes('analysis')?'show_battery_graph':'show_average_line';
     edit(chart,false);
     assert.equal(events.at(-1).display[chart.slice(5)],false);
