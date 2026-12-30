@@ -177,19 +177,20 @@ test('accepted late odometer and SOC update shared summary without fabricating g
   assert.equal(tripGraphs.comparison(result.trips,5).rows[0],first);
 });
 
-test('SOC from a charge starting exactly at the trip boundary stays out of the graph',()=>{
+test('a charge starting in the end acquisition excludes that batch from both graphs',()=>{
   const {tripEngine,tripGraphs,now}=engineContext();
-  const start=now()-3600000;
-  const {out,history}=reconstructionFixture(start);
-  history.ignition=history.ignition.filter(row=>row.t!==start+11*60000);
-  history.charging[1].t=start+11*60000;
-  history.soc=[...history.soc.slice(0,2),sample(start+11*60000,97),...history.soc.slice(4)];
+  const start=now()-3600000,end=start+11*60000;
   const config=tripEngine.cfg({battery_kwh:50});
-  const [trip]=tripEngine.reconstruct(history,out,config,start,now()).trips;
-  assert.equal(trip.ends_at_charging,true);
-  assert.equal(trip.soc_end,79);
-  assert.deepEqual(pairs(tripGraphs.samples(history.soc,'soc',trip,config)),[[0,80],[360,79],[600,79]]);
-  assert.equal(tripGraphs.samples(history.speed,'speed',trip,config).at(-1).v,40);
+  for(const offset of [0,100]){
+    const {out,history}=reconstructionFixture(start);
+    history.charging[1].t=end+offset;
+    history.soc=[...history.soc.slice(0,2),sample(end+offset,97),...history.soc.slice(4)];
+    const [trip]=tripEngine.reconstruct(history,out,config,start,now()).trips;
+    assert.equal(trip.ends_at_charging,true);
+    assert.equal(trip.soc_end,79);
+    assert.deepEqual(pairs(tripGraphs.samples(history.soc,'soc',trip,config)),[[0,80],[360,79],[600,79]]);
+    assert.equal(tripGraphs.samples(history.speed,'speed',trip,config).at(-1).v,40);
+  }
 });
 
 test('graphs use exact accepted acquisition readings at 0, 50, 100 and 250 ms',()=>{
@@ -254,15 +255,155 @@ test('rapid consecutive trips and a following charge keep their acquisitions sep
   assert.ok(tripGraphs.samples(history.soc,'soc',second,config).some(p=>p.v===77));
 });
 
-test('current shared finalisation excludes ignition that starts before delayed charging-off telemetry',()=>{
-  const {tripEngine,now}=engineContext();
-  const start=now()-3600000;
-  const {out,history}=reconstructionFixture(start);
-  history.charging=[sample(start,'charging'),sample(start+2*60000,'off')];
-  // A separate parked-to-driving transition still produces the second trip.
-  const result=tripEngine.reconstruct(history,out,{battery_kwh:50},start,now());
+function pendingFixture(base,changes={}){
+  const out={odometer:'odo',speed:'speed',soc:'soc',charging:'charging',ignition:'ignition'};
+  const source={
+    odo:[[0,100],[7,104],[13,108]],
+    speed:[[0,0],[3,36],[6,55],[13,0]],
+    soc:[[0,70],[1.5,72],[2,74],[9,72],[13,71]],
+    charging:[[0,'charging'],[2,'off']],
+    ignition:[[0,'off'],[1,'on'],[13,'off']],
+    ...changes
+  };
+  const history=Object.fromEntries(Object.entries(source).map(([key,rows])=>
+    [key,rows.map(([min,state])=>sample(base+min*60000,state,({odo:'km',speed:'km/h',soc:'%'})[key]))]));
+  return {out,history};
+}
+
+test('fresh speed after charging clears recovers a drive with a post-charge SOC baseline',()=>{
+  const {tripEngine,now}=engineContext(),base=now()-3600000;
+  const {out,history}=pendingFixture(base);
+  const config={battery_kwh:50};
+  assert.equal(tripEngine.reconstruct(history,out,config,base,base+2.9*60000).active,null);
+  const {trips}=tripEngine.reconstruct(history,out,config,base,now());
+  assert.equal(trips.length,1);
+  const [trip]=trips;
+  assert.equal(trip.reliability.recovered,true);
+  assert.deepEqual([trip.start,trip.distance,trip.soc_start,trip.soc_end,trip.energy],
+    [base+3*60000,8,74,71,1.5]);
+  assert.equal(trip.confidence.duration,'reduced');
+  assert.equal(trip.confidence.avg_speed,'reduced');
+
+  const normal=pendingFixture(base,{charging:[[0,'off']]});
+  const [unrecovered]=tripEngine.reconstruct(normal.history,normal.out,config,base,now()).trips;
+  assert.equal(unrecovered.start,base+60000);
+  assert.equal(unrecovered.reliability.recovered,false);
+});
+
+test('odometer-only confirmation uses the first noncharging baseline',()=>{
+  const {tripEngine,now}=engineContext(),base=now()-3600000;
+  const {out,history}=pendingFixture(base,{speed:[[0,0]]});
+  const [trip]=tripEngine.reconstruct(history,out,{battery_kwh:50},base,now()).trips;
+  assert.deepEqual([trip.start,trip.distance,trip.reliability.recovered,trip.energy],[base+120000,8,true,1.5]);
+});
+
+test('continuous motion before charging clears needs fresh confirmation and keeps consumption uncertain',()=>{
+  const {tripEngine,tripGraphs,now}=engineContext(),base=now()-3600000;
+  const {out,history}=pendingFixture(base,{
+    speed:[[0,0],[1,35],[6,55],[13,0]],
+    odo:[[0,100],[2.1,101],[7,104],[13,108]],
+    soc:[[0,74],[5,73],[13,71]]
+  });
+  const config={battery_kwh:50};
+  const unconfirmed=tripEngine.reconstruct(history,out,config,base,base+2.05*60000);
+  assert.equal(unconfirmed.active,null);
+  const result=tripEngine.reconstruct(history,out,config,base,now());
   assert.equal(result.trips.length,1);
-  assert.equal(result.trips[0].start,start+21*60000);
+  const [trip]=result.trips;
+  assert.deepEqual([trip.start,trip.distance,trip.energy,trip.consumption],[base+60000,8,null,null]);
+  assert.equal(trip.confidence.duration,'reduced');
+  assert.equal(tripEngine.summaries(result).recent[0],trip);
+  assert.equal(tripGraphs.comparison(result.trips,5).rows[0],trip);
+});
+
+test('SOC gains during the charging lead exclude that lead and preserve later distance',()=>{
+  const {tripEngine,now}=engineContext(),base=now()-3600000;
+  const {history,out}=pendingFixture(base,{
+    speed:[[0,0],[1,20],[3,36],[6,55],[13,0]],
+    odo:[[0,100],[1.7,101],[7,104],[13,108]]
+  });
+  const [trip]=tripEngine.reconstruct(history,out,{battery_kwh:50},base,now()).trips;
+  assert.deepEqual([trip.start,trip.distance,trip.soc_start,trip.energy],[base+3*60000,7,74,1.5]);
+});
+
+test('missing post-clear SOC keeps distance but leaves consumption unavailable',()=>{
+  const {tripEngine,now}=engineContext(),base=now()-3600000;
+  for(const soc of [[[0,80],[12,74]],[[0,80],[2,'unavailable'],[12,74]],[[0,70],[2,73],[5,74],[13,70]]]){
+    const {out,history}=pendingFixture(base,{soc});
+    const [trip]=tripEngine.reconstruct(history,out,{battery_kwh:50},base,now()).trips;
+    assert.equal(trip.distance,8);
+    assert.equal(trip.consumption,null);
+  }
+});
+
+test('odometer-confirmed drives omit energy after an ambiguous SOC interval',()=>{
+  const {tripEngine,now}=engineContext(),base=now()-3600000;
+  for(const unstable of [78,'unavailable']){
+    const {out,history}=pendingFixture(base,{
+      speed:[[0,0]],soc:[[0,70],[2,74],[4,unstable],[6,73],[13,71]]
+    });
+    const [trip]=tripEngine.reconstruct(history,out,{battery_kwh:50},base,now()).trips;
+    assert.equal(trip.distance,8);
+    assert.equal(trip.consumption,null);
+  }
+});
+
+test('pending confirmation uses original timestamps at the six-minute limit',()=>{
+  const {tripEngine,now}=engineContext(),base=now()-3600000;
+  for(const offset of [0,100]){
+    const {out,history}=pendingFixture(base,{
+      speed:[[0,0],[7,45],[13,0]],
+      odo:[[0,100],[8,101],[13,104]],
+      soc:[[0,70],[2,74],[7,73],[13,71]]
+    });
+    history.speed[1].t+=offset;
+    const result=tripEngine.reconstruct(history,out,{battery_kwh:50},base,now());
+    assert.equal(result.trips.length,offset?0:1);
+  }
+});
+
+test('pending recovery rejects preconditioning, expiry, disconnect uncertainty and contradictory telemetry',()=>{
+  const {tripEngine,now}=engineContext(),base=now()-3600000;
+  const cases={
+    preconditioning:{charging:[[0,'charging']],speed:[[0,0]],odo:[[0,100]]},
+    unpluggedWithoutMovement:{speed:[[0,0]],odo:[[0,100]]},
+    expiresAfterClear:{speed:[[0,0],[7.1,45],[13,0]],odo:[[0,100],[9,104],[13,108]]},
+    expiresBeforeClear:{charging:[[0,'charging'],[7.1,'off']]},
+    ignitionOff:{ignition:[[0,'off'],[1,'on'],[2.5,'off']]},
+    ignitionUnknown:{ignition:[[0,'off'],[1,'on'],[1.8,'unknown'],[1.9,'on'],[13,'off']]},
+    chargingUnknown:{charging:[[0,'charging'],[1.8,'unknown'],[2,'off']]},
+    chargingUnavailable:{charging:[[0,'charging'],[2,'unavailable'],[3,'off']]},
+    chargingResumes:{charging:[[0,'charging'],[2,'off'],[2.1,'charging'],[2.2,'off']]},
+    speedUnavailable:{speed:[[0,0],[2.2,'unavailable'],[3,36],[6,55],[13,0]]},
+    odometerUnavailable:{odo:[[0,100],[1.5,'unavailable'],[1.7,100],[7,104],[13,108]]},
+    odometerRollback:{odo:[[0,100],[2.4,99],[7,104],[13,108]]},
+    odometerJump:{odo:[[0,100],[2.1,105],[7,108],[13,112]]},
+    shortTrip:{odo:[[0,100],[7,100.3],[13,101]]}
+  };
+  for(const [label,changes] of Object.entries(cases)){
+    const {out,history}=pendingFixture(base,changes);
+    const result=tripEngine.reconstruct(history,out,{battery_kwh:50},base,now());
+    assert.equal(result.active,null,label);
+    assert.equal(result.trips.length,0,label);
+  }
+});
+
+test('recovered drives keep late updates and are separated from subsequent charging and trips',()=>{
+  const {tripEngine,tripGraphs,now}=engineContext(),base=now()-3600000;
+  const {out,history}=reconstructionFixture(base);
+  history.charging.unshift(sample(base,'charging'));
+  history.charging.splice(1,1,sample(base+2*60000,'off'));
+  const result=tripEngine.reconstruct(history,out,{battery_kwh:50},base,now());
+  assert.equal(result.trips.length,2);
+  const [first,second]=result.trips;
+  assert.equal(first.reliability.recovered,true);
+  assert.equal(first.distance,9);
+  assert.equal(first.soc_end,77);
+  assert.equal(first.soc_end_reported_at,base+12.5*60000);
+  assert.ok(tripGraphs.samples(history.soc,'soc',first,tripEngine.cfg({})).every(p=>p.v===80||p.v===79));
+  assert.equal(second.start,base+21*60000);
+  assert.ok(first.end<second.start);
+  assert.equal(second.reliability.recovered,false);
 });
 
 test('history windows reuse compatible data and the connection evicts idle entries',async()=>{

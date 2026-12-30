@@ -14,6 +14,9 @@
 
 ### Fixed
 
+- Trip graphs include accepted near-simultaneous end readings and preserve their recorded offsets in the cursor.
+- The shared trip engine can recover drives when charging status clears late and fresh movement confirms the trip within six minutes. Recovered timing has reduced confidence and ambiguous SOC leaves consumption unavailable.
+
 - Trip Analysis holds the Recorder SOC state across sparse updates, preserves unavailable intervals and includes supported start and end readings. Accepted late SOC appears in the summary with a timing note.
 - Both trip graph editors expose advanced reconstruction settings. Consumption estimates are labelled and summary tiles have stable metric-specific styling hooks.
 

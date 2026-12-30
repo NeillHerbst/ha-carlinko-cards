@@ -40,15 +40,16 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
           const drop=[3,6,5,10,4,8,5][i%7];
           const soc=97-i%7*2;
           const put=(key,minute,value)=>add(key,time+minute*60000,value);
-          put('ignition',-2,'off');put('charging',-2,'off');put('odometer',-2,odo);
+          put('ignition',-2,'off');put('charging',-2,device==='recovered'?'charging':'off');put('odometer',-2,odo);
+          if(device==='recovered')put('charging',2,'off');
           put('speed',-2,0);put('soc',-2,soc);
           put('ignition',0,'on');put('speed',0,0);put('soc',0,soc);
           for(const [minute,speed] of [[1,18],[2,38],[3,51],[4,67],[5,72],[6,66],[7,55],[8,32],
             [9,0],[10,0],[11,28],[12,44],[13,73],[14,84],[15,78],[16,62],[17,35],
-            [18,i===1?'unavailable':49],[19,54],[20,39],[21,21],[22,0]])put('speed',minute,speed);
+            [18,i===1?'unavailable':49],[19,54],[20,39],[21,21],[22,0]])put('speed',minute+(device==='e5'&&i===tripCount-1&&minute===22?150/60000:0),speed);
           for(const [minute,fraction] of [[2,.25],[5,.40],[8,.5],[12,.62],[15,.72],[18,.87],[20,.93],[22,1]]){
             put('odometer',minute,Number((odo+distance*fraction).toFixed(1)));
-            put('soc',minute,soc-Math.floor(drop*fraction));
+            put('soc',minute+(device==='e5'&&i===tripCount-1&&minute===22?100/60000:0),soc-Math.floor(drop*fraction));
           }
           if(i===1)put('soc',16,'unavailable');
           odo+=distance;
@@ -56,10 +57,10 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
         }
         return {registry,states,historyByEntity:Object.fromEntries(Object.keys(registry).map((id,i)=>[id,history[keys[i]]]))};
       }
-      const one=vehicle('e5',0,7),two=vehicle('other',500,2);
-      const histories={...one.historyByEntity,...two.historyByEntity};
-      const states={...one.states,...two.states};
-      const entities={...one.registry,...two.registry};
+      const one=vehicle('e5',0,7),two=vehicle('other',500,2),recovered=vehicle('recovered',1000,1);
+      const histories={...one.historyByEntity,...two.historyByEntity,...recovered.historyByEntity};
+      const states={...one.states,...two.states,...recovered.states};
+      const entities={...one.registry,...two.registry,...recovered.registry};
       window.requests=[];
       window.completeNewTrip=()=>{
         for(const [id,readings] of Object.entries(one.historyByEntity)){
@@ -121,7 +122,7 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
     assert.match(await analysis.locator('.soc-line').getAttribute('d'),/H.*V/);
     await analysis.locator('.speed-section').focus();
     await analysis.locator('.speed-section').press('End');
-    assert.equal(await analysis.locator('.chart-tooltip').innerText(),'22:00 · Speed 0 km/h · SOC 80%');
+    assert.equal(await analysis.locator('.chart-tooltip').innerText(),'22:00 · Speed 0 km/h (+150 ms after end) · SOC 80% (+100 ms after end)');
     await analysis.locator('select').selectOption('1');
     assert.match(await analysis.locator('.speed-line').getAttribute('d'),/M.*M/);
     assert.match(await analysis.locator('.soc-line').getAttribute('d'),/M.*M/);
@@ -265,6 +266,22 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
     assert.equal(await page.evaluate(()=>analysis.activeStart),older);
     await page.evaluate(()=>analysis.setConfig({...cardConfig,history_days:1}));
     await page.waitForFunction(older=>analysis.activeStart>older&&analysis.selectedStart===null,older);
+    await page.evaluate(()=>{
+      const config={...cardConfig,device:'recovered'};
+      window.recoveredCards=['carlinko-trip-analysis-card','carlinko-trip-consumption-card','chery-trips-card']
+        .map(type=>attach(type,config));
+    });
+    await page.waitForFunction(()=>recoveredCards[0].result&&recoveredCards[1].result&&recoveredCards[2]._meta);
+    assert.ok(await page.evaluate(()=>{
+      const [analysis,comparison,legacy]=recoveredCards;
+      const result=analysis.result.computed;
+      const trip=result.trips[0];
+      return result===comparison.result.computed&&result===legacy._meta&&result.trips.length===1&&
+        trip.reliability.recovered&&trip.energy===null&&trip.confidence.duration==='reduced'&&
+        analysis.shadowRoot.querySelectorAll('option').length===1&&
+        analysis.shadowRoot.querySelector('.metric-consumption strong').textContent==='—'&&
+        comparison.shadowRoot.querySelectorAll('.consumption-bar.unavailable').length===1;
+    }));
     assert.deepEqual(errors,[]);
     console.log('Trip graphs passed Recorder, navigation, input, focus, CSS and responsive Chromium checks');
   } finally {

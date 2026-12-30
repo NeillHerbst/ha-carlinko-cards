@@ -99,10 +99,14 @@ const tripEngine = (() => {
     ev.sort((a,b)=>a.t-b.t||a.rawTime-b.rawTime);
     const coverageStart=REQUIRED.every(k=>seen[k]!==undefined)?Math.max(...Object.values(seen)):null;
     const state={odometer:null,speed:null,soc:null,ignition:null,charging:null};
-    let trip=null,staged=null,preMove=null,prev=from,seenParked=false,skipped=0;
+    let trip=null,staged=null,preMove=null,pending=null,prev=from,seenParked=false,skipped=0;
     const lateWindow=c.late_update_minutes*60000;
     // Individual HA entities from one vehicle update can be timestamped milliseconds apart.
     const sampleWindow=250;
+    // Match the default late-telemetry allowance, with a shorter lead-in
+    // matching the existing speed-before-ignition rule.
+    const recoveryWindow=6*60000, movingLeadWindow=2*60000;
+    const recoverySpeed=5;
     const trips=[];
     const snapshot=()=>({...state});
     // Use recorded speed as a consistency check, never as a replacement odometer.
@@ -113,16 +117,92 @@ const tripEngine = (() => {
         else {target.moving+=elapsed/1000;target.speedDistance+=speed*elapsed/3600000;}
       }
     }
+    function newTrip(t,baseline,acquisition){
+      return {start:t,startAcquisition:acquisition,odo0:baseline.odometer,soc0:baseline.soc,
+        odo1:state.odometer,soc1:state.soc,moved:false,moving:0,movingKnown:true,speedDistance:0,
+        maxSpeed:state.speed??0,delayedStart:false,recovered:false,uncertainEnd:false,
+        distanceValid:true,energyValid:true,lastSpeed:t,lastOdo:state.odometer};
+    }
     function start(t,before,acquisition){
       if(!seenParked||state.ignition!==true||state.charging!==false)return;
       // Speed can report before ignition. Accept only a short, continuously moving,
       // otherwise parked/noncharging lead-in with a known baseline.
-      const lead=preMove&&t-preMove.time<=120000&&state.speed>1?preMove:null;
+      const lead=preMove&&t-preMove.time<=movingLeadWindow&&state.speed>1?preMove:null;
       const baseline=lead?.baseline||before;
       const delayedStart=state.speed>1&&baseline.odometer!==null&&state.odometer!==null&&state.odometer>baseline.odometer;
-      trip={start:lead?.time??t,startAcquisition:lead?.acquisition??acquisition,odo0:baseline.odometer??state.odometer,soc0:lead?baseline.soc:(baseline.soc??state.soc),odo1:state.odometer,soc1:state.soc,moved:!!lead,moving:lead?.moving??0,movingKnown:lead?.movingKnown??true,speedDistance:lead?.speedDistance??0,maxSpeed:Math.max(lead?.maxSpeed??0,state.speed??0),delayedStart,uncertainEnd:false,distanceValid:true,energyValid:lead?lead.energyValid:true,lastSpeed:t,lastOdo:state.odometer};
+      trip=newTrip(lead?.time??t,{
+        odometer:baseline.odometer??state.odometer,soc:lead?baseline.soc:(baseline.soc??state.soc)
+      },lead?.acquisition??acquisition);
+      if(lead)Object.assign(trip,{moved:true,moving:lead.moving,movingKnown:lead.movingKnown,
+        speedDistance:lead.speedDistance,maxSpeed:Math.max(lead.maxSpeed,trip.maxSpeed),energyValid:lead.energyValid});
+      trip.delayedStart=delayedStart;
       preMove=null;
     }
+    function observePending(t,before,acquisition){
+      if(!pending)return;
+      const badMotion=state.speed===null||state.speed>250||state.odometer===null||
+        (before.odometer!==null&&state.odometer<before.odometer);
+      if(state.ignition!==true||state.charging===null||badMotion||t-pending.ignition>recoveryWindow){
+        pending=null;
+        return;
+      }
+      const freshSpeed=acquisition.speed&&state.speed>=recoverySpeed;
+      const socRose=before.soc!==null&&state.soc!==null&&state.soc>before.soc;
+      if(state.charging===true){
+        if(pending.clear){pending=null;return;}
+        // Movement during reported charging is a lead only. It cannot confirm a drive.
+        if(state.speed<=1||socRose)pending.lead=null;
+        if(!socRose&&freshSpeed&&before.speed!==null&&before.speed<=1){
+          pending.lead={time:t,baseline:before,acquisition};
+        }
+        return;
+      }
+
+      if(!pending.clear){
+        pending.clear={time:t,reportedAt:acquisition.charging?.at??t,baseline:snapshot(),
+          acquisition,energyValid:Boolean(acquisition.soc&&state.soc!==null)};
+      }
+      const clear=pending.clear;
+      if(t>clear.time&&(socRose||state.soc===null))clear.energyValid=false;
+      const lead=pending.lead;
+      // A stop, SOC gain, or older moving reading disqualifies backdating.
+      if(state.speed<=1||socRose||lead&&t-lead.time>movingLeadWindow)pending.lead=null;
+      if(acquisition.soc)pending.freshSoc=state.soc!==null;
+      const odometerGain=state.odometer-clear.baseline.odometer;
+      const freshDistance=t>clear.time&&acquisition.odometer&&odometerGain>=0.1-1e-9;
+      const acceptedLead=pending.lead;
+      const evidenceStart=acceptedLead?.time??clear.time;
+      const evidenceDistance=state.odometer-(acceptedLead?.baseline.odometer??clear.baseline.odometer);
+      if(freshDistance&&evidenceDistance/((t-evidenceStart)/3600000)>250){
+        pending=null;
+        return;
+      }
+      if(!freshSpeed&&!freshDistance)return;
+      const motionAt=Math.min(freshSpeed?acquisition.speed.at:Infinity,
+        freshDistance?acquisition.odometer.at:Infinity);
+      if(Math.max(motionAt,clear.reportedAt)-pending.ignition>recoveryWindow){
+        pending=null;
+        return;
+      }
+
+      // A coarse odometer can report movement after it happened. Use the
+      // first confirmed noncharging baseline when no fresh speed marks departure.
+      if(acceptedLead){
+        trip=newTrip(acceptedLead.time,acceptedLead.baseline,acceptedLead.acquisition);
+        trip.movingKnown=false;
+        trip.energyValid=false;
+      }else if(freshDistance){
+        trip=newTrip(clear.time,clear.baseline,clear.acquisition);
+        trip.energyValid=clear.energyValid;
+      }else{
+        trip=newTrip(t,{odometer:before.charging===false?before.odometer:state.odometer,soc:state.soc},acquisition);
+        trip.energyValid=pending.freshSoc===true;
+      }
+      trip.recovered=true;
+      trip.moved=true;
+      pending=null;
+    }
+
     function finish(t,endState,active=false,boundary={}){
       if(!trip)return null;
       const d=trip.odo0!==null&&endState.odometer!==null?endState.odometer-trip.odo0:null,duration=Math.max(0,(t-trip.start)/1000);
@@ -130,7 +210,7 @@ const tripEngine = (() => {
       const drop=trip.soc0!==null&&endState.soc!==null?trip.soc0-endState.soc:null;
       const energy=trip.energyValid&&capacity>0&&drop!==null&&drop>0?capacity*drop/100:null;
       const mismatch=trip.movingKnown&&Math.abs(trip.speedDistance-d)>Math.max(1,d*.25);
-      const uncertainTime=trip.delayedStart||trip.uncertainEnd;
+      const uncertainTime=trip.delayedStart||trip.recovered||trip.uncertainEnd;
       const avg=d/(duration/3600),moving=trip.moving>0?d/(trip.moving/3600):null;
       // Quantised odometers and sparse state changes warrant tolerance. Never
       // interpret the comparison as proof of actual speed or departure time.
@@ -141,7 +221,7 @@ const tripEngine = (() => {
       const speedConfidence=uncertainTime||mismatch||!trip.movingKnown?'reduced':'high';
       return {start:trip.start,end:t,active,soc_start:trip.soc0,soc_end:endState.soc,start_acquisition:trip.startAcquisition,...boundary,distance:d,energy,consumption:energy===null?null:energy/d*100,duration,avg_speed:avgOK?avg:null,moving_speed:movingOK?moving:null,estimated:true,
         confidence:{duration:timingConfidence,avg_speed:avgOK?speedConfidence:'insufficient',moving_speed:movingOK?speedConfidence:'insufficient'},
-        reliability:{delayedStart:trip.delayedStart,uncertainEnd:trip.uncertainEnd,speedDistance:trip.speedDistance,speedDistanceMismatch:mismatch,movingCoverage:trip.movingKnown,maxSpeed:trip.maxSpeed}};
+        reliability:{delayedStart:trip.delayedStart,recovered:trip.recovered,uncertainEnd:trip.uncertainEnd,speedDistance:trip.speedDistance,speedDistanceMismatch:mismatch,movingCoverage:trip.movingKnown,maxSpeed:trip.maxSpeed}};
     }
     function commitStaged(){
       if(!staged)return;
@@ -164,7 +244,7 @@ const tripEngine = (() => {
       while(i<ev.length&&ev[i].t-t<=sampleWindow){
         if(ev[i].t!==t&&changed.has(ev[i].k))break;
         const e=ev[i++];state[e.k]=e.v;changed.add(e.k);
-        if(['soc','speed','odometer'].includes(e.k))acquisition[e.k]={at:e.rawTime,value:e.v};
+        acquisition[e.k]={at:e.rawTime,value:e.v};
       }
       const socReportedAt=acquisition.soc?.at??null;
       prev=t;
@@ -172,20 +252,29 @@ const tripEngine = (() => {
       if(state.charging===true){
         if(trip){trip.uncertainEnd=true;const x=finish(t,before,false,{ends_at_charging:true});if(x)trips.push(x);trip=null;}
         // Unplugging and ignition-on can arrive together, so keep a parked state seen while charging.
-        commitStaged();preMove=null;seenParked=state.ignition===false;continue;
+        commitStaged();
+        if(!pending&&seenParked&&before.ignition===false&&state.ignition===true&&before.charging===true&&
+          before.speed!==null&&before.speed<=1&&before.odometer!==null){
+          pending={ignition:acquisition.ignition.at,clear:null,lead:null,freshSoc:false};
+        }
+        observePending(t,before,acquisition);
+        preMove=null;seenParked=state.ignition===false;continue;
       }
       if(state.charging===null){
+        pending=null;
         if(trip?.moved)skipped++;trip=null;commitStaged();preMove=null;seenParked=false;continue;
       }
       if(state.ignition===null){
+        pending=null;
         if(trip?.moved)skipped++;trip=null;commitStaged();preMove=null;seenParked=false;continue;
       }
       // Wait for a known parked state before accepting a new ignition session.
       if(state.ignition===false){
+        pending=null;
         if(trip){
           // Accept same-timestamp final readings, then allow a short late odometer/SOC update.
           if(state.odometer===null||state.odometer<trip.lastOdo)trip.distanceValid=false;
-          if(state.soc===null)trip.energyValid=false;
+          if(state.soc===null||(trip.recovered&&trip.start<t&&before.soc!==null&&state.soc>before.soc))trip.energyValid=false;
           trip.uncertainEnd=state.speed===null||state.speed>1;
           const end={...state};if(state.speed>1||((end.odometer??-1)>(trip.odo0??Infinity)))trip.moved=true;
           staged={trip,end,time:t,initialOdo:end.odometer,lateOdoAt:null,lateSoc:null,lateBlocked:false,socReportedAt,acquisition};trip=null;preMove=null;
@@ -196,7 +285,7 @@ const tripEngine = (() => {
           if(staged&&(t-staged.time>lateWindow||newMovement))commitStaged();
           if(newMovement&&seenParked&&before.odometer!==null){
             preMove={time:t,baseline:before,acquisition,energyValid:before.soc!==null&&state.soc!==null,moving:0,movingKnown:true,speedDistance:0,maxSpeed:state.speed,lastSpeed:t};
-          }else if(preMove&&(state.speed===null||state.speed<=1||t-preMove.time>120000||state.odometer===null||state.odometer<preMove.baseline.odometer))preMove=null;
+          }else if(preMove&&(state.speed===null||state.speed<=1||t-preMove.time>movingLeadWindow||state.odometer===null||state.odometer<preMove.baseline.odometer))preMove=null;
           if(preMove&&state.soc===null)preMove.energyValid=false;
           if(preMove&&changed.has('speed')){preMove.lastSpeed=t;preMove.maxSpeed=Math.max(preMove.maxSpeed,state.speed??0);}
           if(staged&&lateWindow>0&&t-staged.time<=lateWindow){
@@ -221,7 +310,9 @@ const tripEngine = (() => {
         seenParked=true;continue;
       }
       if(staged)commitStaged();
-      if(!trip&&before.ignition===false)start(t,before,acquisition);
+      const wasPending=!!pending;
+      if(!trip&&pending)observePending(t,before,acquisition);
+      if(!trip&&!wasPending&&before.ignition===false)start(t,before,acquisition);
       if(trip){
         if(changed.has('speed')){trip.lastSpeed=t;trip.maxSpeed=Math.max(trip.maxSpeed,state.speed??0);}
         if(state.speed>1||(state.odometer!==null&&trip.odo0!==null&&state.odometer>trip.odo0))trip.moved=true;
@@ -229,7 +320,7 @@ const tripEngine = (() => {
           if(state.odometer===null||(trip.lastOdo!==null&&state.odometer<trip.lastOdo))trip.distanceValid=false;
           if(state.odometer!==null)trip.lastOdo=state.odometer;
         }
-        if(state.soc===null)trip.energyValid=false;
+        if(state.soc===null||(trip.recovered&&trip.start<t&&before.soc!==null&&state.soc>before.soc))trip.energyValid=false;
         trip.odo1=state.odometer;trip.soc1=state.soc;
       }
     }
@@ -238,7 +329,7 @@ const tripEngine = (() => {
     if(trip){
       trackSpeed(trip,state.speed,Math.max(0,now-prev),now);
       active=finish(now,state,true);
-      if(!active&&trip.moved)active={start:trip.start,end:now,active:true,distance:trip.distanceValid&&trip.odo0!==null&&state.odometer!==null?Math.max(0,state.odometer-trip.odo0):null,energy:null,consumption:null,duration:(now-trip.start)/1000,avg_speed:null,moving_speed:null,estimated:true,confidence:{duration:trip.delayedStart?'reduced':'high',avg_speed:'insufficient',moving_speed:'insufficient'}};
+      if(!active&&trip.moved)active={start:trip.start,end:now,active:true,distance:trip.distanceValid&&trip.odo0!==null&&state.odometer!==null?Math.max(0,state.odometer-trip.odo0):null,energy:null,consumption:null,duration:(now-trip.start)/1000,avg_speed:null,moving_speed:null,estimated:true,confidence:{duration:trip.delayedStart||trip.recovered?'reduced':'high',avg_speed:'insufficient',moving_speed:'insufficient'}};
     }
     trips.sort((a,b)=>a.end-b.end);
     return {trips,active,coverageStart,skipped};

@@ -41,8 +41,7 @@ The card starts a candidate trip after a known parked state and ignition-on
 while charging is inactive. Movement confirms the candidate. Ignition-off
 closes the trip, including stationary time with ignition on. A short
 speed-confirmed lead-in (up to 120 seconds) before ignition-on can be included
-when a known parked baseline is present and speed stays positive. Charging
-prevents trip detection, and unknown ignition/charging invalidates a candidate.
+when a known parked baseline is present and speed stays positive. Active charging takes precedence, and unknown ignition or charging invalidates a candidate.
 The first open trip at the history boundary is excluded because its start is
 unknown. Completed trips below the minimum distance are excluded. Odometer
 rollback and implausible average speeds are rejected, except that a detected
@@ -65,6 +64,18 @@ moving speed uses recorded speed changes, with a configurable upper bound on
 unsupported intervals (default five minutes). When coverage is insufficient
 moving speed is unavailable. Moving speed and energy are retained internally
 for analysis and consumption calculation but are not displayed as tiles on the card.
+
+### Recorder acquisitions
+
+Updates from different sensors can belong to the same acquisition when they arrive within 250 ms of its first event. A second transition of the same sensor starts another acquisition. All three cards use the same accepted trip boundaries. Trip Analysis aligns eligible end readings with the end tick and shows their original timestamp offsets in the cursor. Late SOC accepted by the separate parked correction rule appears only in the summary.
+
+### Delayed charging status
+
+When ignition turns on after a known parked state while charging still reads active, the engine waits up to **six minutes** from the ignition reading. This matches the default tolerance for delayed parked odometer updates and leaves room for adaptive polling. Charging must clear while ignition stays on. A fresh speed reading of at least 5 km/h or a plausible odometer increase of at least 0.1 km after clearance confirms movement. The usual minimum completed distance still applies.
+
+The engine can include up to **two minutes** of sustained pre-clear movement with a valid baseline and fresh confirmation. This matches the existing speed-before-ignition allowance. A stop or SOC increase disqualifies that lead. Otherwise the trip starts from a defensible noncharging baseline. A candidate expires or is discarded if ignition stops, charging resumes after clearing, ignition or charging becomes unknown, or speed or odometer is missing or contradictory. Stationary charging and preconditioning alone cannot confirm a trip.
+
+Recovered duration and average speed have reduced confidence when displayed. Consumption is unavailable if recovery includes a lead while charging still reads active or the engine cannot establish a reliable noncharging SOC baseline. Missing SOC or a subsequent rise can also invalidate the estimate. Recorder retention, missing telemetry, contradictory states and delays beyond the window can still prevent recovery. The existing late odometer and SOC correction can revise a completed trip as more history arrives.
 
 ### Timing and speed reliability
 
@@ -120,4 +131,4 @@ From the repository root, run `npm test` for the mocked Recorder reconstruction 
 | `display` | `current` and `recent` both default to true. Set either to false to hide its section. |
 | `labels` | Optional `current`, `recent`, `distance`, `consumption`, `duration`, `avg_speed`, `date`. Defaults use the built-in section and metric names. |
 
-The [source defaults](../src/chery-trips-card.js) list the exact accepted ignition and charging aliases.
+The [source defaults](../src/trip-engine.js) list the exact accepted ignition and charging aliases.
