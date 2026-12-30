@@ -441,3 +441,13 @@ test('oversized Recorder results are rejected and do not poison a retry',async()
   await assert.rejects(tripHistory.load(hass,id,out,config),/shorter history period/);
   assert.equal((await tripHistory.load(hass,id,out,config,true)).computed.trips.length,0);
 });
+
+test('cursor holds supported steps without reading future samples or crossing gaps',()=>{
+  const {tripGraphs}=engineContext();
+  const speed=[{t:0,v:0},{t:5,v:40},{t:10,v:50},{t:15,v:null},{t:20,v:0},{t:25,v:20},{t:30,v:0,afterEndMs:150}];
+  const soc=[{t:0,v:90,synthetic:true},{t:8,v:89},{t:16,v:89,synthetic:true},{t:16,v:null},{t:21,v:88},{t:30,v:88,synthetic:true}];
+  const at=t=>[tripGraphs.stepAt(speed,t)?.v??null,tripGraphs.stepAt(soc,t)?.v??null];
+  for(const [time,expected] of [[-1,[null,null]],[0,[0,90]],[7,[40,90]],[8,[40,89]],[11,[null,89]],
+    [16,[null,null]],[20,[0,null]],[24,[0,88]],[30,[0,88]],[31,[null,null]]])assert.deepEqual(at(time),expected);
+  assert.equal(tripGraphs.stepAt(speed,30).afterEndMs,150);
+});

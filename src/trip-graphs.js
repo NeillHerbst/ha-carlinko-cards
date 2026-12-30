@@ -30,6 +30,7 @@ const tripGraphs = (() => {
     .soc-line{stroke:var(--carlinko-soc-color,#c6ad76)}
     .speed-point{fill:var(--carlinko-speed-color,var(--info-color,#42a5f5))}
     .soc-point{fill:var(--carlinko-soc-color,#c6ad76)}
+    .speed-cursor-marker,.soc-cursor-marker{pointer-events:none;stroke:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#1c1c1c)));stroke-width:1;vector-effect:non-scaling-stroke}
     .chart-cursor{stroke:var(--carlinko-chart-axis-color,var(--secondary-text-color,#aaa));pointer-events:none;stroke-dasharray:3 3}
     .chart-tooltip{padding:7px 9px;margin-top:8px;background:var(--carlinko-chart-tooltip-background,var(--secondary-background-color,#80808020));border-radius:8px;font-size:12px;overflow-wrap:anywhere}
     .chart-legend,.diagnostics,.empty-state{color:var(--secondary-text-color,#aaa);font-size:12px;margin:8px 0 0}
@@ -184,6 +185,20 @@ const tripGraphs = (() => {
     }).join('');
     const dots=segments.filter(series=>series.length===1).map(([p])=>[x(p.t),y(p.v)]);
     return {line,area,dots};
+  }
+
+  // Use the same points as the SVG path. A step is supported only if its
+  // following point continues the segment, or the cursor is on the point itself.
+  function stepAt(points,time){
+    let low=0,high=points.length;
+    while(low<high){
+      const mid=Math.floor((low+high)/2);
+      if(points[mid].t<=time)low=mid+1;else high=mid;
+    }
+    const point=points[low-1];
+    if(point?.v==null)return null;
+    if(point.t===time||points[low]?.v!=null)return point;
+    return null;
   }
 
   const round=value=>Math.round(value*100)/100;
@@ -365,5 +380,5 @@ const tripGraphs = (() => {
   }
 
   return {GraphCard,register,metrics,dateLabel,measurement,elapsed,speedFactor,consumptionFactor,
-    consumeValid,comparison,samples,plotPaths,round,chartAxes,renderIfChanged};
+    consumeValid,comparison,samples,plotPaths,stepAt,round,chartAxes,renderIfChanged};
 })();

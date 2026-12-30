@@ -792,6 +792,7 @@ const tripGraphs = (() => {
     .soc-line{stroke:var(--carlinko-soc-color,#c6ad76)}
     .speed-point{fill:var(--carlinko-speed-color,var(--info-color,#42a5f5))}
     .soc-point{fill:var(--carlinko-soc-color,#c6ad76)}
+    .speed-cursor-marker,.soc-cursor-marker{pointer-events:none;stroke:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#1c1c1c)));stroke-width:1;vector-effect:non-scaling-stroke}
     .chart-cursor{stroke:var(--carlinko-chart-axis-color,var(--secondary-text-color,#aaa));pointer-events:none;stroke-dasharray:3 3}
     .chart-tooltip{padding:7px 9px;margin-top:8px;background:var(--carlinko-chart-tooltip-background,var(--secondary-background-color,#80808020));border-radius:8px;font-size:12px;overflow-wrap:anywhere}
     .chart-legend,.diagnostics,.empty-state{color:var(--secondary-text-color,#aaa);font-size:12px;margin:8px 0 0}
@@ -946,6 +947,20 @@ const tripGraphs = (() => {
     }).join('');
     const dots=segments.filter(series=>series.length===1).map(([p])=>[x(p.t),y(p.v)]);
     return {line,area,dots};
+  }
+
+  // Use the same points as the SVG path. A step is supported only if its
+  // following point continues the segment, or the cursor is on the point itself.
+  function stepAt(points,time){
+    let low=0,high=points.length;
+    while(low<high){
+      const mid=Math.floor((low+high)/2);
+      if(points[mid].t<=time)low=mid+1;else high=mid;
+    }
+    const point=points[low-1];
+    if(point?.v==null)return null;
+    if(point.t===time||points[low]?.v!=null)return point;
+    return null;
   }
 
   const round=value=>Math.round(value*100)/100;
@@ -1127,7 +1142,7 @@ const tripGraphs = (() => {
   }
 
   return {GraphCard,register,metrics,dateLabel,measurement,elapsed,speedFactor,consumptionFactor,
-    consumeValid,comparison,samples,plotPaths,round,chartAxes,renderIfChanged};
+    consumeValid,comparison,samples,plotPaths,stepAt,round,chartAxes,renderIfChanged};
 })();
 
 // Card registrations
@@ -2514,16 +2529,18 @@ const tripGraphs = (() => {
 
 ;
 (() => {
-  const {GraphCard,register,metrics,dateLabel,elapsed,speedFactor,samples,plotPaths,round,chartAxes,renderIfChanged}=tripGraphs;
+  const {GraphCard,register,metrics,dateLabel,elapsed,speedFactor,samples,plotPaths,stepAt,round,chartAxes,renderIfChanged}=tripGraphs;
   const tag='carlinko-trip-analysis-card', title='Trip Analysis';
   const definitions={distance:['Distance','distance'],consumption:['Consumption','consumption'],
     duration:['Duration','duration'],avg_speed:['Average Speed','speed']};
   const geometry={left:42,right:450,top:22,bottom:125};
   const plotX=(seconds,duration)=>round(geometry.left+(geometry.right-geometry.left)*seconds/duration);
 
+  const plotY=(value,min,max)=>round(geometry.bottom-(geometry.bottom-geometry.top)*(value-min)/(max-min));
+
   function chart(points,duration,type,unit,maximum,average,minimum=0){
     const {left,right,top,bottom}=geometry;
-    const y=value=>round(bottom-(bottom-top)*(value-minimum)/(maximum-minimum));
+    const y=value=>plotY(value,minimum,maximum);
     const x=value=>plotX(value,duration);
     const {line,area,dots}=plotPaths(points,x,y,bottom);
     const margin=(right-left)*.035;
@@ -2533,7 +2550,8 @@ const tripGraphs = (() => {
     return `<svg class="${type}-chart" part="${type}-chart" viewBox="0 0 470 150" preserveAspectRatio="none" aria-hidden="true">
       ${axes}${type==='speed'?`<path class="speed-area" d="${area}"/>`:''}${guide}
       <path class="${type}-line" d="${line}"/>${dots.map(([px,py])=>`<circle class="${type}-point" cx="${px}" cy="${py}" r="2.2"/>`).join('')}
-      <path class="chart-cursor" visibility="hidden"/></svg>`;
+      <path class="chart-cursor" visibility="hidden"/>
+      <circle class="${type}-point ${type}-cursor-marker" part="${type}-cursor-marker" r="3.2" visibility="hidden"/></svg>`;
   }
 
   class AnalysisCard extends GraphCard{
@@ -2574,9 +2592,11 @@ const tripGraphs = (() => {
           if(event.key==='Escape'){this.cursorTime=null;this.showCursor();return;}
           if(!this.times?.length||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
           event.preventDefault();
-          const index=this.nearest(this.cursorTime??this.times[0]);
           const next=event.key==='Home'?0:event.key==='End'?this.times.length-1:
-            this.cursorTime==null?index:index+(event.key==='ArrowRight'?1:-1);
+            this.cursorTime==null?0:event.key==='ArrowRight'
+              ?this.times.findIndex(time=>time>this.cursorTime)
+              :this.times.findLastIndex(time=>time<this.cursorTime);
+          if(next<0&&event.key==='ArrowRight')return;
           this.cursorTime=this.times[Math.max(0,Math.min(next,this.times.length-1))];
           this.showCursor();
         });
@@ -2627,15 +2647,16 @@ const tripGraphs = (() => {
         this.soc=showSoc?samples(history[this.entities.soc],'soc',trip,c):[];
         const avg=c.display?.average_speed_line!==false&&trip.avg_speed!=null?trip.avg_speed*speedFactor(c):null;
         const yMax=Math.max(20,Math.ceil(Math.max(avg??0,...this.speed.map(p=>p.v??0))/20)*20);
-        this.times=[...new Set([...this.speed,...this.soc].filter(p=>!p.synthetic).map(p=>p.t))].sort((a,b)=>a-b);
-        this.speedAt=new Map(this.speed.filter(p=>!p.synthetic).map(p=>[p.t,p]));
-        this.socAt=new Map(this.soc.filter(p=>!p.synthetic).map(p=>[p.t,p]));
+        this.times=[...new Set([...this.speed,...this.soc].map(p=>p.t))].sort((a,b)=>a-b);
+        if(this.times.length)this.times=[...new Set([0,...this.times,trip.duration])];
+        this.speedDomain=[0,yMax];
         if(showSpeed)renderIfChanged(e.speed.querySelector('.svg-host'),chart(this.speed,trip.duration,'speed',
           c.units==='imperial'?'mph':'km/h',yMax,avg));
         if(showSoc){
           const levels=[trip.soc_start,trip.soc_end,...this.soc.map(point=>point.v)].filter(Number.isFinite);
           const minimum=levels.length?Math.max(0,Math.floor((Math.min(...levels)-2)/4)*4):0;
           const maximum=levels.length?Math.min(100,Math.ceil((Math.max(...levels)+2)/4)*4):100;
+          this.socDomain=[minimum,maximum];
           renderIfChanged(e.soc.querySelector('.svg-host'),chart(this.soc,trip.duration,'soc','%',maximum,null,minimum));
         }
       }
@@ -2648,14 +2669,6 @@ const tripGraphs = (() => {
       if(e.legend.textContent!==legend)e.legend.textContent=legend;
       this.showCursor();
     }
-    nearest(time){
-      let low=0,high=this.times.length-1;
-      while(low<high){
-        const mid=Math.floor((low+high)/2);
-        if(this.times[mid]<time)low=mid+1;else high=mid;
-      }
-      return low>0&&time-this.times[low-1]<this.times[low]-time?low-1:low;
-    }
     pointAt(event,host){
       const svg=host.querySelector('svg');
       if(!svg||!this.times?.length)return;
@@ -2665,20 +2678,33 @@ const tripGraphs = (() => {
       point.x=event.clientX;point.y=event.clientY;
       const x=point.matrixTransform(matrix.inverse()).x;
       const fraction=(x-geometry.left)/(geometry.right-geometry.left);
-      this.cursorTime=this.times[this.nearest(this.duration*Math.max(0,Math.min(fraction,1)))];
+      this.cursorTime=this.duration*Math.max(0,Math.min(fraction,1));
       this.showCursor();
     }
     showCursor(){
       const active=this.cursorTime!=null&&this.times?.length>0;
-      const time=active?this.times[this.nearest(this.cursorTime)]:null;
-      for(const cursor of this.shadowRoot.querySelectorAll('.chart-cursor')){
-        cursor.setAttribute('visibility',active?'visible':'hidden');
-        if(active){const x=plotX(time,this.duration);cursor.setAttribute('d',`M${x} ${geometry.top}V${geometry.bottom}`);}
+      const time=active?Math.min(this.cursorTime,this.duration):null;
+      const speed=active?stepAt(this.speed,time):null,soc=active?stepAt(this.soc,time):null;
+      for(const [kind,section,value,domain] of [
+        ['speed',this.controls.speed,speed,this.speedDomain],['soc',this.controls.soc,soc,this.socDomain]
+      ]){
+        const cursor=section.querySelector('.chart-cursor');
+        const marker=section.querySelector('.'+kind+'-cursor-marker');
+        if(!cursor||!marker)continue;
+        cursor.setAttribute('visibility',active&&!section.hidden?'visible':'hidden');
+        marker.setAttribute('visibility',value&&!section.hidden?'visible':'hidden');
+        if(active){
+          const x=plotX(time,this.duration);
+          cursor.setAttribute('d',`M${x} ${geometry.top}V${geometry.bottom}`);
+          if(value){
+            marker.setAttribute('cx',x);
+            marker.setAttribute('cy',plotY(value.v,...domain));
+          }
+        }
       }
       const tooltip=this.controls.tooltip;
       tooltip.hidden=!active;
       if(!active)return;
-      const speed=this.speedAt.get(time),soc=this.socAt.get(time);
       const unit=this.config.units==='imperial'?'mph':'km/h';
       const read=(point,units,value)=>point?.v==null?'—':
         value(point.v)+units+(point.afterEndMs?' (+'+point.afterEndMs+' ms after end)':'');
