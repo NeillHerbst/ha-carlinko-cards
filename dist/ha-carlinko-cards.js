@@ -415,14 +415,14 @@ const tripEngine = (() => {
         else {target.moving+=elapsed/1000;target.speedDistance+=speed*elapsed/3600000;}
       }
     }
-    function start(t,before){
+    function start(t,before,acquisition){
       if(!seenParked||state.ignition!==true||state.charging!==false)return;
       // Speed can report before ignition. Accept only a short, continuously moving,
       // otherwise parked/noncharging lead-in with a known baseline.
       const lead=preMove&&t-preMove.time<=120000&&state.speed>1?preMove:null;
       const baseline=lead?.baseline||before;
       const delayedStart=state.speed>1&&baseline.odometer!==null&&state.odometer!==null&&state.odometer>baseline.odometer;
-      trip={start:lead?.time??t,odo0:baseline.odometer??state.odometer,soc0:lead?baseline.soc:(baseline.soc??state.soc),odo1:state.odometer,soc1:state.soc,moved:!!lead,moving:lead?.moving??0,movingKnown:lead?.movingKnown??true,speedDistance:lead?.speedDistance??0,maxSpeed:Math.max(lead?.maxSpeed??0,state.speed??0),delayedStart,uncertainEnd:false,distanceValid:true,energyValid:lead?lead.energyValid:true,lastSpeed:t,lastOdo:state.odometer};
+      trip={start:lead?.time??t,startAcquisition:lead?.acquisition??acquisition,odo0:baseline.odometer??state.odometer,soc0:lead?baseline.soc:(baseline.soc??state.soc),odo1:state.odometer,soc1:state.soc,moved:!!lead,moving:lead?.moving??0,movingKnown:lead?.movingKnown??true,speedDistance:lead?.speedDistance??0,maxSpeed:Math.max(lead?.maxSpeed??0,state.speed??0),delayedStart,uncertainEnd:false,distanceValid:true,energyValid:lead?lead.energyValid:true,lastSpeed:t,lastOdo:state.odometer};
       preMove=null;
     }
     function finish(t,endState,active=false,boundary={}){
@@ -441,7 +441,7 @@ const tripEngine = (() => {
       const movingOK=trip.movingKnown&&moving!==null&&moving<=250&&trip.maxSpeed>1&&moving<=plausibleMax;
       const timingConfidence=uncertainTime?'reduced':'high';
       const speedConfidence=uncertainTime||mismatch||!trip.movingKnown?'reduced':'high';
-      return {start:trip.start,end:t,active,soc_start:trip.soc0,soc_end:endState.soc,...boundary,distance:d,energy,consumption:energy===null?null:energy/d*100,duration,avg_speed:avgOK?avg:null,moving_speed:movingOK?moving:null,estimated:true,
+      return {start:trip.start,end:t,active,soc_start:trip.soc0,soc_end:endState.soc,start_acquisition:trip.startAcquisition,...boundary,distance:d,energy,consumption:energy===null?null:energy/d*100,duration,avg_speed:avgOK?avg:null,moving_speed:movingOK?moving:null,estimated:true,
         confidence:{duration:timingConfidence,avg_speed:avgOK?speedConfidence:'insufficient',moving_speed:movingOK?speedConfidence:'insufficient'},
         reliability:{delayedStart:trip.delayedStart,uncertainEnd:trip.uncertainEnd,speedDistance:trip.speedDistance,speedDistanceMismatch:mismatch,movingCoverage:trip.movingKnown,maxSpeed:trip.maxSpeed}};
     }
@@ -449,7 +449,7 @@ const tripEngine = (() => {
       if(!staged)return;
       const held=trip;
       trip=staged.trip;
-      const x=finish(staged.time,staged.end,false,{soc_end_reported_at:staged.socReportedAt});
+      const x=finish(staged.time,staged.end,false,{end_acquisition:staged.acquisition,soc_end_reported_at:staged.socReportedAt});
       if(x)trips.push(x);
       trip=held;
       staged=null;
@@ -459,15 +459,16 @@ const tripEngine = (() => {
       if(trip)trackSpeed(trip,before.speed,delta,t);
       else if(preMove)trackSpeed(preMove,before.speed,delta,t);
       const changed=new Set();
-      let socReportedAt=null;
+      const acquisition={};
       // Apply different fields from a near-simultaneous acquisition as one batch.
       // A second transition of the same entity is a separate acquisition unless
       // its timestamp is exactly identical (e.g. an initial history boundary).
       while(i<ev.length&&ev[i].t-t<=sampleWindow){
         if(ev[i].t!==t&&changed.has(ev[i].k))break;
         const e=ev[i++];state[e.k]=e.v;changed.add(e.k);
-        if(e.k==='soc')socReportedAt=e.rawTime;
+        if(['soc','speed','odometer'].includes(e.k))acquisition[e.k]={at:e.rawTime,value:e.v};
       }
+      const socReportedAt=acquisition.soc?.at??null;
       prev=t;
       // A following active charge is never counted as part of a drive.
       if(state.charging===true){
@@ -489,14 +490,14 @@ const tripEngine = (() => {
           if(state.soc===null)trip.energyValid=false;
           trip.uncertainEnd=state.speed===null||state.speed>1;
           const end={...state};if(state.speed>1||((end.odometer??-1)>(trip.odo0??Infinity)))trip.moved=true;
-          staged={trip,end,time:t,initialOdo:end.odometer,lateOdoAt:null,lateSoc:null,lateBlocked:false,socReportedAt};trip=null;preMove=null;
+          staged={trip,end,time:t,initialOdo:end.odometer,lateOdoAt:null,lateSoc:null,lateBlocked:false,socReportedAt,acquisition};trip=null;preMove=null;
         }else{
           // A genuine new zero-to-moving speed transition is a possible next trip.
           // Do not assign its distance to the staged, ignition-off trip.
           const newMovement=changed.has('speed')&&before.speed!==null&&before.speed<=1&&state.speed>1;
           if(staged&&(t-staged.time>lateWindow||newMovement))commitStaged();
           if(newMovement&&seenParked&&before.odometer!==null){
-            preMove={time:t,baseline:before,energyValid:before.soc!==null&&state.soc!==null,moving:0,movingKnown:true,speedDistance:0,maxSpeed:state.speed,lastSpeed:t};
+            preMove={time:t,baseline:before,acquisition,energyValid:before.soc!==null&&state.soc!==null,moving:0,movingKnown:true,speedDistance:0,maxSpeed:state.speed,lastSpeed:t};
           }else if(preMove&&(state.speed===null||state.speed<=1||t-preMove.time>120000||state.odometer===null||state.odometer<preMove.baseline.odometer))preMove=null;
           if(preMove&&state.soc===null)preMove.energyValid=false;
           if(preMove&&changed.has('speed')){preMove.lastSpeed=t;preMove.maxSpeed=Math.max(preMove.maxSpeed,state.speed??0);}
@@ -522,7 +523,7 @@ const tripEngine = (() => {
         seenParked=true;continue;
       }
       if(staged)commitStaged();
-      if(!trip&&before.ignition===false)start(t,before);
+      if(!trip&&before.ignition===false)start(t,before,acquisition);
       if(trip){
         if(changed.has('speed')){trip.lastSpeed=t;trip.maxSpeed=Math.max(trip.maxSpeed,state.speed??0);}
         if(state.speed>1||(state.odometer!==null&&trip.odo0!==null&&state.odometer>trip.odo0))trip.moved=true;
@@ -798,6 +799,8 @@ const tripGraphs = (() => {
     const history=rows||[],points=[];
     const soc=kind==='soc',gap=config.speed_gap_minutes*60000;
     const duration=(trip.end-trip.start)/1000;
+    const boundary=trip.end_acquisition?.[kind];
+    const lastAllowed=Math.max(trip.end,boundary?.at??trip.end);
     const value=row=>stateValue(kind,row,config,row.attributes?.unit_of_measurement);
     let low=0,high=history.length;
     while(low<high){
@@ -812,17 +815,19 @@ const tripGraphs = (() => {
     }
     for(let i=low;i<history.length;i++){
       const row=history[i];
-      // The batch that starts charging was excluded from the drive's SOC summary.
-      if(row.t>trip.end||(soc&&trip.ends_at_charging&&row.t===trip.end))break;
-      const t=(row.t-trip.start)/1000,v=value(row);
+      // The engine excludes a charging acquisition entirely. Ordinary end
+      // batches may include a specific reading reported after their anchor.
+      if(row.t>lastAllowed||(trip.ends_at_charging&&row.t>=trip.end))break;
+      if(row.t>trip.end&&row.t!==boundary?.at)continue;
+      const t=Math.min(duration,(row.t-trip.start)/1000),v=value(row);
       if(!soc&&previous&&last!==null&&row.t-previous.t>gap&&points.length){
-        points.push({t:(previous.t+gap-trip.start)/1000,v:null,synthetic:true});
+        points.push({t:Math.min(duration,(previous.t+gap-trip.start)/1000),v:null,synthetic:true});
       }
       if(soc&&v===null&&last!==null&&points.length){
         // Recorder holds the last state up to the explicit unavailable transition.
         points.push({t,v:last,synthetic:true});
       }
-      points.push({t,v});
+      points.push(row.t>trip.end?{t,v,recordedAt:row.t,afterEndMs:row.t-trip.end}:{t,v});
       previous=row;
       last=v;
     }
@@ -2532,8 +2537,8 @@ const tripGraphs = (() => {
         const avg=c.display?.average_speed_line!==false&&trip.avg_speed!=null?trip.avg_speed*speedFactor(c):null;
         const yMax=Math.max(20,Math.ceil(Math.max(avg??0,...this.speed.map(p=>p.v??0))/20)*20);
         this.times=[...new Set([...this.speed,...this.soc].filter(p=>!p.synthetic).map(p=>p.t))].sort((a,b)=>a-b);
-        this.speedAt=new Map(this.speed.filter(p=>!p.synthetic).map(p=>[p.t,p.v]));
-        this.socAt=new Map(this.soc.filter(p=>!p.synthetic).map(p=>[p.t,p.v]));
+        this.speedAt=new Map(this.speed.filter(p=>!p.synthetic).map(p=>[p.t,p]));
+        this.socAt=new Map(this.soc.filter(p=>!p.synthetic).map(p=>[p.t,p]));
         if(showSpeed)renderIfChanged(e.speed.querySelector('.svg-host'),chart(this.speed,trip.duration,'speed',
           c.units==='imperial'?'mph':'km/h',yMax,avg));
         if(showSoc){
@@ -2544,8 +2549,11 @@ const tripGraphs = (() => {
         }
       }
       const socText=value=>value==null?'—':value+'%';
-      const endNote=trip.soc_end_reported_at>trip.end?' (reported after trip)':'';
-      const legend='Start '+socText(trip.soc_start)+' · End '+socText(trip.soc_end)+endNote;
+      const startReading=trip.start_acquisition?.soc;
+      const startNote=startReading&&startReading.value!==trip.soc_start?' (baseline)':'';
+      const endNote=trip.soc_end_reported_at>trip.end
+        ?trip.soc_end_reported_at===trip.end_acquisition?.soc?.at?' (end acquisition)':' (reported after trip)':'';
+      const legend='Start '+socText(trip.soc_start)+startNote+' · End '+socText(trip.soc_end)+endNote;
       if(e.legend.textContent!==legend)e.legend.textContent=legend;
       this.showCursor();
     }
@@ -2581,8 +2589,10 @@ const tripGraphs = (() => {
       if(!active)return;
       const speed=this.speedAt.get(time),soc=this.socAt.get(time);
       const unit=this.config.units==='imperial'?'mph':'km/h';
-      const message=[elapsed(time),!this.controls.speed.hidden?'Speed '+(speed==null?'—':Number(speed.toFixed(1))+' '+unit):null,
-        !this.controls.soc.hidden?'SOC '+(soc==null?'—':soc+'%'):null].filter(Boolean).join(' · ');
+      const read=(point,units,value)=>point?.v==null?'—':
+        value(point.v)+units+(point.afterEndMs?' (+'+point.afterEndMs+' ms after end)':'');
+      const message=[elapsed(time),!this.controls.speed.hidden?'Speed '+read(speed,' '+unit,value=>Number(value.toFixed(1))):null,
+        !this.controls.soc.hidden?'SOC '+read(soc,'%',String):null].filter(Boolean).join(' · ');
       if(tooltip.textContent!==message)tooltip.textContent=message;
     }
   }

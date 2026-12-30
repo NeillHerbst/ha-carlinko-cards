@@ -189,7 +189,69 @@ test('SOC from a charge starting exactly at the trip boundary stays out of the g
   assert.equal(trip.ends_at_charging,true);
   assert.equal(trip.soc_end,79);
   assert.deepEqual(pairs(tripGraphs.samples(history.soc,'soc',trip,config)),[[0,80],[360,79],[600,79]]);
-  assert.equal(tripGraphs.samples(history.speed,'speed',trip,config).at(-1).v,0);
+  assert.equal(tripGraphs.samples(history.speed,'speed',trip,config).at(-1).v,40);
+});
+
+test('graphs use exact accepted acquisition readings at 0, 50, 100 and 250 ms',()=>{
+  const {tripEngine,tripGraphs,now}=engineContext();
+  const base=now()-3600000,start=base+60000,end=base+600000;
+  const out={odometer:'odo',speed:'speed',soc:'soc',charging:'charging',ignition:'ignition'};
+  const config=tripEngine.cfg({battery_kwh:50});
+  for(const offset of [0,50,100,250]){
+    const history={
+      odo:[sample(base,500,'km'),sample(start+offset,501,'km'),sample(end+offset,507,'km')],
+      speed:[sample(base,0,'km/h'),sample(start+offset,60,'km/h'),sample(end+offset,0,'km/h')],
+      soc:[sample(base,90),sample(start+offset,89),sample(end-1000,86),sample(end+offset,85),sample(end+251,97)],
+      ignition:[sample(base,'off'),sample(start,'on'),sample(end,'off')],
+      charging:[sample(base,'off')]
+    };
+    const [trip]=tripEngine.reconstruct(history,out,config,base,now()).trips;
+    assert.deepEqual([trip.start,trip.end,trip.distance,trip.soc_start,trip.soc_end],[start,end,7,90,85]);
+    assert.equal(trip.start_acquisition.soc.at,start+offset);
+    assert.equal(trip.end_acquisition.soc.at,end+offset);
+    assert.equal(trip.end_acquisition.odometer.at,end+offset);
+    const soc=tripGraphs.samples(history.soc,'soc',trip,config);
+    const speed=tripGraphs.samples(history.speed,'speed',trip,config);
+    assert.ok(soc.some(p=>p.t===offset/1000&&p.v===89));
+    assert.deepEqual([soc.at(-1).t,soc.at(-1).v,speed.at(-1).t,speed.at(-1).v],[540,85,540,0]);
+    assert.equal(soc.at(-1).recordedAt,offset?end+offset:undefined);
+    assert.equal(speed.at(-1).afterEndMs,offset||undefined);
+    assert.ok(!soc.some(p=>p.v===97));
+  }
+});
+
+test('end membership stops at the next acquisition even within 250 ms',()=>{
+  const {tripEngine,tripGraphs,now}=engineContext();
+  const start=now()-3600000;
+  const {out,history}=reconstructionFixture(start);
+  const end=start+11*60000;
+  history.speed[3].t=end+150;
+  history.soc.splice(2,0,sample(end-50,78),sample(end+50,77),sample(end+100,75));
+  const config=tripEngine.cfg({battery_kwh:50,late_update_minutes:0});
+  const [trip]=tripEngine.reconstruct(history,out,config,start,now()).trips;
+  assert.equal(trip.end,end-50);
+  assert.equal(trip.soc_end,78);
+  assert.equal(trip.end_acquisition.speed,undefined);
+  assert.ok(!tripGraphs.samples(history.soc,'soc',trip,config).some(p=>p.v<78));
+  assert.equal(tripGraphs.samples(history.speed,'speed',trip,config).at(-1).v,40);
+});
+
+test('rapid consecutive trips and a following charge keep their acquisitions separate',()=>{
+  const {tripEngine,tripGraphs,now}=engineContext();
+  const start=now()-3600000;
+  const {out,history}=reconstructionFixture(start);
+  const end=start+11*60000,newStart=end+1000;
+  history.ignition[3].t=newStart;
+  history.speed[4].t=newStart+100;
+  history.soc.splice(2,0,sample(end+100,78),sample(newStart+150,77));
+  history.charging=[sample(start,'off'),sample(start+31*60000,'charging')];
+  const config=tripEngine.cfg({battery_kwh:50,late_update_minutes:0});
+  const [first,second]=tripEngine.reconstruct(history,out,config,start,now()).trips;
+  assert.equal(first.end,end);
+  assert.equal(first.soc_end,78);
+  assert.equal(second.start,newStart);
+  assert.equal(tripGraphs.samples(history.soc,'soc',first,config).at(-1).v,78);
+  assert.ok(tripGraphs.samples(history.soc,'soc',second,config).some(p=>p.v===77));
 });
 
 test('current shared finalisation excludes ignition that starts before delayed charging-off telemetry',()=>{

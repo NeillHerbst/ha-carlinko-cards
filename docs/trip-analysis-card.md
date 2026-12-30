@@ -6,7 +6,7 @@ Speed and battery SOC share an elapsed-time axis. The SOC axis uses the recorded
 
 - **Speed** uses a recent baseline reading when available, includes recorded zero speed, and breaks the trace when readings are unavailable or too far apart. It preserves peaks when reducing dense data for display.
 - **Battery SOC** holds the last recorded state until Recorder reports a change. A valid earlier state can cover trip start. Constant SOC can appear as a horizontal line even when Recorder logs no new SOC during the drive. Explicit unknown or unavailable states break the trace. State-change history alone cannot tell whether an unchanged sensor has stopped reporting.
-- **Trip boundaries** include suitable readings at the end timestamp. SOC captured as charging starts is excluded. The Start and End legend uses the reconstructed trip summary. If the engine accepts a late end reading, the legend labels it as reported after the trip. The trace and cursor stay on the recorded timeline.
+- **Trip boundaries** use the same acquisitions as the summary. The engine groups distinct sensor updates up to 250 ms apart and stops the group at the next transition of an already seen sensor. The graph shows accepted end readings at the end tick and the cursor reports their original offset in milliseconds. A charging acquisition is excluded. The Start legend labels any pre-drive SOC baseline that differs from the first recorded step. An SOC reading accepted through the separate late-update window is labelled as reported after the trip and appears only in the summary.
 
 The cursor only reports values observed at its timestamp. An em dash for one series means it has no recorded value there, even if the plotted SOC step holds the previous state.
 

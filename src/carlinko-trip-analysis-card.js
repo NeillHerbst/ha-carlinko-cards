@@ -113,8 +113,8 @@
         const avg=c.display?.average_speed_line!==false&&trip.avg_speed!=null?trip.avg_speed*speedFactor(c):null;
         const yMax=Math.max(20,Math.ceil(Math.max(avg??0,...this.speed.map(p=>p.v??0))/20)*20);
         this.times=[...new Set([...this.speed,...this.soc].filter(p=>!p.synthetic).map(p=>p.t))].sort((a,b)=>a-b);
-        this.speedAt=new Map(this.speed.filter(p=>!p.synthetic).map(p=>[p.t,p.v]));
-        this.socAt=new Map(this.soc.filter(p=>!p.synthetic).map(p=>[p.t,p.v]));
+        this.speedAt=new Map(this.speed.filter(p=>!p.synthetic).map(p=>[p.t,p]));
+        this.socAt=new Map(this.soc.filter(p=>!p.synthetic).map(p=>[p.t,p]));
         if(showSpeed)renderIfChanged(e.speed.querySelector('.svg-host'),chart(this.speed,trip.duration,'speed',
           c.units==='imperial'?'mph':'km/h',yMax,avg));
         if(showSoc){
@@ -125,8 +125,11 @@
         }
       }
       const socText=value=>value==null?'—':value+'%';
-      const endNote=trip.soc_end_reported_at>trip.end?' (reported after trip)':'';
-      const legend='Start '+socText(trip.soc_start)+' · End '+socText(trip.soc_end)+endNote;
+      const startReading=trip.start_acquisition?.soc;
+      const startNote=startReading&&startReading.value!==trip.soc_start?' (baseline)':'';
+      const endNote=trip.soc_end_reported_at>trip.end
+        ?trip.soc_end_reported_at===trip.end_acquisition?.soc?.at?' (end acquisition)':' (reported after trip)':'';
+      const legend='Start '+socText(trip.soc_start)+startNote+' · End '+socText(trip.soc_end)+endNote;
       if(e.legend.textContent!==legend)e.legend.textContent=legend;
       this.showCursor();
     }
@@ -162,8 +165,10 @@
       if(!active)return;
       const speed=this.speedAt.get(time),soc=this.socAt.get(time);
       const unit=this.config.units==='imperial'?'mph':'km/h';
-      const message=[elapsed(time),!this.controls.speed.hidden?'Speed '+(speed==null?'—':Number(speed.toFixed(1))+' '+unit):null,
-        !this.controls.soc.hidden?'SOC '+(soc==null?'—':soc+'%'):null].filter(Boolean).join(' · ');
+      const read=(point,units,value)=>point?.v==null?'—':
+        value(point.v)+units+(point.afterEndMs?' (+'+point.afterEndMs+' ms after end)':'');
+      const message=[elapsed(time),!this.controls.speed.hidden?'Speed '+read(speed,' '+unit,value=>Number(value.toFixed(1))):null,
+        !this.controls.soc.hidden?'SOC '+read(soc,'%',String):null].filter(Boolean).join(' · ');
       if(tooltip.textContent!==message)tooltip.textContent=message;
     }
   }

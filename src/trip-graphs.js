@@ -128,6 +128,8 @@ const tripGraphs = (() => {
     const history=rows||[],points=[];
     const soc=kind==='soc',gap=config.speed_gap_minutes*60000;
     const duration=(trip.end-trip.start)/1000;
+    const boundary=trip.end_acquisition?.[kind];
+    const lastAllowed=Math.max(trip.end,boundary?.at??trip.end);
     const value=row=>stateValue(kind,row,config,row.attributes?.unit_of_measurement);
     let low=0,high=history.length;
     while(low<high){
@@ -142,17 +144,19 @@ const tripGraphs = (() => {
     }
     for(let i=low;i<history.length;i++){
       const row=history[i];
-      // The batch that starts charging was excluded from the drive's SOC summary.
-      if(row.t>trip.end||(soc&&trip.ends_at_charging&&row.t===trip.end))break;
-      const t=(row.t-trip.start)/1000,v=value(row);
+      // The engine excludes a charging acquisition entirely. Ordinary end
+      // batches may include a specific reading reported after their anchor.
+      if(row.t>lastAllowed||(trip.ends_at_charging&&row.t>=trip.end))break;
+      if(row.t>trip.end&&row.t!==boundary?.at)continue;
+      const t=Math.min(duration,(row.t-trip.start)/1000),v=value(row);
       if(!soc&&previous&&last!==null&&row.t-previous.t>gap&&points.length){
-        points.push({t:(previous.t+gap-trip.start)/1000,v:null,synthetic:true});
+        points.push({t:Math.min(duration,(previous.t+gap-trip.start)/1000),v:null,synthetic:true});
       }
       if(soc&&v===null&&last!==null&&points.length){
         // Recorder holds the last state up to the explicit unavailable transition.
         points.push({t,v:last,synthetic:true});
       }
-      points.push({t,v});
+      points.push(row.t>trip.end?{t,v,recordedAt:row.t,afterEndMs:row.t-trip.end}:{t,v});
       previous=row;
       last=v;
     }
