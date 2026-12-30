@@ -1,0 +1,124 @@
+(() => {
+  const {GraphCard,register,metrics,dateLabel,measurement,consumptionFactor,comparison,consumeValid,chartAxes,renderIfChanged}=tripGraphs;
+  const {esc}=tripEngine;
+  const tag='carlinko-trip-consumption-card', title='Trip Consumption';
+  const definitions={average:['Average','consumption'],best:['Best Trip','consumption'],
+    total_distance:['Total Distance','distance']};
+
+  class ConsumptionCard extends GraphCard{
+    static getConfigElement(){return document.createElement(tag+'-editor');}
+    get defaultTitle(){return title;}
+    get cardClass(){return 'trip-consumption-card';}
+    get content(){return `
+      <p class="empty-state" hidden>No completed trips in the selected period.</p>
+      <div class="trip-details" hidden>
+        <section class="metrics-grid" part="metrics" aria-label="Trip comparison summary"></section>
+        <section class="chart-container" aria-label="Completed trip comparison">
+          <h3 class="chart-title">Consumption by trip</h3>
+          <div class="chart-scroll"><div class="bar-plot"></div></div>
+          <p class="chart-legend"></p>
+          <p class="chart-tooltip" part="chart-tooltip" aria-live="polite" hidden></p>
+        </section>
+      </div>`;}
+    bind(find){
+      this.controls={empty:find('.empty-state'),details:find('.trip-details'),metrics:find('.metrics-grid'),
+        plot:find('.bar-plot'),legend:find('.chart-legend'),tooltip:find('.chart-tooltip')};
+      const plot=this.controls.plot;
+      for(const name of ['click','pointerover','focusin']){
+        plot.addEventListener(name,event=>{
+          const target=event.target.closest('[data-trip]');
+          if(target)this.inspect(Number(target.dataset.trip));
+        });
+      }
+      plot.addEventListener('keydown',event=>{
+        const target=event.target.closest('[data-trip]');
+        if(!target)return;
+        const index=Number(target.dataset.trip);
+        if(event.key==='Enter'||event.key===' '){event.preventDefault();this.inspect(index);}
+        if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+          event.preventDefault();
+          plot.querySelector(`[data-trip="${index+(event.key==='ArrowLeft'?-1:1)}"]`)?.focus();
+        }
+      });
+    }
+    resetSelection(){this.selectedStart=null;this.source=null;this.chartSignature=null;}
+    renderData(){
+      const c=this.config,e=this.controls;
+      const trips=this.result?.computed.trips;
+      if(this.source!==trips||this.count!==c.recent_trip_count||!this.comparison){
+        this.source=trips;
+        this.count=c.recent_trip_count;
+        this.comparison=comparison(trips||[],this.count);
+      }
+      const figures=this.comparison;
+      const rows=figures.rows;
+      e.details.hidden=!rows.length;
+      e.empty.hidden=Boolean(rows.length||!this.result||this.missing?.length);
+      if(!rows.length)return;
+      renderIfChanged(e.metrics,metrics(c,definitions,figures));
+      e.metrics.hidden=Object.keys(definitions).every(key=>c.display?.[key]===false);
+      const signature=[figures,c.units,c.display?.bar_value_labels,c.display?.average_line,this._hass.locale?.language,this._hass.language,this._hass.config?.time_zone];
+      if(!this.chartSignature||signature.some((value,index)=>value!==this.chartSignature[index])){
+        this.chartSignature=signature;
+        const focused=this.shadowRoot.activeElement?.closest('[data-trip]')?.dataset.start;
+        this.drawChart(figures);
+        if(focused)e.plot.querySelector(`[data-start="${focused}"]`)?.focus({preventScroll:true});
+      }
+      const selected=rows.findIndex(row=>row.start===this.selectedStart);
+      this.inspect(selected<0?rows.length-1:selected);
+    }
+    drawChart({rows,average}){
+      const {plot,legend}=this.controls,c=this.config;
+      const scale=consumptionFactor(c), unit=c.units==='imperial'?'kWh/100 mi':'kWh/100 km';
+      const width=Math.max(320,rows.length*56+42), left=35,right=width-5,top=24,bottom=129;
+      const step=(right-left)/rows.length;
+      const highest=Math.max(0,...rows.map(row=>consumeValid(row)?row.consumption*scale:0));
+      const maximum=Math.max(4,Math.ceil(highest/4)*4);
+      const y=value=>bottom-(bottom-top)*value/maximum;
+      const guide=average!==null&&c.display?.average_line!==false
+        ?`<path class="average-line" d="M${left} ${y(average*scale)}H${right}"><title>Distance-weighted average</title></path>`:'';
+      const bars=rows.map((row,i)=>{
+        const valid=consumeValid(row), x=left+step*(i+.5), w=Math.min(28,step*.56);
+        const yBar=valid?Math.min(bottom-1,y(row.consumption*scale)):bottom-10;
+        const high=valid&&average!==null&&row.consumption>average;
+        const date=dateLabel(row.start,this._hass,false);
+        const distance=measurement(row.distance,'distance',c);
+        const value=valid?measurement(row.consumption,'consumption',c):'Unavailable consumption';
+        return `<g class="trip-bar" data-trip="${i}" data-start="${row.start}" tabindex="0" role="button"
+          aria-pressed="false" aria-label="${esc(date+', '+distance+', '+value)}">
+          <rect class="bar-hit" x="${x-step/2+2}" y="${top-3}" width="${step-4}" height="${bottom-top+37}" rx="3"/>
+          <rect class="consumption-bar ${valid?(high?'high':'good'):'unavailable'}" x="${x-w/2}" y="${yBar}"
+            width="${w}" height="${bottom-yBar}" rx="2"/>
+          ${valid&&c.display?.bar_value_labels? `<text class="bar-value" x="${x}" y="${yBar-4}" text-anchor="middle">${(row.consumption*scale).toFixed(1)}</text>` : ''}
+          <text class="axis-label" x="${x}" y="${bottom+14}" text-anchor="middle">${esc(date)}</text>
+          <text class="axis-label" x="${x}" y="${bottom+28}" text-anchor="middle">${esc(distance)}</text>
+        </g>`;
+      }).join('');
+      plot.style.minWidth=rows.length>5?width+'px':'';
+      renderIfChanged(plot,`<svg class="consumption-chart" part="consumption-chart" viewBox="0 0 ${width} 165"
+        preserveAspectRatio="none" role="group" aria-label="Trip consumption in ${unit}">
+        ${chartAxes({left,right,top,bottom,maximum,unit})}${bars}${guide}</svg>`);
+      legend.textContent=average===null?'Consumption unavailable':
+        'Weighted average '+measurement(average,'consumption',c)+' · Dashed bars indicate unavailable consumption';
+    }
+    inspect(index){
+      const row=this.comparison?.rows[index];
+      if(!row)return;
+      const {plot,tooltip}=this.controls,c=this.config;
+      if(this.selectedStart!==row.start||!plot.querySelector('[aria-pressed="true"]')){
+        plot.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
+        plot.querySelector(`[data-trip="${index}"]`)?.setAttribute('aria-pressed','true');
+      }
+      this.selectedStart=row.start;
+      const text=[dateLabel(row.start,this._hass),measurement(row.distance,'distance',c),
+        consumeValid(row)?measurement(row.consumption,'consumption',c):'Consumption —',
+        measurement(row.duration,'duration',c),measurement(row.avg_speed,'speed',c)].join(' · ');
+      if(tooltip.textContent!==text)tooltip.textContent=text;
+      tooltip.hidden=false;
+    }
+  }
+
+  register(tag,'CarLinko Trip Consumption Comparison Card','Compare estimated consumption across completed drives',ConsumptionCard,{
+    title,metrics:definitions,recent:true,options:[['average_line','Show weighted average line'],['bar_value_labels','Show bar value labels']]
+  });
+})();

@@ -8,7 +8,7 @@ Use `custom:chery-trips-card` and the unified module in the [installation guide]
 
 Select a CarLinko device to discover matching entities when available.
 Manual entity selections override discovery, including use of another vehicle
-integration. Enter usable battery capacity explicitly.
+integration. Enter usable battery capacity if you want estimated consumption.
 
 Example (replace all example IDs and capacity with actual values):
 
@@ -58,7 +58,7 @@ odometer reading can be associated with it. A standalone parked SOC decrease
 is not treated as driving consumption. These heuristics can still be wrong
 when telemetry is delayed or missing.
 
-Energy is estimated as usable capacity × net SOC drop / 100. Consumption is
+When capacity is configured, energy is estimated as usable capacity × net SOC drop / 100. Consumption is
 estimated energy / distance × 100. Zero/negative SOC drop or unavailable SOC
 does not invent a zero consumption value. Average speed includes stops;
 moving speed uses recorded speed changes, with a configurable upper bound on
@@ -106,7 +106,7 @@ From the repository root, run `npm test` for the mocked Recorder reconstruction 
 | `name` | Vehicle Trips. |
 | `device` | Optional. Can discover one CarLinko device automatically. |
 | `entities` | `odometer`, `speed`, `soc`, `ignition`, `charging`. Explicit selections override discovery. |
-| `battery_kwh` | Required positive usable battery capacity. No default. |
+| `battery_kwh` | Optional positive usable battery capacity. Consumption is unavailable without it. |
 | `units` | `metric` or `imperial`. |
 | `history_days` | 10, bounded to 1–30. Recorder may retain less. |
 | `recent_trip_count` | 5, bounded to 1–30. |

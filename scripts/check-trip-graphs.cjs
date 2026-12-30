@@ -1,0 +1,217 @@
+// Optional Chromium smoke test and documentation capture. Run from the repository root.
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { mkdirSync } = require('node:fs');
+const { chromium } = require('playwright');
+
+const output = process.env.TRIP_GRAPH_SCREENSHOTS;
+(async () => {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' });
+  try {
+    const page = await browser.newPage({ viewport:{width:456,height:820}, deviceScaleFactor:2, timezoneId:'UTC' });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.setContent(`<style>
+      body{margin:16px;background:#17191c;font:14px system-ui;color-scheme:dark}
+      main{width:420px;--card-background-color:#202225;--primary-text-color:#eff0f3;--secondary-text-color:#b6bbc4;
+      --divider-color:#393d43;--secondary-background-color:#292c31;--primary-color:#6dbdf6}
+      main>*{display:block;margin-bottom:16px} main>*[hidden]{display:none}
+    </style><main></main>`);
+    await page.addScriptTag({ path:'dist/ha-carlinko-cards.js' });
+    await page.evaluate(() => {
+      const now = Date.UTC(2026,5,18,18);
+      Date.now=()=>now;
+      const keys=['odometer','speed','soc','ignition','charging'];
+      const units={odometer:'km',speed:'km/h',soc:'%'};
+      const labels={odometer:'Odometer',speed:'Vehicle speed',soc:'Traction battery SOC',ignition:'HV Ready',charging:'Active charging'};
+      function vehicle(device,offset,tripCount){
+        const states={},registry={},history={};
+        for(const key of keys){
+          const id=(units[key]?'sensor.':'binary_sensor.')+device+'_'+key;
+          registry[id]={entity_id:id,device_id:device,platform:'carlinko',translation_key:key,name:labels[key]};
+          states[id]={entity_id:id,state:'0',attributes:{friendly_name:labels[key],unit_of_measurement:units[key]}};
+          history[key]=[];
+        }
+        const add=(key,time,state)=>history[key].push([time,String(state)]);
+        let odo=2400+offset;
+        for(let i=0;i<tripCount;i++){
+          const time=now-(tripCount-i)*7*3600000;
+          const distance=[14,22,17,27,16,24,20][i%7];
+          const drop=[3,6,5,10,4,8,5][i%7];
+          const soc=97-i%7*2;
+          const put=(key,minute,value)=>add(key,time+minute*60000,value);
+          put('ignition',-2,'off');put('charging',-2,'off');put('odometer',-2,odo);
+          put('speed',-2,0);put('soc',-2,soc);
+          put('ignition',0,'on');put('speed',0,0);put('soc',0,soc);
+          for(const [minute,speed] of [[1,18],[2,38],[3,51],[4,67],[5,72],[6,66],[7,55],[8,32],
+            [9,0],[10,0],[11,28],[12,44],[13,73],[14,84],[15,78],[16,62],[17,35],
+            [18,i===tripCount-1?'unavailable':49],[19,54],[20,39],[21,21],[22,0]])put('speed',minute,speed);
+          for(const [minute,fraction] of [[2,.25],[5,.40],[8,.5],[12,.62],[15,.72],[18,.87],[20,.93],[22,1]]){
+            put('odometer',minute,Number((odo+distance*fraction).toFixed(1)));
+            put('soc',minute,soc-Math.floor(drop*fraction));
+          }
+          if(i===1)put('soc',16,'unavailable');
+          odo+=distance;
+          put('ignition',22,'off');put('charging',26,'on');put('soc',32,96);put('charging',38,'off');
+        }
+        return {registry,states,historyByEntity:Object.fromEntries(Object.keys(registry).map((id,i)=>[id,history[keys[i]]]))};
+      }
+      const one=vehicle('e5',0,7),two=vehicle('other',500,2);
+      const histories={...one.historyByEntity,...two.historyByEntity};
+      const states={...one.states,...two.states};
+      const entities={...one.registry,...two.registry};
+      window.requests=[];
+      window.hass={
+        connection:{},entities,states,devices:{e5:{id:'e5',name:'Family EV'},other:{id:'other',name:'City EV'}},
+        config:{time_zone:'Africa/Johannesburg'},locale:{language:'en-GB'},themes:{darkMode:true},
+        async callApi(method,url){
+          const [path,query]=url.split('?');
+          const params=new URLSearchParams(query);
+          const ids=params.get('filter_entity_id').split(',');
+          requests.push(ids);
+          await Promise.resolve();
+          const from=Date.parse(decodeURIComponent(path.split('/').at(-1))), end=Date.parse(params.get('end_time'));
+          return ids.map(id=>{
+            const rows=histories[id]||[];
+            const baseline=rows.findLast(([time])=>time<from);
+            const selected=rows.filter(([time])=>time>=from&&time<=end);
+            if(baseline)selected.unshift(baseline);
+            return selected.map(([time,state])=>({entity_id:id,state,last_changed:new Date(time).toISOString(),attributes:states[id].attributes}));
+          });
+        }
+      };
+      window.cardConfig={device:'e5',history_days:3,battery_kwh:56};
+      window.attach=(tag,config=cardConfig)=>{
+        const card=document.createElement(tag);
+        card.setConfig(config);
+        document.querySelector('main').append(card);
+        card.hass=hass;
+        return card;
+      };
+      window.analysis=attach('carlinko-trip-analysis-card');
+      window.comparison=attach('carlinko-trip-consumption-card',{...cardConfig,recent_trip_count:5});
+      window.legacy=attach('chery-trips-card');
+      window.legacy.hidden=true;
+    });
+
+    const analysis = page.locator('carlinko-trip-analysis-card').first();
+    const comparison = page.locator('carlinko-trip-consumption-card');
+    await analysis.locator('.speed-line').waitFor({state:'attached'});
+    await comparison.locator('.consumption-bar').first().waitFor({state:'attached'});
+    assert.equal(await page.evaluate(()=>requests.length),1,'all three cards share one Recorder request');
+    assert.equal(await analysis.locator('option').count(),7);
+    assert.equal(await comparison.locator('.trip-bar').count(),5);
+    assert.equal(await comparison.locator('.metric-label').last().innerText(),'Total Distance');
+    assert.equal(await comparison.locator('.consumption-bar.unavailable').count(),0);
+    await page.evaluate(()=>comparison.setConfig({...cardConfig,recent_trip_count:7}));
+    assert.equal(await comparison.locator('.consumption-bar.unavailable').count(),1);
+    assert.match(await analysis.locator('.soc-line').getAttribute('d'),/H.*V/);
+    assert.match(await analysis.locator('.speed-line').getAttribute('d'),/M.*M/);
+    await analysis.locator('.previous-trip').click();
+    assert.equal(await analysis.locator('select').inputValue(),'5');
+    await analysis.locator('select').selectOption('0');
+    assert.equal(await analysis.locator('.previous-trip').isDisabled(),true);
+    await analysis.locator('select').selectOption('6');
+    assert.equal(await analysis.locator('.next-trip').isDisabled(),true);
+
+    await analysis.locator('.speed-section').focus();
+    await analysis.locator('.speed-section').press('Home');
+    await analysis.locator('.speed-section').press('ArrowRight');
+    assert.equal(await analysis.locator('.chart-cursor[visibility="visible"]').count(),2);
+    assert.match(await analysis.locator('.chart-tooltip').innerText(),/Speed.*SOC/);
+    await page.evaluate(()=>{
+      window.oldPath=analysis.shadowRoot.querySelector('.speed-line');
+      window.oldSelect=analysis.shadowRoot.querySelector('select');
+      analysis.hass={...hass,states:{...hass.states}};
+    });
+    assert.ok(await page.evaluate(()=>analysis.shadowRoot.activeElement===analysis.shadowRoot.querySelector('.speed-section')&&
+      oldPath===analysis.shadowRoot.querySelector('.speed-line')&&oldSelect===analysis.shadowRoot.querySelector('select')));
+    await analysis.locator('.speed-chart').dispatchEvent('pointerdown',{pointerType:'touch',clientX:140,clientY:320});
+    assert.equal(await analysis.locator('.chart-tooltip').isVisible(),true);
+    await comparison.locator('.trip-bar').first().focus();
+    await comparison.locator('.trip-bar').first().press('ArrowRight');
+    assert.equal(await comparison.locator('.trip-bar').nth(1).getAttribute('aria-pressed'),'true');
+
+    await page.evaluate(()=>{
+      window.other=attach('carlinko-trip-analysis-card',{...cardConfig,device:'other',battery_kwh:undefined,units:'imperial'});
+    });
+    const other=page.locator('carlinko-trip-analysis-card').last();
+    await other.locator('.speed-line').waitFor({state:'attached'});
+    assert.equal(await other.locator('option').count(),2);
+    assert.equal(await other.locator('.metric-value').nth(1).innerText(),'—');
+    assert.match(await other.locator('.metrics-grid').innerText(),/mi/);
+    assert.equal(await page.evaluate(()=>requests.length),2);
+    await page.evaluate(()=>{
+      other.remove();
+      window.empty=attach('carlinko-trip-analysis-card',{...cardConfig,entities:{odometer:'sensor.no_history'}});
+    });
+    await page.locator('carlinko-trip-analysis-card').last().locator('.empty-state').waitFor();
+    await page.evaluate(()=>empty.remove());
+    await page.evaluate(()=>{
+      const callApi=hass.callApi;
+      const slow={...hass,connection:{},callApi:(...args)=>new Promise(resolve=>{
+        let finish=()=>resolve(callApi(...args));
+        (window.pending ||= []).push(finish);
+      })};
+      window.stale=attach('carlinko-trip-analysis-card');
+      stale.hass=slow;
+      stale.setConfig({...cardConfig,device:'other'});
+      pending.pop()();
+    });
+    const stale=page.locator('carlinko-trip-analysis-card').last();
+    await stale.locator('option').nth(1).waitFor({state:'attached'});
+    await page.evaluate(()=>{pending.shift()();});
+    await page.waitForFunction(()=>stale.loading===false);
+    assert.equal(await stale.locator('option').count(),2);
+    await page.evaluate(()=>stale.remove());
+
+    for(const width of [280,340,420,680]){
+      for(const dark of [false,true]){
+        await page.evaluate(({width,dark})=>{
+          const main=document.querySelector('main');
+          main.style.width=width+'px';
+          main.style.setProperty('--card-background-color',dark?'#202225':'#fff');
+          main.style.setProperty('--primary-text-color',dark?'#eff0f3':'#181a1e');
+          main.style.setProperty('--secondary-text-color',dark?'#b6bbc4':'#4b5059');
+          for(const card of [analysis,comparison]){
+            const actual=card.shadowRoot.querySelector('ha-card');
+            if(actual.scrollWidth>actual.clientWidth+1)throw Error('Card overflows at '+width);
+          }
+        },{width,dark});
+      }
+    }
+    await page.evaluate(()=>{
+      document.querySelector('main').style.width='420px';
+      analysis.setConfig({...cardConfig,labels:{distance:'Journey Distance'},display:{duration:false}});
+      analysis.style.setProperty('--carlinko-speed-color','#63ddcc');
+      analysis.style.setProperty('--carlinko-tile-background','#253940');
+      analysis.style.setProperty('--carlinko-soc-color','#dcc3f2');
+    });
+    assert.equal(await analysis.locator('.metric-tile').count(),3);
+    assert.equal(await analysis.locator('.metric-label').first().innerText(),'Journey Distance');
+    assert.equal(await analysis.locator('.speed-line').evaluate(node=>getComputedStyle(node).stroke),'rgb(99, 221, 204)');
+    if(output){
+      mkdirSync(output,{recursive:true});
+      async function capture(card,name){
+        const target=card.locator('ha-card');
+        const bounds=await target.boundingBox();
+        assert.ok(bounds.height<=700);
+        await target.scrollIntoViewIfNeeded();
+        const screenshot=await target.screenshot({animations:'disabled'});
+        execFileSync('convert',['png:-','-background','#17191c','-gravity','north','-extent','840x1400','-quality','92',output+'/'+name+'.webp'],{input:screenshot});
+      }
+      await capture(analysis,'trip-analysis-styled');
+      await page.evaluate(()=>{
+        for(const key of ['speed-color','tile-background','soc-color'])analysis.style.removeProperty('--carlinko-'+key);
+        analysis.setConfig(cardConfig);
+      });
+      await capture(analysis,'trip-analysis');
+      await page.evaluate(()=>comparison.setConfig({...cardConfig,recent_trip_count:6,display:{bar_value_labels:true}}));
+      await capture(comparison,'trip-consumption');
+    }
+    assert.deepEqual(errors,[]);
+    console.log('Trip graphs passed Recorder, navigation, input, focus, CSS and responsive Chromium checks');
+  } finally {
+    await browser.close();
+  }
+})().catch(error => { console.error(error); process.exitCode=1; });

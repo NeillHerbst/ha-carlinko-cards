@@ -4,7 +4,13 @@
 
 ### Added
 
+- Added CarLinko Trip Analysis and Trip Consumption Comparison cards with native SVG graphs and Home Assistant visual editors.
+
 - The Condition Card shows a status per wheel for cars with indirect tyre monitoring.
+
+### Changed
+
+- Trip cards now share Recorder requests and the existing reconstruction algorithm. Usable battery capacity is optional and only affects consumption estimates.
 
 ### Fixed
 

@@ -1,0 +1,325 @@
+// Shared presentation and editor adapters for the two Recorder graph cards.
+const tripCardEditor = {};
+const tripGraphs = (() => {
+  const {MILE,REQUIRED,cfg,choose,stateValue,format,esc}=tripEngine;
+  const css=`
+    :host{display:block;color:var(--primary-text-color,#eee)}
+    ha-card{display:block;container-type:inline-size;padding:var(--carlinko-card-padding,14px);border-radius:var(--carlinko-card-radius,var(--ha-card-border-radius,12px));background:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#1c1c1c)))}
+    .card-header,.trip-navigation{display:flex;gap:8px;align-items:center;justify-content:space-between}
+    .card-title{font-size:var(--carlinko-title-font-size,18px);margin:0;overflow-wrap:anywhere}
+    button,select{font:inherit;color:inherit;background:var(--carlinko-tile-background,var(--secondary-background-color,#80808020));border:1px solid var(--divider-color,#80808055);border-radius:8px;min-height:36px}
+    button{min-width:36px;cursor:pointer}button:disabled,button[aria-disabled="true"]{opacity:.4;cursor:default}
+    option{background:var(--card-background-color,#222)}
+    :focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}
+    .trip-selector{margin:10px 0}.trip-selector select{flex:1;min-width:0;padding:0 8px}
+    .metrics-grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--carlinko-tile-gap,6px);margin:10px 0 12px}
+    .metric-tile{display:grid;grid-template-rows:1fr auto 1fr;align-items:center;justify-items:center;gap:3px;text-align:center;padding:8px 3px;background:var(--carlinko-tile-background,var(--secondary-background-color,#80808020));border-radius:var(--carlinko-tile-radius,10px)}
+    .metric-label,.metric-unit{font-size:var(--carlinko-label-font-size,clamp(9px,3cqw,12px));color:var(--secondary-text-color,#aaa);overflow-wrap:anywhere;max-width:100%}
+    .metric-unit{font-size:var(--carlinko-unit-font-size,clamp(8px,2.8cqw,11px))}
+    .metric-value{font-size:var(--carlinko-value-font-size,clamp(13px,5cqw,23px));font-weight:700;line-height:1.2;overflow-wrap:anywhere;max-width:100%;font-variant-numeric:tabular-nums}
+    .chart-container{margin:12px 0 0;min-width:0}.chart-title{font-size:13px;margin:0 0 5px;font-weight:600}
+    .chart-axis,.axis-label{fill:var(--carlinko-chart-axis-color,var(--secondary-text-color,#aaa));font-size:11px}
+    .chart-grid{stroke:var(--carlinko-chart-grid-color,var(--divider-color,#80808038));stroke-width:1}
+    .average-line{stroke:var(--carlinko-chart-average-color,var(--secondary-text-color,#aaa));stroke-dasharray:5 4;stroke-width:1.25}
+    svg{display:block;width:100%;height:var(--carlinko-chart-height,150px);overflow:visible}
+    .speed-line,.soc-line{fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+    .speed-line{stroke:var(--carlinko-speed-color,var(--info-color,#42a5f5))}
+    .speed-area{fill:var(--carlinko-speed-fill-color,#42a5f526)}
+    .soc-line{stroke:var(--carlinko-soc-color,#c6ad76)}
+    .speed-point{fill:var(--carlinko-speed-color,var(--info-color,#42a5f5))}
+    .soc-point{fill:var(--carlinko-soc-color,#c6ad76)}
+    .chart-cursor{stroke:var(--carlinko-chart-axis-color,var(--secondary-text-color,#aaa));pointer-events:none;stroke-dasharray:3 3}
+    .chart-tooltip{padding:7px 9px;margin-top:8px;background:var(--carlinko-chart-tooltip-background,var(--secondary-background-color,#80808020));border-radius:8px;font-size:12px;overflow-wrap:anywhere}
+    .chart-legend,.diagnostics,.empty-state{color:var(--secondary-text-color,#aaa);font-size:12px;margin:8px 0 0}
+    .diagnostics[hidden],.empty-state[hidden],[hidden]{display:none}
+    .chart-scroll{overflow-x:auto;padding:3px}
+    .consumption-bar{fill:var(--carlinko-consumption-good-color,var(--success-color,#5aab7a))}
+    .consumption-bar.high{fill:var(--carlinko-consumption-high-color,#be9b5c)}
+    .consumption-bar.unavailable{fill:none;stroke:var(--carlinko-consumption-unavailable-color,var(--disabled-text-color,#8d9093));stroke-dasharray:3 2}
+    .trip-bar{cursor:pointer;outline:none}
+    .trip-bar:focus-visible .bar-hit,.trip-bar[aria-pressed="true"] .bar-hit{stroke:var(--primary-color,#03a9f4);stroke-width:1.5}
+    .bar-hit{fill:transparent}.bar-value{fill:var(--primary-text-color,#eee);font-size:11px}
+  `;
+  const fields={
+    odometer:'Odometer',speed:'Vehicle speed',soc:'Battery SOC',
+    ignition:'Ignition / HV Ready',charging:'Active charging status'
+  };
+  const formatValue=(value,type,config)=>value==null?['—','']:format(value,type,config);
+  const dateLabel=(time,hass,withTime=true)=>{
+    const language=hass.locale?.language||hass.language;
+    const timeZone=hass.config?.time_zone||undefined;
+    const options={timeZone,day:'numeric',month:'short',...(withTime?{year:'numeric',hour:'numeric',minute:'2-digit'}:{})};
+    try{return new Intl.DateTimeFormat(language,options).format(time);}
+    catch{return new Date(time).toISOString().slice(0,withTime?16:10).replace('T',' ');}
+  };
+  const measurement=(value,type,config)=>formatValue(value,type,config).filter(Boolean).join(' ');
+  const speedFactor=config=>config.units==='imperial'?1/MILE:1;
+  const consumptionFactor=config=>config.units==='imperial'?MILE:1;
+  const elapsed=seconds=>{
+    const s=Math.max(0,Math.floor(seconds));
+    return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  };
+
+  function metrics(config,definitions,values,confidence={}){
+    return Object.entries(definitions).filter(([key])=>config.display?.[key]!==false).map(([key,[label,type]])=>{
+      const [value,unit]=formatValue(values[key],type,config);
+      const reduced=confidence[key]==='reduced'&&value!=='—';
+      return `<div class="metric-tile" part="metric-tile"><span class="metric-label" part="metric-label">${esc(config.labels?.[key]||label)}</span>
+        <strong class="metric-value" part="metric-value"${reduced?' title="Reduced confidence"':''}>${reduced?'~':''}${value}</strong>
+        <span class="metric-unit" part="metric-unit">${unit}</span></div>`;
+    }).join('');
+  }
+
+  const consumeValid=trip=>Number.isFinite(trip.consumption)&&trip.consumption>=0&&
+    Number.isFinite(trip.energy)&&trip.energy>=0&&Number.isFinite(trip.distance)&&trip.distance>0;
+  function comparison(trips,count){
+    const rows=trips.filter(trip=>trip.active===false).slice(-count);
+    let total_distance=0,validDistance=0,energy=0,best=null;
+    for(const trip of rows){
+      if(Number.isFinite(trip.distance)&&trip.distance>=0)total_distance+=trip.distance;
+      if(!consumeValid(trip))continue;
+      validDistance+=trip.distance;
+      energy+=trip.energy;
+      best=best===null?trip.consumption:Math.min(best,trip.consumption);
+    }
+    return {rows,total_distance,average:validDistance>0?100*energy/validDistance:null,best};
+  }
+
+  // Downsample each time bucket to its first, last, extrema and gap edges.
+  // If there are more gap edges than the budget can represent, omit that
+  // bucket's interior instead of connecting across an unavailable interval.
+  function compress(points,duration,budget=220){
+    if(points.length<=budget)return points;
+    const buckets=new Map(),count=Math.floor(budget/6);
+    for(const point of points){
+      const key=Math.min(count-1,Math.floor(point.t/Math.max(duration,1)*count));
+      if(!buckets.has(key))buckets.set(key,[]);
+      buckets.get(key).push(point);
+    }
+    return [...buckets.values()].flatMap(bucket=>{
+      const first=bucket[0],last=bucket.at(-1);
+      const gap=bucket.find(point=>point.v===null);
+      if(gap)return [...new Set([first,gap,last])];
+      let min=first,max=first;
+      for(const point of bucket){
+        if(point.v<min.v)min=point;
+        if(point.v>max.v)max=point;
+      }
+      return [...new Set([first,min,max,last])].sort((a,b)=>a.t-b.t);
+    });
+  }
+
+  function samples(rows,kind,trip,config){
+    const points=[];
+    const gap=config.speed_gap_minutes*60;
+    let previous=null;
+    for(const row of rows||[]){
+      if(row.t<trip.start)continue;
+      if(row.t>=trip.end)break;
+      const t=(row.t-trip.start)/1000;
+      const value=stateValue(kind,row,config,row.attributes?.unit_of_measurement);
+      if(previous!==null&&t-previous>gap)points.push({t:previous+gap,v:null,synthetic:true});
+      points.push({t,v:value});
+      previous=t;
+    }
+    return compress(points,(trip.end-trip.start)/1000);
+  }
+
+  function plotPaths(points,x,y,baseline){
+    const segments=[];
+    let segment=[];
+    for(const point of points){
+      if(point.v===null){if(segment.length)segments.push(segment);segment=[];}
+      else segment.push(point);
+    }
+    if(segment.length)segments.push(segment);
+    const line=segments.map(series=>series.map(({t,v},index)=>index
+      ?'H'+x(t)+'V'+y(v):'M'+x(t)+','+y(v)).join('')).join('');
+    const area=segments.map(series=>{
+      const [first]=series,last=series.at(-1);
+      return 'M'+x(first.t)+','+baseline+'V'+y(first.v)+
+        series.slice(1).map(p=>'H'+x(p.t)+'V'+y(p.v)).join('')+'V'+baseline+'Z';
+    }).join('');
+    const dots=segments.filter(series=>series.length===1).map(([p])=>[x(p.t),y(p.v)]);
+    return {line,area,dots};
+  }
+
+  const round=value=>Math.round(value*100)/100;
+  function chartAxes({left,right,top,bottom,maximum,minimum=0,unit,times=[]}){
+    const grid=Array.from({length:5},(_,i)=>{
+      const y=top+(bottom-top)*i/4;
+      const label=Number((minimum+(maximum-minimum)*(4-i)/4).toFixed(1));
+      return `<path class="chart-grid" d="M${left} ${y}H${right}"/><text class="chart-axis" x="${left-5}" y="${y+4}" text-anchor="end">${label}</text>`;
+    }).join('');
+    return grid+`<text class="axis-label" x="${left}" y="${top-7}">${esc(unit)}</text>`+
+      times.map(([x,label])=>`<text class="axis-label" x="${x}" y="${bottom+16}" text-anchor="middle">${esc(label)}</text>`).join('');
+  }
+
+  function renderIfChanged(element,html){
+    if(element.carlinkoMarkup!==html){element.carlinkoMarkup=html;element.innerHTML=html;}
+  }
+
+  function register(tag,title,description,Card,definition){
+    if(!customElements.get(tag))customElements.define(tag,Card);
+    if(!customElements.get(tag+'-editor')){
+      const boolean=(name,label)=>({name,label,selector:{boolean:{}}});
+      const text=(name,label)=>({name,label,selector:{text:{}}});
+      const number=(name,label,min,max,step=1)=>({name,label,selector:{number:{min,max,step,mode:'box'}}});
+      const select=(name,label,options)=>({name,label,selector:{select:{mode:'dropdown',options}}});
+      const schemas={
+        main:[],
+        sources:[{name:'device',label:'Vehicle Device (Optional)',selector:{device:{}}},number('battery_kwh','Usable Battery Capacity (kWh, optional)',1,1000,.1)],
+        settings:[number('history_days','History days',1,30),number('minimum_trip_km','Minimum trip distance (km)',.1,50,.1),number('refresh_minutes','Refresh interval (minutes)',1,60)],
+        charts:definition.options.map(([name,label])=>boolean('show_'+name,label)),
+        appearance:[boolean('show_title','Show Card Title'),text('name','Card Title'),select('units','Display Units',[{value:'metric',label:'Metric'},{value:'imperial',label:'Imperial'}]),
+          ...Object.entries(definition.metrics).flatMap(([key,[label]])=>[boolean('show_'+key,'Show '+label),text('label_'+key,label+' label')])],
+        overrides:REQUIRED.map(name=>({name:'entity_'+name,label:fields[name],selector:{entity:{}}}))
+      };
+      if(definition.recent)schemas.charts.unshift(number('recent_trip_count','Number of recent trips',1,30));
+      class Editor extends tripCardEditor.Base{
+        get defaultTitle(){return definition.title;}
+        get editorSchema(){return schemas;}
+        get editorSections(){return [
+          ['sources','Vehicle and Data Sources',true],['settings','Trip Settings'],
+          ['charts','Chart Display'],['appearance','Appearance'],['overrides','Sensor Overrides']
+        ];}
+        mergeEditorValues(group,before,after){
+          const next={...this._c};
+          for(const {name} of schemas[group]){
+            const value=after[name];
+            if(before[name]===value)continue;
+            if(name==='device')delete next.device_id;
+            const bucket=name.startsWith('entity_')?'entities':name.startsWith('label_')?'labels':
+              name.startsWith('show_')&&name!=='show_title'?'display':null;
+            const empty=value===undefined||value===null||value==='';
+            if(bucket){
+              const key=name.slice(name.indexOf('_')+1);
+              next[bucket]={...next[bucket]};
+              if(empty)delete next[bucket][key];else next[bucket][key]=value;
+              if(!Object.keys(next[bucket]).length)delete next[bucket];
+            }else if(empty)delete next[name];else next[name]=value;
+          }
+          return next;
+        }
+      }
+      customElements.define(tag+'-editor',Editor);
+    }
+    const cards=window.customCards=window.customCards||[];
+    if(!cards.some(card=>card.type===tag))cards.push({type:tag,name:title,description,preview:true});
+  }
+
+  class GraphCard extends HTMLElement{
+    constructor(){
+      super();
+      this.attachShadow({mode:'open'});
+      this.generation=0;
+      this.nextFetch=0;
+      this.visible=true;
+    }
+    static getStubConfig(){return {};}
+    getCardSize(){return 6;}
+    getGridOptions(){return {columns:12,min_columns:6};}
+    setConfig(input){
+      if(!input||typeof input!=='object')throw Error('Invalid CarLinko trip graph configuration');
+      const config=cfg(input);
+      const reconstruction=Object.fromEntries(Object.entries(config).filter(([key])=>
+        !['name','show_title','labels','display','units','recent_trip_count','type'].includes(key)).sort());
+      const signature=JSON.stringify(reconstruction);
+      if(signature!==this.configSignature){
+        this.configSignature=signature;
+        this.reset();
+      }
+      this.config=config;
+      this.update();
+    }
+    connectedCallback(){
+      if(!this.elements)this.init();
+      if(typeof IntersectionObserver!=='undefined'){
+        this.observer=new IntersectionObserver(([entry])=>{
+          this.visible=entry.isIntersecting;
+          if(this.visible)this.refresh();
+        });
+        this.observer.observe(this);
+      }
+      this.timer=setInterval(()=>this.refresh(),30000);
+      this.update();
+    }
+    disconnectedCallback(){
+      this.observer?.disconnect();
+      clearInterval(this.timer);
+      this.generation++;
+      this.loading=false;
+      this.nextFetch=0;
+    }
+    set hass(hass){this._hass=hass;this.update();}
+    reset(){
+      this.generation++;
+      this.result=null;
+      this.nextFetch=0;
+      this.loading=false;
+      this.error='';
+    }
+    update(){
+      if(!this.config||!this._hass||!this.elements)return;
+      const resolved=choose(this.config,this._hass);
+      const identity=tripHistory.identity(resolved),connection=tripHistory.connection(this._hass);
+      if(identity!==this.identity||connection!==this.connection){
+        this.reset();
+        this.identity=identity;
+        this.connection=connection;
+        this.resetSelection?.();
+      }
+      this.entities=resolved.out;
+      this.missing=REQUIRED.filter(key=>!this.entities[key]);
+      this.render();
+      this.refresh();
+    }
+    init(){
+      this.shadowRoot.innerHTML=`<style>${css}</style>
+        <ha-card class="${this.cardClass}" part="card">
+          <header class="card-header" part="header"><h2 class="card-title" part="title"></h2>
+            <button class="history-refresh" aria-label="Refresh Recorder history" title="Refresh Recorder history">↻</button></header>
+          <p class="diagnostics" part="diagnostics" role="status" hidden></p>
+          <div class="card-content" part="content">${this.content}</div>
+        </ha-card>`;
+      const find=selector=>this.shadowRoot.querySelector(selector);
+      this.elements={title:find('.card-title'),refresh:find('.history-refresh'),status:find('.diagnostics'),body:find('.card-content')};
+      this.elements.refresh.addEventListener('click',()=>this.refresh(true));
+      this.bind(find);
+    }
+    render(){
+      const {title,refresh,status}=this.elements;
+      title.hidden=this.config.show_title===false;
+      if(title.textContent!==(this.config.name||this.defaultTitle))title.textContent=this.config.name||this.defaultTitle;
+      refresh.setAttribute('aria-disabled',String(Boolean(this.loading||this.missing?.length)));
+      const message=this.missing?.length?'Select '+this.missing.map(key=>fields[key]).join(', ')+' in the card editor.':
+        this.error||(this.loading&&!this.result?'Loading Recorder history…':'');
+      if(status.textContent!==message)status.textContent=message;
+      status.hidden=!message;
+      this.renderData();
+    }
+    async refresh(force=false){
+      if(!this.isConnected||!this.config||!this._hass||!this.entities||this.missing.length||this.loading||
+        (!force&&(!this.visible||document.hidden||Date.now()<this.nextFetch)))return;
+      const token=++this.generation;
+      const {config,entities,identity}=this;
+      this.nextFetch=Date.now()+config.refresh_minutes*60000;
+      this.loading=true;
+      this.error='';
+      this.render();
+      try{
+        const result=await tripHistory.load(this._hass,identity,entities,config,force);
+        if(token!==this.generation)return;
+        this.result=result;
+        if(REQUIRED.some(key=>!result.history[entities[key]]?.length))this.error='One or more selected sensors have no Recorder history.';
+      }catch(error){
+        if(token===this.generation)this.error='Unable to read Recorder history. '+(error?.message||'');
+      }finally{
+        if(token===this.generation){this.loading=false;this.render();}
+      }
+    }
+  }
+
+  return {GraphCard,register,metrics,dateLabel,measurement,elapsed,speedFactor,consumptionFactor,
+    consumeValid,comparison,samples,plotPaths,round,chartAxes,renderIfChanged};
+})();

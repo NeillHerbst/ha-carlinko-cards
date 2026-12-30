@@ -24,3 +24,8 @@ Exercise both single-device and multiple-device configurations. Confirm that cle
 Maintainers update the package version and changelog, rebuild and validate, then push the validated commit and matching semantic version tag once redistribution is cleared. Tags such as `v0.2.0-rc1` publish a GitHub pre-release using the matching changelog section. Stable tags create a draft for review. Check the release asset and complete a Marketplace custom repository smoke test before considering catalogue submission.
 
 See the [vehicle pack guide](docs/vehicle-packs.md) for adding model assets, paint masks and fallbacks.
+
+
+## Recorder and trip graphs
+
+Keep trip boundaries in `src/trip-engine.js`. All trip cards share entity resolution and the connection-scoped Recorder cache in `src/trip-history.js`. Use matching reconstruction settings when checking the table and graph cards. Test missing telemetry with synthetic fixtures and run `node scripts/check-trip-graphs.cjs` with Playwright and Chromium available. The [styling guide](docs/trip-graph-styling.md) documents the public theme variables and selectors.

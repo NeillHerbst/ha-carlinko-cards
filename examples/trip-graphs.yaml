@@ -1,0 +1,26 @@
+# Replace sensor IDs and usable capacity with the values from your vehicle.
+# All three trip cards share Recorder results with matching settings.
+type: vertical-stack
+cards:
+  - type: custom:carlinko-trip-analysis-card
+    name: Trip Analysis
+    battery_kwh: 56
+    entities:
+      odometer: sensor.family_ev_odometer
+      speed: sensor.family_ev_speed
+      soc: sensor.family_ev_battery_soc
+      ignition: binary_sensor.family_ev_hv_ready
+      charging: binary_sensor.family_ev_active_charging
+    display:
+      battery_graph: true
+  - type: custom:carlinko-trip-consumption-card
+    battery_kwh: 56
+    recent_trip_count: 7
+    entities:
+      odometer: sensor.family_ev_odometer
+      speed: sensor.family_ev_speed
+      soc: sensor.family_ev_battery_soc
+      ignition: binary_sensor.family_ev_hv_ready
+      charging: binary_sensor.family_ev_active_charging
+    labels:
+      total_distance: Total Distance

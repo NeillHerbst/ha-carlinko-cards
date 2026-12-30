@@ -30,9 +30,10 @@ test('individual card registrations and repeated bundle loads register each card
     if (legacyFirst) for (const name of names) runInContext(withPacks(read('src/' + name + '.js')), context);
     runInContext(bundle, context);
     runInContext(bundle, context);
-    assert.equal(elements.size, 6);
-    assert.deepEqual(Array.from(context.window.customCards, row => row.type), names);
-    for (const name of names) assert.equal(elements.get(name).getConfigElement().tag, name + '-editor');
+    const allCards = [...names, 'carlinko-trip-analysis-card', 'carlinko-trip-consumption-card'];
+    assert.equal(elements.size, 10);
+    assert.deepEqual(Array.from(context.window.customCards, row => row.type), allCards);
+    for (const name of allCards) assert.equal(elements.get(name).getConfigElement().tag, name + '-editor');
   }
 });
 test('HACS manifest names the only distribution file and original embedded WebPs survive', () => {
@@ -260,7 +261,7 @@ test('picker names and Vehicle Card external range, image priority and consumpti
   const { elements, context } = runtime();
   runInContext(bundle, context);
   assert.deepEqual(Array.from(context.window.customCards, x => x.name),
-    ['CarLinko Vehicle Card','CarLinko Vehicle Condition Card','CarLinko Trips Card']);
+    ['CarLinko Vehicle Card','CarLinko Vehicle Condition Card','CarLinko Trips Card', 'CarLinko Trip Analysis Card', 'CarLinko Trip Consumption Comparison Card']);
   const card = new (elements.get(names[0]))();
   const states = {
     'sensor.alt': { state:'183', attributes:{unit_of_measurement:'km'} },
@@ -564,3 +565,29 @@ test('Trips keeps drives that follow any ha-carlinko charging state', () => {
   // Without a known parked state the start of the drive is unknown.
   assert.equal(drive([[0, 'charging'], [600, 'idle']], [[0, 'on'], [1200, 'off']]).length, 0);
 });
+
+for (const [name,title] of [['carlinko-trip-analysis-card','Trip Analysis'],
+  ['carlinko-trip-consumption-card','Trip Consumption']]) {
+  test(name+' editor persists a discovered device, manual overrides and graph options', async () => {
+    const hass=vehicleRegistry('one');
+    const { editor, events, field, edit, controls }=editorFixture(name,{},hass);
+    await Promise.resolve();
+    assert.equal(events[0].device,'one');
+    assert.equal(field('entity_soc').data.entity_soc,'sensor.one_soc');
+    assert.match(field('entity_soc').schema.find(field=>field.name==='entity_soc').label,/Auto/);
+    assert.equal(field('name').data.name,title);
+    edit('entity_soc','sensor.manual_soc');
+    assert.equal(events.at(-1).entities.soc,'sensor.manual_soc');
+    assert.match(field('entity_soc').schema.find(field=>field.name==='entity_soc').label,/Manual/);
+    edit('name','Family journeys');
+    const chart=name.includes('analysis')?'show_battery_graph':'show_average_line';
+    edit(chart,false);
+    assert.equal(events.at(-1).display[chart.slice(5)],false);
+    controls.get('[data-restore]').onclick();
+    assert.equal(events.at(-1).entities,undefined);
+    assert.equal(events.at(-1).device,'one');
+    assert.equal(events.at(-1).name,'Family journeys');
+    editor.setConfig(events.at(-1));
+    assert.equal(field(chart).data[chart],false);
+  });
+}
