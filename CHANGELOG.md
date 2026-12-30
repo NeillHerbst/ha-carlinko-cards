@@ -14,6 +14,10 @@
 
 ### Fixed
 
+- The shared trip cursor follows supported plotted steps and marks both available intersections.
+- Trip Consumption shows details only after deliberate selection and clears them after 10 seconds. Its chart labels and weighted-average legend are easier to scan.
+- Native card editors use consistent spacing. Graph label fields show their defaults without saving them as overrides.
+
 - Trip graphs include accepted near-simultaneous end readings and preserve their recorded offsets in the cursor.
 - The shared trip engine can recover drives when charging status clears late and fresh movement confirms the trip within six minutes. Recovered timing has reduced confidence and ambiguous SOC leaves consumption unavailable.
 

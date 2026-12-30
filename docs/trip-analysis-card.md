@@ -8,7 +8,7 @@ Speed and battery SOC share an elapsed-time axis. The SOC axis uses the recorded
 - **Battery SOC** holds the last recorded state until Recorder reports a change. A valid earlier state can cover trip start. Constant SOC can appear as a horizontal line even when Recorder logs no new SOC during the drive. Explicit unknown or unavailable states break the trace. State-change history alone cannot tell whether an unchanged sensor has stopped reporting.
 - **Trip boundaries** use the same acquisitions as the summary. The engine groups distinct sensor updates up to 250 ms apart and stops the group at the next transition of an already seen sensor. The graph shows accepted end readings at the end tick and the cursor reports their original offset in milliseconds. A charging acquisition is excluded. The Start legend labels any pre-drive SOC baseline that differs from the first recorded step. An SOC reading accepted through the separate late-update window is labelled as reported after the trip and appears only in the summary.
 
-The cursor only reports values observed at its timestamp. An em dash for one series means it has no recorded value there, even if the plotted SOC step holds the previous state.
+The shared cursor moves continuously with the pointer or touch. It shows each series’ last supported step at that elapsed time. A dot marks each available intersection. The cursor uses the plotted samples, including downsampled steps and valid starting baselines. A dash and a hidden marker indicate a gap or an unsupported interval.
 
 Move the pointer or tap to inspect a reading. With either chart focused, use **Left**, **Right**, **Home** and **End**. **Escape** clears the cursor. The selector, summary and graphs follow the same trip.
 

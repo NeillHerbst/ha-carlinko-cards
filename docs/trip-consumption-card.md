@@ -1,6 +1,6 @@
 # CarLinko Trip Consumption Comparison Card
 
-Install the shared bundle through [Home Assistant Marketplace](../README.md#installation) and add **CarLinko Trip Consumption Comparison Card**. Bars run from oldest to newest. Hover, tap, or focus a bar for trip start time, distance, consumption, duration and average speed. Left and right arrow keys move between focused bars.
+Install the shared bundle through [Home Assistant Marketplace](../README.md#installation) and add **CarLinko Trip Consumption Comparison Card**. Bars run from oldest to newest. Select a bar to see trip start time, distance, consumption, duration and average speed. Use a click, tap, or Enter or Space while the bar is focused. Left and right arrow keys move focus. Details disappear after 10 seconds. Select the same bar again, click outside the chart, or press Escape to dismiss them sooner.
 
 Consumption figures estimate driving energy from SOC drop and configured usable battery capacity.
 
@@ -8,7 +8,7 @@ Consumption figures estimate driving energy from SOC drop and configured usable 
 - **Best Trip** is the lowest valid consumption among the displayed completed trips.
 - **Total Distance** includes every displayed completed trip, including those with unavailable consumption.
 
-Green bars meet or beat the distance-weighted average. Amber bars are above it. A dashed grey marker represents unavailable consumption. A wide chart scrolls horizontally to keep dates and distances readable.
+Green bars meet or beat the distance-weighted average. Amber bars are above it. A dashed grey bar and its accessible description identify unavailable consumption. The **Weighted Average** legend appears when a valid reference line is visible. A wide chart scrolls horizontally to keep dates and distances readable.
 
 ```yaml
 type: custom:carlinko-trip-consumption-card

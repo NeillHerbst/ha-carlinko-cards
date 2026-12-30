@@ -122,7 +122,7 @@ A plain value means no reliability issue was detected, `~` means reduced confide
 
 ## Trip graphs available on this branch
 
-The v0.3.0 development preview adds two cards. **Trip Analysis** lets you select a completed trip and inspect elapsed speed and stepped battery SOC. **Trip Consumption Comparison** charts recent completed trips with an estimated distance-weighted average, best trip and total distance. Both editors expose the Trips Card’s advanced reconstruction settings.
+The v0.3.0 development preview adds two cards. **Trip Analysis** lets you select a completed trip and inspect supported speed and SOC steps together with a shared cursor. **Trip Consumption Comparison** charts recent completed trips with an estimated distance-weighted average, best trip and total distance. Select a bar to show trip details for up to 10 seconds. Both editors expose the Trips Card’s advanced reconstruction settings.
 
 <table>
   <tr>
@@ -134,9 +134,15 @@ The v0.3.0 development preview adds two cards. **Trip Analysis** lets you select
 
 <table>
   <tr>
-    <td valign="top" width="33%"><img src="docs/screenshots/trip-consumption.webp" width="100%" alt="Synthetic trip consumption comparison with a weighted average reference line"></td>
-    <td valign="top" width="33%"><img src="docs/screenshots/trip-analysis-editor.webp" width="100%" alt="Trip Analysis visual editor with advanced reconstruction controls"></td>
-    <td valign="top" width="33%"><img src="docs/screenshots/trip-consumption-editor.webp" width="100%" alt="Trip Consumption visual editor with comparison options"></td>
+    <td valign="top" width="50%"><img src="docs/screenshots/trip-consumption.webp" width="100%" alt="Synthetic trip comparison in its default state"></td>
+    <td valign="top" width="50%"><img src="docs/screenshots/trip-consumption-selected.webp" width="100%" alt="Synthetic trip comparison with a temporarily selected bar and its details"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td valign="top" width="50%"><img src="docs/screenshots/trip-analysis-editor.webp" width="100%" alt="Trip Analysis Appearance editor with related switches and default labels"></td>
+    <td valign="top" width="50%"><img src="docs/screenshots/trip-consumption-editor.webp" width="100%" alt="Trip Consumption Appearance editor including the Total Distance label"></td>
   </tr>
 </table>
 

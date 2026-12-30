@@ -22,6 +22,8 @@ Host-level selectors can use `::part()` with `card`, `header`, `title`, `content
 
 Metric tiles also expose stable classes and matching shadow parts. Target `.metric-distance`, `.metric-consumption`, `.metric-duration`, `.metric-average-speed`, `.metric-average`, `.metric-best-trip` and `.metric-total-distance` independently of tile labels or visibility. The summary groups use `.trip-analysis-metrics` and `.trip-consumption-metrics` with matching parts. Use `.speed-section`, `.soc-section`, or `.consumption-section` and their corresponding parts for individual chart sections. The `previous-trip`, `next-trip`, and `trip-list` parts target the trip controls.
 
+The analysis intersections expose `.speed-cursor-marker` and `.soc-cursor-marker` as classes and shadow parts. They inherit the existing speed and SOC colour variables. The comparison chart exposes `.trip-date-label` and `.trip-distance-label` for its two label rows, and `.weighted-average-legend` and `.weighted-average-sample` as classes and parts. Use `.trip-bar[aria-pressed="true"] .bar-hit` to style a temporarily selected bar.
+
 ## Native theme example
 
 Define theme properties under Home Assistant's `frontend.themes` and select the theme for your dashboard or profile.
