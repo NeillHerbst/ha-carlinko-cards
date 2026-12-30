@@ -20,6 +20,8 @@ Analysis also exposes `.trip-selector`, `.trip-navigation`, `.speed-chart`, `.sp
 
 Host-level selectors can use `::part()` with `card`, `header`, `title`, `content`, `trip-selector`, `metrics`, `metric-tile`, `metric-label`, `metric-value`, `metric-unit`, `speed-chart`, `soc-chart`, `consumption-chart`, `chart-tooltip` and `diagnostics` where present. Class selectors apply inside the shadow root.
 
+Metric tiles also expose stable classes and matching shadow parts. Target `.metric-distance`, `.metric-consumption`, `.metric-duration`, `.metric-average-speed`, `.metric-average`, `.metric-best-trip` and `.metric-total-distance` independently of tile labels or visibility. The summary groups use `.trip-analysis-metrics` and `.trip-consumption-metrics` with matching parts. Use `.speed-section`, `.soc-section`, or `.consumption-section` and their corresponding parts for individual chart sections. The `previous-trip`, `next-trip`, and `trip-list` parts target the trip controls.
+
 ## Native theme example
 
 Define theme properties under Home Assistant's `frontend.themes` and select the theme for your dashboard or profile.
@@ -49,8 +51,11 @@ card_mod:
       --carlinko-consumption-high-color: #d3ad62;
       --carlinko-card-padding: 12px;
     }
-    .metric-value {
-      font-variant-numeric: tabular-nums;
+    .metric-total-distance .metric-value {
+      color: var(--primary-color);
+    }
+    .consumption-section .average-line {
+      stroke-width: 2;
     }
 ```
 

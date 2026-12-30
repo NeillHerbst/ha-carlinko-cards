@@ -122,18 +122,23 @@ A plain value means no reliability issue was detected, `~` means reduced confide
 
 ## Trip graphs available on this branch
 
-The v0.3.0 development preview adds two cards. **Trip Analysis** lets you select a completed trip and inspect elapsed speed and stepped battery SOC. **Trip Consumption Comparison** charts recent completed trips with a distance-weighted average, best trip and total distance.
+The v0.3.0 development preview adds two cards. **Trip Analysis** lets you select a completed trip and inspect elapsed speed and stepped battery SOC. **Trip Consumption Comparison** charts recent completed trips with an estimated distance-weighted average, best trip and total distance. Both editors expose the Trips Card’s advanced reconstruction settings.
 
-<p align="center">
-  <img src="docs/screenshots/trip-analysis.webp" width="32%" alt="Synthetic trip analysis with speed and battery graphs">
-  <img src="docs/screenshots/trip-consumption.webp" width="32%" alt="Synthetic trip consumption comparison with a weighted average reference line">
-  <img src="docs/screenshots/trip-analysis-styled.webp" width="32%" alt="Trip Analysis with customised chart colours and metric labels">
-</p>
+<table>
+  <tr>
+    <td valign="top" width="33%"><img src="docs/screenshots/trip-analysis.webp" width="100%" alt="Synthetic trip analysis with supported start and end readings"></td>
+    <td valign="top" width="33%"><img src="docs/screenshots/trip-analysis-unavailable.webp" width="100%" alt="Synthetic trip analysis with explicit unavailable speed and SOC gaps"></td>
+    <td valign="top" width="33%"><img src="docs/screenshots/trip-analysis-styled.webp" width="100%" alt="Trip Analysis with customised chart colours and metric labels"></td>
+  </tr>
+</table>
 
-<p align="center">
-  <img src="docs/screenshots/trip-analysis-editor.webp" width="32%" alt="Trip Analysis visual editor with chart display options">
-  <img src="docs/screenshots/trip-consumption-editor.webp" width="32%" alt="Trip Consumption visual editor with comparison options">
-</p>
+<table>
+  <tr>
+    <td valign="top" width="33%"><img src="docs/screenshots/trip-consumption.webp" width="100%" alt="Synthetic trip consumption comparison with a weighted average reference line"></td>
+    <td valign="top" width="33%"><img src="docs/screenshots/trip-analysis-editor.webp" width="100%" alt="Trip Analysis visual editor with advanced reconstruction controls"></td>
+    <td valign="top" width="33%"><img src="docs/screenshots/trip-consumption-editor.webp" width="100%" alt="Trip Consumption visual editor with comparison options"></td>
+  </tr>
+</table>
 
 [Trip Analysis guide](docs/trip-analysis-card.md) · [Consumption Comparison guide](docs/trip-consumption-card.md) · [Example dashboard](examples/trip-graphs.yaml) · [Styling and Card-mod](docs/trip-graph-styling.md)
 

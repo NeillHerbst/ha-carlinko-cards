@@ -19,4 +19,4 @@ Run `node scripts/check-j5-paint.cjs` to check panel coverage, protected details
 
 ## Trip graphs
 
-Run `TRIP_GRAPH_SCREENSHOTS=docs/screenshots node scripts/check-trip-graphs.cjs` to capture the graph cards with synthetic data. The script also checks shared requests, trip navigation, focus, styling and layout in Chromium. The editor screenshots use the genuine Home Assistant 20261223.0 components and dark-theme styles with synthetic device data. All graph and editor previews use the same 420 × 700 CSS pixel canvas at 2× resolution.
+Run `TRIP_GRAPH_SCREENSHOTS=docs/screenshots node scripts/check-trip-graphs.cjs` to capture the graph cards with synthetic data. The script also checks shared requests, trip navigation, focus, styling and layout in Chromium. The editor screenshots use the genuine Home Assistant 20261223.0 components and dark-theme styles with synthetic device data. All graph and editor previews use a 420 CSS pixel card width at 2× resolution. The three Analysis captures share a canvas. The comparison and editor captures use shorter frames where the content allows. The README top-aligns the images.

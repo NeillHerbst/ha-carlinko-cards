@@ -1,8 +1,14 @@
 # CarLinko Trip Analysis Card
 
-Choose **CarLinko Trip Analysis Card** in the dashboard editor after installing the shared bundle through [Home Assistant Marketplace](../README.md#installation). The card opens on the latest completed trip. Use the arrows or the timestamp menu to choose an older trip.
+Choose **CarLinko Trip Analysis Card** in the dashboard editor after installing the shared bundle through [Home Assistant Marketplace](../README.md#installation). The card follows the latest completed trip until you choose an older one. If Recorder no longer covers the selected trip, the card returns to the latest.
 
-Speed and battery SOC share an elapsed-time axis. The SOC axis uses the recorded charge range for the selected trip. The graphs use recorded states. Breaks indicate unavailable readings or intervals longer than the configured speed gap. A point tooltip shows recorded values at that timestamp, so one trace may show a dash while the other has a reading. The SOC endpoints use the same boundaries and accepted late readings as the trip summary. SOC values retain the sensor's recorded precision.
+Speed and battery SOC share an elapsed-time axis. The SOC axis uses the recorded charge range for the selected trip.
+
+- **Speed** uses a recent baseline reading when available, includes recorded zero speed, and breaks the trace when readings are unavailable or too far apart. It preserves peaks when reducing dense data for display.
+- **Battery SOC** holds the last recorded state until Recorder reports a change. A valid earlier state can cover trip start. Constant SOC can appear as a horizontal line even when Recorder logs no new SOC during the drive. Explicit unknown or unavailable states break the trace. State-change history alone cannot tell whether an unchanged sensor has stopped reporting.
+- **Trip boundaries** include suitable readings at the end timestamp. SOC captured as charging starts is excluded. The Start and End legend uses the reconstructed trip summary. If the engine accepts a late end reading, the legend labels it as reported after the trip. The trace and cursor stay on the recorded timeline.
+
+The cursor only reports values observed at its timestamp. An em dash for one series means it has no recorded value there, even if the plotted SOC step holds the previous state.
 
 Move the pointer or tap to inspect a reading. With either chart focused, use **Left**, **Right**, **Home** and **End**. **Escape** clears the cursor. The selector, summary and graphs follow the same trip.
 
@@ -20,7 +26,7 @@ labels:
 
 ## Settings
 
-Use **Vehicle and Data Sources** to pick a CarLinko device and set optional usable battery capacity. **Sensor Overrides** shows the selection for each input and distinguishes automatic from manual mappings. Ignition/HV Ready and active charging status are required, as are odometer, speed and traction battery SOC. Distance, duration and average speed still work without configured capacity. Consumption displays as an em dash when it cannot be estimated.
+Use **Vehicle and Data Sources** to pick a CarLinko device and set optional usable battery capacity. **Sensor Overrides** shows the selection for each input and distinguishes automatic from manual mappings. Ignition/HV Ready and active charging status are required, as are odometer, speed and traction battery SOC. Distance, duration and average speed still work without configured capacity. Consumption is estimated from SOC change, usable capacity and distance. It displays as an em dash when those inputs are insufficient.
 
 | Configuration | Default | Purpose |
 | --- | --- | --- |
@@ -33,4 +39,10 @@ Use **Vehicle and Data Sources** to pick a CarLinko device and set optional usab
 | `display.distance`, `display.consumption`, `display.duration`, `display.avg_speed` | true | Show individual summary tiles |
 | `labels.distance`, `labels.consumption`, `labels.duration`, `labels.avg_speed` | Built-in metric names | Rename summary tiles |
 
-Use the same reconstruction settings as the [Trips Card](trips-card.md#configuration-reference) to compare the same reconstructed journeys. All three trip cards share Recorder requests and reconstruction results for matching settings. For very dense histories, shorten the history period if the cache reaches its reading limit. See the [styling guide](trip-graph-styling.md) for theme variables and Card-mod examples.
+### Advanced Reconstruction Settings
+
+This collapsed editor group exposes the same controls and defaults as the Trips Card. Set **Maximum speed interval for moving-time estimate** and **Late odometer update allowance** to adjust timing. Use **Odometer fallback unit** and **Speed fallback unit** when the recorded entities omit their units. Use the four comma-separated **Ignition** and **Charging** active and inactive fields for integrations with different state names.
+
+Use the same reconstruction settings as the [Trips Card](trips-card.md#configuration-reference) to compare the same reconstructed journeys. All three trip cards share Recorder requests and reconstruction results for matching settings. A completed trip can gain distance or change its consumption when delayed readings arrive inside the acceptance window. If charging still reads active when ignition turns on and clears later, the current engine may miss the drive. Recorder retention can also cut off required history, including the parked state before departure. See the [shared finalisation discussion](https://github.com/NeillHerbst/ha-carlinko-cards/issues/3).
+
+For very dense histories, shorten the history period if the cache reaches its reading limit. See the [styling guide](trip-graph-styling.md) for theme variables and Card-mod examples.

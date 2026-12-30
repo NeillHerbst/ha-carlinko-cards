@@ -14,6 +14,9 @@
 
 ### Fixed
 
+- Trip Analysis holds the Recorder SOC state across sparse updates, preserves unavailable intervals and includes supported start and end readings. Accepted late SOC appears in the summary with a timing note.
+- Both trip graph editors expose advanced reconstruction settings. Consumption estimates are labelled and summary tiles have stable metric-specific styling hooks.
+
 - The Condition Card discovers the ha-carlinko 12 V battery sensor.
 - The Trips Card discovers the ha-carlinko battery sensor from its translation key, so renamed or translated entity IDs work.
 - The Trips Card recognises the `charge_complete`, `charge_canceled`, `stop_charging` and `hot_charging` states, and keeps trips that start in the same update that ends a charge.
