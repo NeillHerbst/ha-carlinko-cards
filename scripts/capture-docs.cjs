@@ -62,6 +62,7 @@ async function render(page, kind, variant) {
         add('door_' + position, warnings && index === 0 ? 'on' : 'off', null, 'binary_sensor');
         add('window_' + position, warnings && index === 3 ? 'on' : 'off', null, 'binary_sensor');
       }
+      if (variant === 'warnings') add('sunroof', 'open', null, 'cover');
       add('boot', warnings ? 'on' : 'off', null, 'binary_sensor');
       add('lock', warnings ? 'unlocked' : 'locked', null, 'lock');
       add('voltage', warnings ? 11.7 : 12.6, 'V');
@@ -127,7 +128,7 @@ async function render(page, kind, variant) {
       condition: {day:'Window Open', night:'Front Left', studio:'Front Left', custom:'Front Left'}
     } : {
       car: { home: 'Door Open', 'away-night': 'Parked · Away', ac: 'Range Added', idle: 'Plugged In · Not Charging', dc: 'Charging · DC', driving: 'On the Road', purple: 'Parked', blue: 'Parked', custom: 'Parked' },
-      condition: { day: 'Front Left', night: 'Front Left', studio: 'Front Left', custom: 'Front Left', warnings: 'Window Open' },
+      condition: { day: 'Front Left', night: 'Front Left', studio: 'Front Left', custom: 'Front Left', warnings: 'Sunroof Open' },
       trips: { completed: 'Completed', current: 'In Progress', reduced: '~' }
     };
     for (const [kind, variants] of Object.entries(groups)) {

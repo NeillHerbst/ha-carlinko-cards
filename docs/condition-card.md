@@ -29,7 +29,7 @@ Under `entities`, use `lock`, `boot`, `sunroof`, `climate`, `location`, `voltage
 
 Cars with indirect tyre monitoring show a status for each wheel. Discovery uses it when no pressure entity is available, or map `tyre_state_front_left`, `tyre_state_front_right`, `tyre_state_rear_left` and `tyre_state_rear_right`. Recognised states are `normal`, `insufficient`, `incompatible` and `under_inflated`. The status follows the `pressure` display setting.
 
-Under `display`, choose `always`, `warnings` or `hidden` for `pressure`, `temperature`, `doors`, `windows`, `sunroof`, `lock`, `boot`, `climate`, `voltage` or `diagnostics`. Climate defaults to `warnings`, and all other groups default to `always`. The sunroof appears only when a sunroof entity is found or configured. Position markers appear only for open conditions and respect their group's hidden setting.
+Under `display`, choose `always`, `warnings` or `hidden` for `pressure`, `temperature`, `doors`, `windows`, `sunroof`, `lock`, `boot`, `climate`, `voltage` or `diagnostics`. Climate defaults to `warnings`, and all other groups default to `always`. The sunroof appears only when a sunroof entity is found or configured. Map it under **Window Sensors → Sunroof** or set `entities.sunroof`. `display.sunroof: always` includes closed and unknown status, `warnings` shows only an open warning, and `hidden` hides the status and marker. Opening, closing and ajar states count as open. Position markers appear only for open conditions and respect their group's hidden setting.
 
 Thresholds are optional and use canonical units even when the display uses other units.
 
@@ -55,7 +55,9 @@ thresholds:
 display:
   doors: warnings
   windows: warnings
+  sunroof: warnings
 entities:
+  sunroof: cover.family_ev_sunroof
   pressure_front_left: sensor.example_front_left_pressure
   voltage: sensor.example_aux_voltage
 ```

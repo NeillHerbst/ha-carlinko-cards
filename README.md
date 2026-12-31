@@ -2,12 +2,12 @@
 
 CarLinko Cards is a Marketplace-compatible collection of five independent dashboard cards. Install the collection as one resource through Home Assistant Marketplace (formerly HACS). Check EV range and charging, monitor tyres and doors, or reconstruct recent trips from Recorder history. Connect CarLinko or map compatible sensors from another vehicle integration.
 
-**[v0.2.0-rc2](CHANGELOG.md#v020-rc2)** includes Jaecoo J5 EV artwork alongside the Chery Q EV. [View the pre-release](https://github.com/NeillHerbst/ha-carlinko-cards/releases/tag/v0.2.0-rc2) or stay on **v0.1.1** for the stable version.
+**[v0.2.0-rc3](CHANGELOG.md#v020-rc3)** adds OMODA E5 artwork, two trip graph cards and sunroof monitoring. The latest stable release is **[v0.1.1](https://github.com/NeillHerbst/ha-carlinko-cards/releases/tag/v0.1.1)**.
 
 [![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NeillHerbst&repository=ha-carlinko-cards&category=plugin)
 [![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
 
-[Vehicle](#carlinko-vehicle-card) · [Condition](#carlinko-vehicle-condition-card) · [Trips](#carlinko-trips-card) · [Trip graphs](#trip-graphs-available-on-this-branch)<!-- ha-marketplace:exclude-start --> · [Install](#installation)<!-- ha-marketplace:exclude-end --> · [Examples](#configuration) · [Supported vehicles](#supported-vehicles) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
+[Vehicle](#carlinko-vehicle-card) · [Condition](#carlinko-vehicle-condition-card) · [Trips](#carlinko-trips-card) · [Trip graphs](#trip-graphs)<!-- ha-marketplace:exclude-start --> · [Install](#installation)<!-- ha-marketplace:exclude-end --> · [Examples](#configuration) · [Supported vehicles](#supported-vehicles) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
 
 <p align="center">
   <img src="docs/screenshots/car-home.webp" width="32%" alt="Daytime at home with range, consumption and warning">
@@ -43,9 +43,9 @@ For another vehicle, use [your own Vehicle Card images](#using-your-own-vehicle-
   <br><em>Jaecoo J5 EV · Home by day, AC charging at night and custom blue in the studio</em>
 </p>
 
-### OMODA E5 preview
+### OMODA E5
 
-Select **OMODA E5** under **Vehicle Appearance** in both cards. This pack is in development for v0.2.0.
+Select **OMODA E5** under **Vehicle Appearance** in both cards. Its built-in artwork is available in RC3.
 
 <p align="center">
   <img src="docs/screenshots/e5-car-home.webp" width="32%" alt="OMODA E5 Parked at home by day">
@@ -111,7 +111,7 @@ All three models offer a studio view and a driveway that follows daylight or sta
 
 <p align="center">
   <img src="docs/screenshots/condition-custom.webp" width="32%" alt="Studio view with custom blue paint">
-  <img src="docs/screenshots/condition-warnings.webp" width="32%" alt="Open door and window markers, low pressure, boot and voltage warnings">
+  <img src="docs/screenshots/condition-warnings.webp" width="32%" alt="Open door, window and sunroof markers, low pressure, boot and voltage warnings">
   <img src="docs/screenshots/j5-condition-day.webp" width="32%" alt="Jaecoo J5 EV with position-specific door and window warnings">
   <br><em>Custom Chery Q paint · Chery Q warnings · J5 warnings</em>
 </p>
@@ -139,9 +139,9 @@ A plain value means no reliability issue was detected, `~` means reduced confide
 
 [Trips settings and reconstruction details](docs/trips-card.md)
 
-## Trip graphs available on this branch
+## Trip graphs
 
-The v0.3.0 development preview adds two cards. **Trip Analysis** lets you select a completed trip and inspect supported speed and SOC steps together with a shared cursor. **Trip Consumption Comparison** charts recent completed trips with an estimated distance-weighted average, best trip and total distance. Select a bar to show trip details for up to 10 seconds. Both editors expose the Trips Card’s advanced reconstruction settings.
+RC3 includes both trip graph cards. **Trip Analysis** lets you select a completed trip and inspect supported speed and SOC steps together with a shared cursor. **Trip Consumption Comparison** charts recent completed trips with an estimated distance-weighted average, best trip and total distance. Select a bar to show trip details for up to 10 seconds. Both editors expose the Trips Card’s advanced reconstruction settings.
 
 <table>
   <tr>
@@ -167,7 +167,7 @@ The v0.3.0 development preview adds two cards. **Trip Analysis** lets you select
 
 [Trip Analysis guide](docs/trip-analysis-card.md) · [Consumption Comparison guide](docs/trip-consumption-card.md) · [Example dashboard](examples/trip-graphs.yaml) · [Styling and Card-mod](docs/trip-graph-styling.md)
 
-These screenshots use synthetic Recorder history.<!-- ha-marketplace:exclude-start --> To test the graphs before release, use the [manual installation instructions](#manual-installation) with the bundle from this branch.<!-- ha-marketplace:exclude-end -->
+These screenshots use synthetic Recorder history.
 
 <!-- ha-marketplace:exclude-start -->
 
@@ -188,8 +188,8 @@ Marketplace adds a single dashboard resource under `/local/community/`. If you m
 
 1. Install CarLinko Cards using the steps above, then open **Settings → Devices & services → Marketplace** and select the **CarLinko Cards** repository device.
 2. Enable its **Pre-release** entity, which is disabled by default, then turn on the **Pre-release** switch.
-3. Open **Settings → Updates**, review the available version, and install the pre-release. For a specific available version, open the repository page in Marketplace and choose **⋮ → Install another version**. To roll back after an update, restore a backup.
-4. Reload your browser. Turn off the **Pre-release** switch when you want future updates to follow the stable channel.
+3. Back up Home Assistant before updating. Open **Settings → Updates**, review the available version, and install the pre-release. For a specific available version, open the repository page in Marketplace and choose **⋮ → Install another version**.
+4. Reload your browser. Turn off the **Pre-release** switch to follow the stable channel for future updates. To roll back an installed pre-release, restore your pre-update backup.
 
 [Official Marketplace update and pre-release instructions](https://www.home-assistant.io/integrations/marketplace/#keeping-installations-up-to-date)
 
@@ -199,16 +199,18 @@ Use these steps if you're running Home Assistant **prior to 2026.11** with HACS 
 
 1. For a first install, open **HACS → ⋮ → Custom repositories**. Add `https://github.com/NeillHerbst/ha-carlinko-cards` as **Dashboard**.
 2. Open **CarLinko Cards** and select **Download**, or **⋮ → Redownload** for an existing installation.
-3. Confirm the stable version shown. To select a pre-release or a specific stable version, expand **Need a different version?** and choose the version from the list. In older HACS versions you may need to enable **Show beta versions**.
+3. Confirm the stable version shown. To select a pre-release or a specific stable version, expand **Need a different version?** and choose the version from the list. To roll back, use **Redownload** and select **v0.1.1**. In older HACS versions you may need to enable **Show beta versions**.
 4. Confirm the download and reload the browser. If you manage resources in YAML, use the module URL shown by HACS, normally `/hacsfiles/ha-carlinko-cards/ha-carlinko-cards.js`.
 
 ### Manual installation
 
-1. Download `ha-carlinko-cards.js` from [GitHub Releases](https://github.com/NeillHerbst/ha-carlinko-cards/releases) or use the [development bundle from this branch](dist/ha-carlinko-cards.js).
+1. Download `ha-carlinko-cards.js` from [GitHub Releases](https://github.com/NeillHerbst/ha-carlinko-cards/releases) or use the [bundle from this branch](dist/ha-carlinko-cards.js).
 2. Copy it to `/config/www/ha-carlinko-cards.js`.
 3. Open **Settings → Dashboards → Resources**. Enable Advanced Mode in your profile if Resources is hidden.
-4. Add `/local/ha-carlinko-cards.js?v=0.2.0-rc2` as a **JavaScript module**. Match the version to your download.
+4. Add `/local/ha-carlinko-cards.js?v=0.2.0-rc3` as a **JavaScript module**. Match the version to your download.
 5. Reload the dashboard, then add and configure a card using the examples below.
+
+For manual rollback, replace the module with the stable release asset, update the resource URL to `?v=0.1.1`, and reload. Remove the RC3-only graph cards from the dashboard if you return to v0.1.1.
 
 ### Migrate from standalone cards
 

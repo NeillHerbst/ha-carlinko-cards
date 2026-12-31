@@ -1,6 +1,6 @@
 # CarLinko Trip Consumption Comparison Card
 
-Install the shared bundle through [Home Assistant Marketplace](../README.md#installation) and add **CarLinko Trip Consumption Comparison Card**. Bars run from oldest to newest. Select a bar to see trip start time, distance, consumption, duration and average speed. Use a click, tap, or Enter or Space while the bar is focused. Left and right arrow keys move focus. Details disappear after 10 seconds. Select the same bar again, click outside the chart, or press Escape to dismiss them sooner.
+Install the shared bundle through [Home Assistant Marketplace](../README.md#home-assistant-marketplace) and add **CarLinko Trip Consumption Comparison Card**. Bars run from oldest to newest. Select a bar to see trip start time, distance, consumption, duration and average speed. Use a click, tap, or Enter or Space while the bar is focused. Left and right arrow keys move focus. Details disappear after 10 seconds. Select the same bar again, click outside the chart, or press Escape to dismiss them sooner.
 
 Consumption figures estimate driving energy from SOC drop and configured usable battery capacity.
 

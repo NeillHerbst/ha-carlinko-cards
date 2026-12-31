@@ -1,6 +1,6 @@
 # Screenshot provenance
 
-The dashboard gallery shows the actual cards from the development bundle at 408 CSS pixels and 2× device scale. The capture script uses fixed timestamps, fictional state changes and a mocked Recorder response. It supplies a minimal dark card host and renders Material Design Icons from the corresponding MDI SVG files. No private telemetry or Home Assistant editor mockups are included.
+The dashboard gallery shows the actual cards from the bundled JavaScript at 408 CSS pixels and 2× device scale. The capture script uses fixed timestamps, fictional state changes and a mocked Recorder response. It supplies a minimal dark card host and renders Material Design Icons from the corresponding MDI SVG files. No private telemetry or Home Assistant editor mockups are included.
 
 The gallery keeps card titles visible and uses the same canvas height within each comparison. Shorter cards have neutral dashboard space below them. The capture script checks that the complete card fits before taking the screenshot.
 
@@ -13,7 +13,7 @@ The three editor previews use the Vehicle Card editor with genuine Home Assistan
 3. Place the named SVGs from [Material Design Icons](https://github.com/Templarian/MaterialDesign/tree/master/svg) in a local directory. The icon names are listed in the capture script.
 4. Run `MDI_DIR=/path/to/svg node scripts/capture-docs.cjs` from the repository root. Set `CHROMIUM` if the executable is outside `/usr/bin/chromium`.
 
-Use `MDI_DIR=/path/to/svg node scripts/capture-docs.cjs --jaecoo` to capture the J5 dashboard gallery and run its layout checks without replacing the Chery Q screenshots. Both runs check long titles and labels at five widths in light and dark themes. Editor previews are captured separately.
+Use `MDI_DIR=/path/to/svg node scripts/capture-docs.cjs --jaecoo` to capture the J5 dashboard gallery and run its layout checks without replacing the Chery Q screenshots. Both runs check long titles and labels at five widths in light and dark themes. Editor previews are captured separately. The Chery Q warning preview includes a synthetic open sunroof and shows the roof marker.
 
 Run `node scripts/check-j5-paint.cjs` to check panel coverage, protected details and transparency in Chromium without writing screenshots.
 
