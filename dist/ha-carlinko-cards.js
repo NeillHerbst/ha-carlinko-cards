@@ -391,7 +391,7 @@ const vehiclePacks = (() => {
     set hass(h){
       this._hass=h;
       if(!this._all || this._ents!==h.entities){this._ents=h.entities;this.find();}
-      const sig=JSON.stringify([this._e,this._doors,this._windows,this._all.map(id=>{let s=h.states[id];return s?[s.state,s.attributes?.unit_of_measurement,s.attributes?.friendly_name,s.attributes?.hvac_action]:null;}),h.themes?.darkMode,Math.floor(Date.now()/60000)]);
+      const sig=JSON.stringify([this._e,this._doors,this._windows,this._all.map(id=>{let s=h.states[id];return s?[s.state,s.attributes?.unit_of_measurement,s.attributes?.friendly_name,s.attributes?.hvac_action]:null;}),Math.floor(Date.now()/60000)]);
       if(sig===this._sig)return;
       this._sig=sig;this.draw();
     }
@@ -518,13 +518,18 @@ const vehiclePacks = (() => {
       const gain=into!==null&&cons!==null?into*100/cons:into!==null&&pos(energy)&&km!==null?into*km/energy:null;
       const volts=this.n('volts'),amps=powerKind==='Wall power'?(this.n('amps')??(volts>90&&C.derive_amps===true?kw*1000/volts:null)):null;
       const head=isCharging?'Charging'+(connector?' · '+connector.toUpperCase():''):driving?'On the Road':complete?'Charge Complete · Plugged In':connected?(charging===false?'Plugged In · Not Charging':'Plugged In · Charging Status Unknown'):charging===null?'Charging Status Unknown':ready?'Ready · Stationary':pct===null?'Battery Unavailable':'Parked';
-      const locLabel=location==='home'?'Home':location==='away'?'Away':'Location Unknown';
-      const scenario=connected?(connector==='dc'?'fast':connector==='ac'&&location==='home'?'plug':connector==='ac'&&location==='away'?'public-ac':null):driving?'road':charging===false?(location==='home'?'car':location==='away'?'town':null):null;
-      const night=this.s('sun.sun')==='below_horizon',pic=scenario?scenario+(night?'-night':'-day'):null;
-      const custom=C.images||{},localImage=custom[pic]||custom[scenario]||custom.default;
+      const locLabel=location==='home'?' · Home':location==='away'?' · Away':'';
+      // The driveway is a visual fallback only. Never infer meter eligibility from it.
+      const parked=location==='away'?'town':'car';
+      const scenario=driving?'road':connected&&connector==='dc'?'fast':
+        connected&&connector==='ac'&&location==='home'?'plug':
+        connected&&connector==='ac'&&location==='away'?'public-ac':parked;
+      const night=this.s('sun.sun')==='below_horizon',suffix=night?'-night':'-day';
+      const custom=C.images||{},localImage=custom[scenario+suffix]||custom[scenario]||custom.default;
       const safeLocal=typeof localImage==='string'&&/^\/(?:local|media)\//.test(localImage)?localImage:null;
       const pack=vehiclePacks.get(C,'side');
-      const builtIn=vehiclePacks.sideImage(pack,scenario,{driving,location,lighting:night?'night':'day'});
+      const pic=pack.images[scenario+suffix]?scenario+suffix:parked+suffix;
+      const builtIn=vehiclePacks.sideImage(pack,scenario,{driving,location,lighting:night?'night':'day'})||pack.images[pic];
       const img=C.show_image===false?null:safeLocal||(C.image_pack!=='none'?builtIn?.src:null);
       const dot=isCharging?'#22b455':driving?'#3d94f2':complete?'#22b455':connected?(charging===false?'#ffab40':'#aab6c4'):charging===null?'#aab6c4':ready?'#2dd4bf':pct===null?'#ebae57':'#aab6c4';
       const screen=kw===null||C.show_charging===false?'':`<div class="mt ${connector==='dc'?'far':''}" data-e="${esc(powerId)}" tabindex="0" role="button"><b>${kw>=10?Math.round(kw):kw.toFixed(1)}<small> kW</small></b><span>${esc({'Wall power':'Wall Power','Vehicle power':'Vehicle Power','Estimated battery power':'Estimated Battery Power'}[powerKind]||powerKind)}</span>${amps!==null?`<span>${Math.round(amps)} A${volts>90?' at '+Math.round(volts)+' V':''}</span>`:''}</div>`;
@@ -552,9 +557,9 @@ const vehiclePacks = (() => {
       const diag=C.show_diagnostics===true||stale;
       const status=diag?`<div class="soft diag">${stale?'Data May Be Stale · ':''}${age!==null?'Last Reading '+(age<60?Math.floor(age)+' s':Math.floor(age/60)+' min')+' Ago': 'Last Reading Unknown'}</div>`:'';
       const hex=img&&!safeLocal?paintHex(C):null;
-      const html=`<style>${CSS}</style><ha-card class="${this._hass.themes?.darkMode?'dark':''}">
+      const html=`<style>${CSS}</style><ha-card>
         ${cardHeading}
-        <div class="hero ${img?'':'plain'}" data-e="${esc(E.battery)}" tabindex="0" role="button">${img?`<img data-paint="${hex||''}" src="${esc(img)}" alt="">`:''}<div class="st"><i class="${isCharging?'pulse':''}" style="background:${dot}"></i>${esc(head)} · ${esc(locLabel)}</div>${screen}</div>
+        <div class="hero ${img?'':'plain'}" data-e="${esc(E.battery)}" tabindex="0" role="button">${img?`<img data-paint="${hex||''}" src="${esc(img)}" alt="">`:''}<div class="st"><i class="${isCharging?'pulse':''}" style="background:${dot}"></i>${esc(head)}${locLabel}</div>${screen}</div>
         ${C.show_charging!==false&&cells.length?`<div class="fg tiles charging-tiles">${cells.map(x=>`<div class="tile" data-e="${esc(x.entity)}" tabindex="0" role="button" aria-label="${esc(x.label+' '+x.value+' '+x.unit)}"><span class="soft tile-label">${esc(x.label)}</span><b class="tile-value">${esc(x.value)}</b><span class="soft tile-unit">${esc(x.unit)}</span></div>`).join('')}</div>`:''}
         <div class="nums"><div class="big" data-e="${esc(rangeId||E.battery)}" tabindex="0" role="button">${d(km)}<small>${distUnit}</small></div><div class="rng"><b>${pct===null?'Battery Unavailable':Math.round(pct)+'% Battery'}</b><span class="soft">${esc(source)}${C.show_oem_range!==false&&rangeId!==E.range&&oem!==null?' · Vehicle '+d(oem)+' '+distUnit:''}</span>${C.show_energy===true&&energy!==null?`<span class="soft">${energy.toFixed(1)} kWh Remaining</span>`:''}</div></div>
         <div class="bar" aria-label="${pct===null?'Battery Unavailable':pct+'% Battery'}"><i class="${isCharging?'chg':''}" style="width:${pct??0}%;background-color:${pct!==null&&pct<12?'#eb5757':'#c9b98f'}"></i></div>
@@ -572,8 +577,8 @@ const vehiclePacks = (() => {
     /* The card clips its edges, so the image draws its focus outline inside. */
     .hero:focus-visible{outline:none;} .hero:focus-visible::before{content:"";position:absolute;inset:4px;z-index:2;border:2px solid #4eb3ff;border-radius:16px;pointer-events:none;}
     .soft{color:var(--secondary-text-color,#aaa);} button{font:inherit;}
-    .hero{position:relative;margin:0 -18px;aspect-ratio:1280/708;background:#1a2230;overflow:hidden;} .hero img,.hero canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
-    .dark .hero::after{content:"";position:absolute;inset:auto 0 0;height:22%;background:linear-gradient(transparent,var(--ha-card-background,var(--card-background-color,#1c1c1c)));}
+    .hero{position:relative;margin:0 -18px;aspect-ratio:1280/708;background:#1a2230;} .hero img,.hero canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
+    .hero::after{content:"";position:absolute;inset:auto 0 -1px;height:7cqw;background:linear-gradient(transparent,var(--ha-card-background,var(--card-background-color,#1c1c1c)) calc(100% - 2px));}
     .st{position:absolute;left:12px;top:12px;font-size:12.5px;font-weight:600;color:#fff;display:flex;align-items:center;gap:8px;padding:5px 11px 5px 9px;border-radius:15px;background:rgba(10,16,26,.68);} .st i{width:10px;height:10px;border-radius:50%;} .pulse{animation:pu 1.8s ease-in-out infinite;} @keyframes pu{50%{box-shadow:0 0 0 7px rgba(34,180,85,.22);}}
     .mt{position:absolute;right:21%;top:3%;display:flex;flex-direction:column;align-items:flex-end;padding:4px 10px 5px;border-radius:12px;background:rgba(9,15,26,.82);color:#fff;font-size:11px;line-height:1.2;} .mt.far{right:12%;} .mt b{font-size:18px;line-height:1.1;} .mt small{font-size:12px;font-weight:600;} .mt span{color:#dbe3ee;white-space:nowrap;}
     .fg.charging-tiles{margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,86px),1fr));} .fg.charging-tiles .tile{background:color-mix(in srgb,#22b455 14%,var(--secondary-background-color,#80808020));}
@@ -1032,7 +1037,7 @@ const vehiclePacks = (() => {
     lock:['lock','door_lock','central_lock','vehicle_lock','lock_status'],
     boot:['liftgate','boot','trunk','tailgate','boot_open','trunk_open'],
     climate:['climate','ac','air_con','air_conditioning','ac_compressor'],
-    voltage:['battery_12v_voltage','12v_battery_voltage','auxiliary_battery_voltage','battery_voltage','12v_voltage','aux_battery_voltage','low_voltage_battery','low_voltage_battery_voltage','battery_12v'],
+    voltage:['volt12','12v_battery','battery_12v_voltage','12v_battery_voltage','auxiliary_battery_voltage','battery_voltage','12v_voltage','aux_battery_voltage','low_voltage_battery','low_voltage_battery_voltage','battery_12v'],
     location:['at_home','ble_at_home','home_away','location'],
     last_reading:['last_reading','last_update','last_updated'],
     doors:['door','doors','door_open','doors_open'],windows:['windows','window','windows_open','window_open']
@@ -1041,6 +1046,7 @@ const vehiclePacks = (() => {
     const q=SHORT[i],rev=p.split('_').reverse().join('_');
     aliases['pressure_'+p]=['tyre_pressure_'+p,'tire_pressure_'+p,p+'_tyre_pressure',p+'_tire_pressure','pressure_'+p,'tyre_'+p+'_pressure','tire_'+p+'_pressure','tyre_pressure_'+q,'tire_pressure_'+q,'tpms_'+p+'_pressure','tyre_pressure_'+rev,'tire_pressure_'+rev,p+'_pressure'];
     aliases['temperature_'+p]=['tyre_temperature_'+p,'tire_temperature_'+p,'tyre_temp_'+p,'tire_temp_'+p,p+'_tyre_temperature',p+'_tire_temperature','temperature_'+p,'tyre_'+p+'_temperature','tire_'+p+'_temperature','tyre_temperature_'+q,'tire_temperature_'+q,'tpms_'+p+'_temperature','tyre_temperature_'+rev,'tire_temperature_'+rev,p+'_temperature'];
+    aliases['tyre_state_'+p]=['tyre_'+p+'_state','tire_'+p+'_state','tyre_'+p+'_status','tire_'+p+'_status'];
     aliases['door_'+p]=['door_'+p,p+'_door','door_'+q,'door_'+rev,p+'_door_open',...(i===0?['door_driver_left']:i===1?['door_driver_right']:[])];
     aliases['window_'+p]=['window_'+p,p+'_window','window_'+q,'window_'+rev,p+'_window_open'];
   });
@@ -1088,18 +1094,21 @@ const vehiclePacks = (() => {
     if((num(low)!==null&&v<=num(low))||(num(high)!==null&&v>=num(high)))return 'warning';
     return 'normal';
   }
+  // Cars with indirect monitoring report a status per wheel instead of a pressure.
+  const TYRE_STATES={normal:['Normal','normal'],insufficient:['Insufficient','warning'],incompatible:['Incompatible','warning'],under_inflated:['Under-inflated','critical']};
+  const tyreState=s=>own(TYRE_STATES,norm(s))?TYRE_STATES[norm(s)]:['Unknown','unknown'];
   const warn=s=>s==='critical'||s==='warning';
   const CSS=`
   :host{display:block}ha-card{background:var(--ha-card-background,var(--card-background-color,#1c1c1c));color:var(--primary-text-color,#eee);border-radius:20px;overflow:hidden;box-sizing:border-box;padding:0;position:relative;container-type:inline-size}
   .scene{position:relative;isolation:isolate;color:#eee;background:#1c1c1c;padding:16px 16px 12px;min-height:98cqw;box-sizing:border-box;display:flex;flex-direction:column}
   .scene::before{content:"";position:absolute;inset:0;z-index:-2;background-image:var(--driveway);background-size:cover;background-position:center;opacity:.93}
-  .scene::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#1c1c1c 0%,transparent 18%,transparent 82%,var(--ha-card-background,var(--card-background-color,#1c1c1c)) 100%)}
+  .scene::after{content:"";position:absolute;inset:0 0 -1px;z-index:-1;background:linear-gradient(180deg,#1c1c1c 0%,transparent 18%,transparent calc(100% - 7cqw),var(--ha-card-background,var(--card-background-color,#1c1c1c)) calc(100% - 2px))}
   .scene.studio::before{background:radial-gradient(ellipse at 50% 46%,#424243 0%,#29292b 30%,#1c1c1c 75%)}
   .head{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:28px;position:relative;z-index:4}.title{font-size:clamp(16px,4.8cqw,22px);line-height:1.25;font-weight:700;text-align:left;overflow-wrap:anywhere;min-width:0}.locks{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}.head{flex-wrap:wrap}.head .title{flex:1 1 48%}
   .field{position:relative;flex:1;min-height:74cqw;margin-top:8px}.car{position:absolute;width:var(--vehicle-width,31%);height:var(--vehicle-height,90%);left:50%;top:50%;transform:translate(-50%,-50%);object-fit:contain;filter:drop-shadow(4px 8px 8px #0009);pointer-events:none}
   /* The wall light is above and left of the parked vehicle. Cast the shadow down-right. */
   .scene.night .car{filter:var(--vehicle-night-light,) drop-shadow(1px 2px 2px #0007) drop-shadow(2.8cqw 1.8cqw 1.35cqw rgba(0,0,0,.58))}
-  .tyre{position:absolute;width:29%;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.15;text-shadow:0 1px 5px #000;box-sizing:border-box}.tyre .label{font-size:clamp(10px,3.1cqw,15px);color:#d2d2d2}.value{font-size:clamp(17px,6cqw,30px);font-weight:700;white-space:nowrap}.unit{font-size:clamp(9px,2.7cqw,13px);font-weight:400;color:#ddd;margin-left:3px}.temperature{font-size:clamp(11px,3.4cqw,17px)}.tyre hr{width:78%;margin:2px 0;border:0;border-bottom:1px solid #ffffff30}.tl,.bl{left:0}.tr,.br{right:0}.tl,.tr{top:var(--front-tyres,12%)}.bl,.br{bottom:var(--rear-tyres,12%)}
+  .tyre{position:absolute;width:29%;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.15;text-shadow:0 1px 5px #000;box-sizing:border-box}.tyre .label{font-size:clamp(10px,3.1cqw,15px);color:#d2d2d2}.value{font-size:clamp(17px,6cqw,30px);font-weight:700;white-space:nowrap}.value.status{font-size:clamp(11px,3.6cqw,18px)}.unit{font-size:clamp(9px,2.7cqw,13px);font-weight:400;color:#ddd;margin-left:3px}.temperature{font-size:clamp(11px,3.4cqw,17px)}.tyre hr{width:78%;margin:2px 0;border:0;border-bottom:1px solid #ffffff30}.tl,.bl{left:0}.tr,.br{right:0}.tl,.tr{top:var(--front-tyres,12%)}.bl,.br{bottom:var(--rear-tyres,12%)}
   .unknown{color:#a7a7a7}.warning{color:#ffab40}.critical{color:#ff6565}.normal{color:#f0f0f0}.ok{color:#45ca70}
   .chips{position:relative;display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding:0 12px 8px}.chip{display:inline-flex;align-items:center;gap:5px;font-size:clamp(10px,3.05cqw,14px);line-height:1.15;font-weight:600;padding:7px 10px;border-radius:100px;background:#292929;white-space:nowrap;border:0;font-family:inherit}.chip.warning{background:#533b20}.chip.critical{background:#572c2c}.chip.ok{background:#24332a}.dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}.chip ha-icon{--mdc-icon-size:16px}.chip.unknown{background:#292929}.chips .chip{background:color-mix(in srgb,currentColor 14%,transparent);color:var(--primary-text-color,#eee)}.chips .ok{background:color-mix(in srgb,#22b455 18%,transparent)}.chips .ok .dot{color:#22b455}.chips .warning{background:color-mix(in srgb,#ffab40 20%,transparent)}.chips .warning :is(.dot,ha-icon){color:#ffab40}.chips .critical{background:#ac2323;color:white}
   .marker{position:absolute;z-index:3;display:flex;align-items:center;gap:2px;max-width:32%;transform:translateY(-50%);color:#ffad38;font-size:clamp(8px,2.45cqw,12px);font-weight:700;text-shadow:0 1px 4px black}.marker.left{right:var(--marker-edge,64%);flex-direction:row-reverse}.marker.right{left:var(--marker-edge,64%)}.marker i{width:clamp(8px,3cqw,20px);height:1px;background:currentColor;flex-shrink:1}.marker button{border:1px solid #ff9b32;background:#49301ce8;color:inherit;border-radius:8px;padding:4px;display:grid;place-items:center;flex:none}.marker ha-icon{--mdc-icon-size:clamp(14px,4.1cqw,21px)}.marker .words{line-height:1.05}.boot-marker{position:absolute;z-index:4;left:50%;bottom:var(--boot-bottom,1%);transform:translateX(-50%);max-width:100%}
@@ -1150,10 +1159,11 @@ const vehiclePacks = (() => {
         const pk='pressure_'+p,tk='temperature_'+p,pv=pressure(n(pk),u(pk)),tv=tempC(n(tk),u(tk));
         const ps=severity(pv,t.pressure_low,t.pressure_critical_low,t.pressure_high,t.pressure_critical_high),ts=severity(tv,null,null,t.temperature_high,t.temperature_critical_high);
         const pm=mode(c,'pressure'),tm=mode(c,'temperature'),pvshow=show(pm,warn(ps))&&!!E[pk],tvshow=show(tm,warn(ts))&&!!E[tk];
-        if(!pvshow&&!tvshow)return '';
+        const sk='tyre_state_'+p,[label,ss]=tyreState(s(sk)),svshow=!E[pk]&&!!E[sk]&&show(pm,warn(ss));
+        if(!pvshow&&!tvshow&&!svshow)return '';
         const pu=c.pressure_unit==='psi'?'psi':c.pressure_unit==='kPa'?'kPa':'bar',val=pv===null?'–':(pv*(pu==='psi'?14.5037738:pu==='kPa'?100:1)).toFixed(pu==='bar'?1:0);
         const tu=c.temperature_unit==='°F'?'°F':'°C',temp=tv===null?'–':Math.round(tu==='°F'?tv*9/5+32:tv)+tu;
-        return '<div class="tyre '+['tl','tr','bl','br'][i]+'"><span class="label">'+NAMES[i]+'</span>'+(pvshow?'<span class="value '+ps+'"'+tap(E[pk])+'>'+val+'<span class="unit">'+(pv===null?'':pu)+'</span></span>':'')+(tvshow?'<span class="temperature '+ts+'"'+tap(E[tk])+'>'+temp+'</span>':'')+'<hr></div>';
+        return '<div class="tyre '+['tl','tr','bl','br'][i]+'"><span class="label">'+NAMES[i]+'</span>'+(pvshow?'<span class="value '+ps+'"'+tap(E[pk])+'>'+val+'<span class="unit">'+(pv===null?'':pu)+'</span></span>':'')+(svshow?'<span class="value status '+ss+'"'+tap(E[sk])+'>'+label+'</span>':'')+(tvshow?'<span class="temperature '+ts+'"'+tap(E[tk])+'>'+temp+'</span>':'')+'<hr></div>';
       }).join('');
       let markers='';
       POS.forEach((p,i)=>{
@@ -1255,7 +1265,7 @@ const vehiclePacks = (() => {
     appearanceOptions:[select('background','Background',[['auto','Automatic Driveway'],['day','Daytime Driveway'],['night','Nighttime Driveway'],['studio','Studio']])],
     model:[select('vehicle_model','Vehicle Model',vehiclePacks.modelOptions)],
     appearance:[],
-    tyres:[select('pressure_unit','Pressure units',[['bar','bar'],['psi','psi'],['kPa','kPa']]),select('temperature_unit','Temperature units',[['°C','°C'],['°F','°F']]),...POS.flatMap((p,i)=>[entity('pressure_'+p,NAMES[i]+' Tyre Pressure'),entity('temperature_'+p,NAMES[i]+' Tyre Temperature')])],
+    tyres:[select('pressure_unit','Pressure units',[['bar','bar'],['psi','psi'],['kPa','kPa']]),select('temperature_unit','Temperature units',[['°C','°C'],['°F','°F']]),...POS.flatMap((p,i)=>[entity('pressure_'+p,NAMES[i]+' Tyre Pressure'),entity('temperature_'+p,NAMES[i]+' Tyre Temperature'),entity('tyre_state_'+p,NAMES[i]+' Tyre Status')])],
     doors:[entity('doors','All doors (optional)'),...POS.map((p,i)=>entity('door_'+p,NAMES[i]+' Door'))],
     windows:[entity('windows','All windows (optional)'),...POS.map((p,i)=>entity('window_'+p,NAMES[i]+' Window'))],
     security:[entity('lock','Lock status'),entity('boot','Boot status'),entity('climate','Climate status'),entity('location','Home / away')],
@@ -1437,11 +1447,13 @@ const vehiclePacks = (() => {
   const DEFAULTS={history_days:10,recent_trip_count:5,minimum_trip_km:2,refresh_minutes:2,units:'metric',speed_gap_minutes:5,late_update_minutes:6,
     ignition_on:'on, true, 1, ready, hv ready, hv_ready, running, driving, active',
     ignition_off:'off, false, 0, not ready, not_ready, parked, inactive, stopped',
-    charging_on:'on, true, 1, charging, active, ac charging, dc charging, ac_charging, dc_charging, charging_ac, charging_dc, charging ac, charging dc',
-    charging_off:'off, false, 0, not charging, not_charging, notcharging, idle, stopped, complete, completed, charged, plugged in, plugged_in, plugged, connected, disconnected, awaiting charge, waiting, paused'};
+    charging_on:'on, true, 1, charging, active, ac charging, dc charging, ac_charging, dc_charging, charging_ac, charging_dc, charging ac, charging dc, hot_charging',
+    charging_off:'off, false, 0, not charging, not_charging, notcharging, idle, stopped, complete, completed, charged, plugged in, plugged_in, plugged, connected, disconnected, awaiting charge, waiting, paused, charge_complete, charge_canceled, stop_charging'};
   const TITLES={current:'Current / Last Trip',recent:'Recent Trips'};
   const METRICS={distance:['Distance','distance'],consumption:['Consumption','consumption'],duration:['Duration','duration'],avg_speed:['Average Speed','speed']};
   const ALIASES={odometer:['odometer','total_mileage','total_distance','mileage'],speed:['speed','vehicle_speed','current_speed'],soc:['soc','battery_soc','state_of_charge','traction_battery_soc','battery_level','battery_percentage'],ignition:['ignition','ignition_state','ignition_status','hv_ready','vehicle_ready','ready','power_state'],charging:['charging_status','charging_state','is_charging','charging','charge_status','charge_state']};
+  // Exact translation keys only: as an entity ID suffix, 'battery' also matches a 12 V battery.
+  const TRANSLATION_KEYS={soc:['battery']};
   const norm=v=>String(v??'').trim().toLowerCase(), key=v=>norm(v).replace(/[^a-z0-9]+/g,'_');
   const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
   const num=v=>v===null||v===undefined||typeof v==='boolean'||String(v).trim()===''||!Number.isFinite(Number(v))?null:Number(v);
@@ -1477,8 +1489,8 @@ const vehiclePacks = (() => {
     const registry=Object.entries(h.entities||{}).map(([id,e])=>({...e,id:e.entity_id||id})).filter(e=>!e.disabled_by);
     const compatible=e=>{
       const name=key(e.id.split('.')[1]);
-      return /^(sensor|binary_sensor|switch)\./.test(e.id)&&Object.values(ALIASES).some(list=>
-        list.some(a=>key(e.translation_key)===a||name===a||name.endsWith('_'+a)));
+      return /^(sensor|binary_sensor|switch)\./.test(e.id)&&(Object.values(TRANSLATION_KEYS).flat().includes(e.translation_key)||Object.values(ALIASES).some(list=>
+        list.some(a=>key(e.translation_key)===a||name===a||name.endsWith('_'+a))));
     };
     const ids=[...new Set(registry.filter(e=>/car[_-]?linko/i.test(e.platform||'')&&e.device_id&&compatible(e)).map(e=>e.device_id))];
     const device=c.device||c.device_id||(ids.length===1?ids[0]:null);
@@ -1486,6 +1498,8 @@ const vehiclePacks = (() => {
     const out={};
     for(const k of REQUIRED){
       if(Object.hasOwn(c.entities||{},k)){out[k]=c.entities[k];continue;}
+      const exact=pool.find(e=>TRANSLATION_KEYS[k]?.includes(e.translation_key)&&e.id.startsWith('sensor.'));
+      if(exact){out[k]=exact.id;continue;}
       for(const a of ALIASES[k]){
         const e=pool.find(e=>key(e.translation_key)===a)||pool.find(e=>key(e.id.split('.')[1])===a||key(e.id.split('.')[1]).endsWith('_'+a));
         if(e&&/^(sensor|binary_sensor|switch)\./.test(e.id)){out[k]=e.id;break;}
@@ -1593,7 +1607,8 @@ const vehiclePacks = (() => {
       // A following active charge is never counted as part of a drive.
       if(state.charging===true){
         if(trip){trip.uncertainEnd=true;const x=finish(t,before);if(x)trips.push(x);trip=null;}
-        commitStaged();preMove=null;seenParked=false;continue;
+        // Unplugging and ignition-on can arrive together, so keep a parked state seen while charging.
+        commitStaged();preMove=null;seenParked=state.ignition===false;continue;
       }
       if(state.charging===null){
         if(trip?.moved)skipped++;trip=null;commitStaged();preMove=null;seenParked=false;continue;

@@ -44,7 +44,7 @@ For another vehicle, use [your own Vehicle Card images](#using-your-own-vehicle-
 
 ## CarLinko Vehicle Card
 
-**Scenes.** Sensor readings distinguish parked, ready, driving, plugged in, charging and charge complete. The artwork follows the model, location, connector and daylight. The Chery Q uses a plain header for public AC unless you supply an image. A stationary J5 with unknown location also falls back to a plain header.
+**Scenes.** Sensor readings distinguish parked, ready, driving, plugged in, charging and charge complete. Driving and recognised charging scenes take priority. If no dedicated artwork applies, the card shows the parked scene for the current location and time of day. With missing or unavailable location data, it uses the home artwork and omits the location suffix. Home-only charging meters still require a confirmed home reading.
 
 <p align="center">
   <img src="docs/screenshots/car-home.webp" width="32%" alt="Daytime at home with range, consumption and warning">

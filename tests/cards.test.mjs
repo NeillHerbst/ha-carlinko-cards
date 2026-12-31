@@ -342,8 +342,14 @@ test('side views keep operational state independent of the selected pack and its
   assert.equal(src(j5), j5Asset('town-night'));
   assert.match(j5.shadowRoot.innerHTML,/On the Road · Home/);
   change({speed:'0',at_home:'unavailable'});
-  assert.equal(src(j5), undefined);
-  assert.match(j5.shadowRoot.innerHTML,/Location Unknown/);
+  assert.equal(src(j5), j5Asset('car-night'));
+  assert.match(j5.shadowRoot.innerHTML,/<\/i>Parked<\/div>/);
+  change({charging:'on',connector:'dc'},'above_horizon');
+  assert.equal(src(j5), j5Asset('car-day'));
+  assert.match(j5.shadowRoot.innerHTML,/<\/i>Charging · DC<\/div>/);
+  change({charging:'off',connector:'unknown',speed:'45'},'below_horizon');
+  assert.equal(src(j5), j5Asset('town-night'));
+  change({speed:'0'});
   change({at_home:'on',charging:'on',connector:'ac'});
   j5.setConfig({entities,vehicle_model:model,images:{default:'/local/default.webp','plug-night':'/local/plug.webp'}});
   assert.equal(src(j5),'/local/plug.webp');
@@ -402,3 +408,159 @@ for (const name of names.slice(0,2)) {
     assert.equal(events.at(-1).custom_colour,'#124578');
   });
 }
+
+function vehiclePreview({ home, missing, night, charging = 'off', connector, speed, wall, ...config } = {}) {
+  const { elements, context } = runtime();
+  runInContext(bundle, context);
+  const card = new (elements.get(names[0]))();
+  const entities = { battery: 'sensor.soc', charging: 'binary_sensor.charging',
+    connector: 'sensor.connector', speed: 'sensor.speed' };
+  if (home || missing) entities.at_home = 'binary_sensor.home';
+  const states = {
+    'sensor.soc': { state: '60' },
+    'binary_sensor.charging': { state: charging },
+    'sun.sun': { state: night ? 'below_horizon' : 'above_horizon' }
+  };
+  if (home) states['binary_sensor.home'] = { state: home };
+  if (connector) states['sensor.connector'] = { state: connector };
+  if (speed) states['sensor.speed'] = { state: speed, attributes: { unit_of_measurement: 'km/h' } };
+  if (wall) states['sensor.wall'] = { state: wall, attributes: { unit_of_measurement: 'kW' } };
+  card.setConfig({ entities, ...config });
+  card.hass = { states };
+  const html = card.shadowRoot.innerHTML;
+  return { src: html.match(/<img[^>]+src="([^"]+)"/)?.[1],
+    badge: html.match(/<div class="st"><i[^>]*><\/i>([^<]*)/)[1],
+    location: card.location(), wallPower: html.includes('Wall Power') };
+}
+
+test('missing and unavailable locations use parked artwork without claiming a location', () => {
+  const day = vehiclePreview({ home: 'on' }), night = vehiclePreview({ home: 'on', night: true });
+  assert.ok(day.src && night.src && day.src !== night.src);
+  assert.equal(day.badge, 'Parked · Home');
+  for (const input of [{}, { missing: true }, { home: 'unknown' }, { home: 'unavailable' },
+    { home: 'on', location: 'device_tracker.missing' }]) {
+    const view = vehiclePreview(input);
+    assert.equal(view.location, 'unknown');
+    assert.equal(view.badge, 'Parked');
+    assert.ok(view.src === day.src);
+    assert.ok(vehiclePreview({ ...input, night: true }).src === night.src);
+  }
+  const incomplete = vehiclePreview({ charging: 'unknown' });
+  assert.equal(incomplete.badge, 'Charging Status Unknown');
+  assert.ok(incomplete.src === day.src);
+});
+
+test('dedicated scenes and scoped AC meter decisions stay independent of parked fallback', () => {
+  const parked = vehiclePreview().src;
+  for (const input of [{ speed: '45' }, { connector: 'dc', charging: 'on' }]) {
+    const view = vehiclePreview(input);
+    assert.ok(view.src && view.src !== parked && view.src === vehiclePreview({ ...input, home: 'on' }).src);
+    assert.equal(view.badge, input.speed ? 'On the Road' : 'Charging · DC');
+  }
+  const ac = { connector: 'ac', charging: 'on', charger_power: 'sensor.wall', wall: '7' };
+  const unknown = vehiclePreview(ac);
+  assert.equal(unknown.badge, 'Charging · AC');
+  assert.ok(unknown.src === parked);
+  assert.equal(unknown.wallPower, false);
+  assert.equal(vehiclePreview({ ...ac, charger_scope: 'any' }).wallPower, true);
+  assert.equal(vehiclePreview({ ...ac, wall: '0' }).badge, 'Charging · AC');
+  const home = vehiclePreview({ ...ac, home: 'on' });
+  assert.ok(home.src && home.src !== parked && home.wallPower);
+  const away = vehiclePreview({ ...ac, home: 'off' });
+  assert.ok(away.src === vehiclePreview({ home: 'off' }).src && away.src !== parked);
+  assert.equal(away.badge, 'Charging · AC · Away');
+});
+
+test('fallback respects local image mappings, image pack and visibility', () => {
+  const images = { 'car-night': '/local/night.webp', car: '/media/car.webp',
+    'public-ac': '/local/public.webp', default: '/local/default.webp' };
+  assert.equal(vehiclePreview({ images, night: true }).src, images['car-night']);
+  assert.equal(vehiclePreview({ images, image_pack: 'none' }).src, images.car);
+  assert.equal(vehiclePreview({ images, connector: 'ac', home: 'off' }).src, images['public-ac']);
+  assert.equal(vehiclePreview({ images: { default: images.default } }).src, images.default);
+  assert.equal(vehiclePreview({ image_pack: 'none' }).src, undefined);
+  assert.equal(vehiclePreview({ images, show_image: false }).src, undefined);
+});
+
+// Translation keys, entity IDs and states as created by the ha-carlinko integration.
+function carlinkoFixture(rows) {
+  const entities = {}, states = {};
+  for (const [id, translation_key, state, unit] of rows) {
+    entities[id] = { device_id: 'demo', platform: 'carlinko', translation_key };
+    states[id] = { state, attributes: { unit_of_measurement: unit } };
+  }
+  return { entities, states };
+}
+
+test('Condition discovers the ha-carlinko 12 V battery by key or entity ID', () => {
+  const { elements, context } = runtime();
+  runInContext(bundle, context);
+  for (const row of [['sensor.demo_bateria_12v', 'volt12', '13.0', 'V'], ['sensor.demo_12v_battery', undefined, '13.0', 'V']]) {
+    const card = new (elements.get(names[1]))();
+    card.setConfig({ device: 'demo' });
+    card.hass = carlinkoFixture([['sensor.demo_battery_level', 'battery', '91', '%'], row]);
+    assert.match(card.shadowRoot.innerHTML, new RegExp('data-e="' + row[0] + '"[^>]*>.*?13\\.0 V'));
+  }
+});
+
+test('Condition shows indirect tyre status only without a pressure entity', () => {
+  const { elements, context } = runtime();
+  runInContext(bundle, context);
+  const html = (rows, config = {}) => {
+    const card = new (elements.get(names[1]))();
+    card.setConfig(config);
+    card.hass = carlinkoFixture(rows);
+    return card.shadowRoot.innerHTML;
+  };
+  const state = value => ['sensor.demo_tyre_front_left_status', 'tyre_front_left_state', value];
+  assert.match(html([state('normal')]), /value status normal"[^>]*>Normal</);
+  assert.match(html([state('insufficient')]), /value status warning"[^>]*>Insufficient</);
+  assert.match(html([state('under_inflated')]), /value status critical"[^>]*>Under-inflated</);
+  assert.match(html([state('unavailable')]), /value status unknown"[^>]*>Unknown</);
+  assert.doesNotMatch(html([state('normal')], { display: { pressure: 'warnings' } }), /value status/);
+  const both = html([state('normal'), ['sensor.demo_tyre_front_left_pressure', 'tyre_front_left_pressure', '44.2', 'psi']]);
+  assert.doesNotMatch(both, /value status/);
+  assert.match(both, />3\.0<span class="unit">bar/);
+});
+
+test('Trips discovers the ha-carlinko battery regardless of its entity ID and never the 12 V one', () => {
+  const { context } = runtime();
+  runInContext(bundle, context);
+  const { findEntities } = context.module.exports;
+  const twelve = ['sensor.demo_12v_battery', 'volt12', '13.0', 'V'];
+  const others = [twelve, ['sensor.demo_odometer', 'odometer', '1', 'km']];
+  for (const id of ['sensor.demo_battery_level', 'sensor.demo_nivel_de_bateria'])
+    assert.equal(findEntities({}, carlinkoFixture([...others, [id, 'battery', '91', '%']])).soc, id);
+  assert.equal(findEntities({}, carlinkoFixture(others)).soc, undefined);
+});
+
+test('Trips keeps drives that follow any ha-carlinko charging state', () => {
+  const { context } = runtime();
+  runInContext(bundle, context);
+  const { reconstruct } = context.module.exports;
+  const entities = { odometer: 'sensor.odo', speed: 'sensor.speed', soc: 'sensor.soc', ignition: 'binary_sensor.ignition', charging: 'sensor.status' };
+  const start = Date.UTC(2026, 0, 1);
+  const drive = (charging, ignition = [[0, 'off'], [600, 'on'], [1200, 'off']]) => {
+    const history = {};
+    const add = (key, unit, rows) => {
+      history[entities[key]] = rows.map(([seconds, state]) =>
+        ({ t: start + seconds * 1000, state: String(state), attributes: { unit_of_measurement: unit } }));
+    };
+    add('odometer', 'km', [[0, 100], [900, 105], [1200, 110]]);
+    add('speed', 'km/h', [[0, 0], [610, 60], [900, 61], [1195, 0]]);
+    add('soc', '%', [[0, 80], [1200, 76]]);
+    add('ignition', '', ignition);
+    add('charging', '', charging);
+    return reconstruct(history, entities, { battery_kwh: 50 }, start, start + 3600000).trips;
+  };
+  for (const state of ['idle', 'charge_complete', 'charge_canceled', 'stop_charging'])
+    assert.equal(drive([[0, state]]).length, 1, state);
+  for (const state of ['charging', 'hot_charging', 'charge_complete']) {
+    const trips = drive([[0, state], [600, 'idle']]);
+    assert.equal(trips.length, 1, state + ' ends with ignition-on');
+    assert.equal(trips[0].distance, 10);
+  }
+  for (const state of ['charging', 'hot_charging']) assert.equal(drive([[0, state]]).length, 0, state);
+  // Without a known parked state the start of the drive is unknown.
+  assert.equal(drive([[0, 'charging'], [600, 'idle']], [[0, 'on'], [1200, 'off']]).length, 0);
+});
