@@ -2,8 +2,16 @@
 
 ## Unreleased
 
+### Changed
+
+- All five cards share one entity discovery module. Manual selections come first, then exact translation keys, then entity IDs. The Vehicle Card can now use entity IDs when translation keys are missing.
+- When several entities match equally well, including by translation key, the sensor stays empty and the editor asks for a manual selection.
+- A window or boot with both a cover and a contact uses the cover on both vehicle cards.
+
 ### Fixed
 
+- A second CarLinko device without a traction battery or odometer no longer stops the Condition Card from discovering the vehicle.
+- A recognised translation key always decides what an entity is, even after its entity ID is renamed, and a 12 V battery level is never used as the traction battery.
 - The Trip Consumption Comparison chart fits five trips and their labels on narrow dashboards. Denser charts show fewer labels while keeping every trip selectable. The vertical axis stays visible in right-to-left dashboards.
 
 ## v0.2.0-rc3

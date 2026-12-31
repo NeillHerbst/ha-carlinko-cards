@@ -15,6 +15,10 @@ Keep existing card configurations compatible, including custom card and editor i
 
 For dedicated support, consider both cards. The Vehicle Card needs suitable side-view scenes and paint masks. The Vehicle Condition Card needs compatible top-down artwork, paint masks, marker positions, and lighting and shadows for its driveway and studio scenes. Keep assets with the cards that use them. Document the provenance and redistribution rights for each asset, and preserve existing licences and author credits.
 
+## Entity discovery
+
+All cards discover entities through [vehicle-discovery.js](src/vehicle-discovery.js). Add new entity names to its roles table. Use `aliases` for names that are safe at the end of an entity ID, and `keys` for names that should match a translation key only. A combined door or window entity only feeds the overall status, never a single position.
+
 ## Editor and layout checks
 
 Exercise both single-device and multiple-device configurations. Confirm that clearing a manual sensor restores discovery and that reopening the editor preserves the selected device and custom title. Check narrow and wide layouts in both themes. Follow the [browser capture instructions](docs/screenshots/README.md) to update affected screenshots using synthetic readings.
