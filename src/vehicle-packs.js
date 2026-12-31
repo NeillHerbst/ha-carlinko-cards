@@ -14,7 +14,7 @@ const vehiclePacks = (() => {
     ['blue', 'Blue', '#427cb6'],
     ['green', 'Green', '#679889']
   ];
-  const j5Colours = [
+  const displayColours = [
     ['original', 'Original Artwork', '#d3d0c9'],
     ['white', 'White', '#fafafa'],
     ['silver', 'Silver', '#b4bdc6'],
@@ -23,7 +23,7 @@ const vehiclePacks = (() => {
 
   // Trace the painted silhouette around the arches, lamps and lower trim.
   // The two home frames share panel geometry but have different A-pillars.
-  const sideMask = paint => ({ width:630, height:354, paint });
+  const sideMask = (paint, exclude) => ({ width:630, height:354, paint, exclude });
   const homeBody = `
     M39 194 L43 185 L48 185 L49 189 L80 186 L97 181 L106 173 L45 179
     Q55 162 157 155 L173 157 L195 158 L476 151 L572 149 L583 159
@@ -79,11 +79,96 @@ const vehiclePacks = (() => {
         M98 402 H103 L105 729 H99 Z M322 402 H327 L326 729 H320 Z`
     }
   };
-  const j5Scenes = Object.fromEntries(Object.entries(j5Masks).filter(([key])=>key!=='top').map(([key, mask]) =>
-    [key, { src: packagedVehicleImages.jaecoo_j5_ev[key], mask }]
-  ));
+  // Traced against the resized side frames and the transparent overhead view.
+  // The black roof and glass sit outside the painted paths.
+  const omodaMasks = {
+    'car-day':sideMask(`
+      M39 192 Q48 184 81 183 L102 180 L112 175 L45 186 Q75 163 145 157
+      Q175 152 193 158 L227 158 L224 165 L226 172 L240 171 L244 160
+      Q371 158 468 146 Q490 138 510 139 L571 145 L589 154 L532 155
+      Q533 160 549 163 L574 166 L592 169 L593 190 L595 211 L582 229 L570 242 L555 247
+      C547 170 442 167 434 253 L404 245 Q393 241 371 244 L205 258
+      C196 175 94 177 81 257 L68 256 L62 247 L56 239 L50 226
+      Q48 214 61 201 L84 195 L75 206 Q59 218 66 236 L68 252 L56 251
+      L44 250 L37 232 Z
+      M228 148 Q238 138 250 140 Q257 141 257 145 L248 148 Z`,
+      `M49 225 Q47 219 61 202 L85 194 Q67 215 66 225 L69 252 Q55 235 49 225 Z`),
+    'car-night':sideMask(`
+      M41 190 Q62 184 85 182 L105 178 L117 173 L45 183 Q75 161 142 155
+      Q175 153 194 155 L229 157 L226 165 L230 172 L241 171 L246 159
+      Q380 157 471 146 Q492 139 507 140 L574 147 L589 153 L536 155
+      Q536 160 551 162 L575 167 L593 169 L593 187 L597 202 L594 213 L574 238 L558 244
+      C551 169 447 165 438 251 L407 241 Q398 237 375 240 L208 254
+      C200 169 103 174 87 255 L76 255 L72 246 L66 245
+      L56 228 Q49 220 58 209 L71 197 L92 192 Q76 207 71 224 L72 244
+      L66 244 L55 243 L47 235 L40 220 Z
+      M233 147 Q244 138 255 139 L262 144 L252 147 Z`,
+      `M54 222 Q57 216 69 200 L92 192 Q76 210 73 221 L72 240 L76 248 Q63 239 54 222 Z`),
+    'town-day':sideMask(`
+      M36 194 L58 191 L93 185 L110 176 L45 187
+      Q73 168 132 161 L176 157 L221 160 L217 167 L220 173 L231 172 L235 163
+      Q378 162 466 150 Q492 142 505 144 L569 150 L585 156 L531 157
+      Q531 161 547 165 L567 169 L586 170 L588 194 L592 211 L576 233 L560 246 L550 248
+      C541 169 441 172 432 254 L410 247 Q396 242 381 244 L203 262
+      C193 175 93 177 82 261 L64 261 L63 255 L48 236
+      Q41 229 50 216 L62 202 L78 198 Q63 217 63 227 Q60 235 66 250 L63 258
+      L52 258 L34 243 L33 217 Z
+      M221 150 Q228 141 241 141 L247 146 L238 150 Z`,
+      `M45 229 Q47 221 61 205 L78 198 Q66 216 64 229 L65 254 Q54 242 45 229 Z`),
+    'town-night':sideMask(`
+      M48 195 Q64 191 95 188 L109 185 L119 177 L49 188 Q72 169 131 161
+      L185 158 L228 157 L224 168 L227 172 L239 171 L242 160
+      Q374 158 474 149 Q494 142 508 145 L571 152 L586 156 L532 158
+      Q533 162 549 166 L568 170 L587 172 L590 191 L592 202 L590 219 L576 240 L553 248
+      C544 171 444 169 434 254 L410 247 Q400 242 382 244 L207 258
+      C199 177 102 180 85 260 L75 259 L63 246 L57 231 Q54 222 64 210
+      L76 200 L94 196 Q76 216 75 226 L76 249 L78 260 L55 259 L48 249 L46 215 Z
+      M229 149 Q236 141 251 142 L259 147 L248 149 Z`,
+      `M59 226 Q62 217 75 204 L94 197 Q79 215 78 228 L77 249 Q67 240 59 226 Z`),
+    top:{
+      width:425, height:850,
+      paint:`M30 151 Q33 72 73 42 Q125 2 212 8 Q303 1 353 42 Q392 73 395 151
+        L400 272 L399 745 Q387 819 346 829 Q212 841 79 829 Q34 816 26 745 L25 272 Z
+        M5 319 Q10 301 24 291 L48 279 L55 287 L48 305 L17 318 Z
+        M370 287 L377 279 L401 291 Q415 302 420 319 L408 318 L377 305 Z`,
+      exclude:`M46 119 Q55 83 75 68 L120 42 L111 59 L74 83 Q58 100 46 119 Z
+        M379 119 Q370 83 350 68 L305 42 L314 59 L351 83 Q367 100 379 119 Z
+        M64 239 Q69 209 91 199 Q139 178 212 178 Q286 177 334 199 Q356 209 362 239
+        L367 350 L365 574 Q354 687 337 746 L334 767 Q303 788 212 788 Q123 788 91 767
+        L88 746 Q71 687 60 574 L58 350 Z
+        M56 718 Q60 752 72 773 Q93 793 134 802 Q83 803 64 779 Q56 763 56 718 Z
+        M369 718 Q365 752 353 773 Q332 793 291 802 Q342 803 361 779 Q369 763 369 718 Z`
+    }
+  };
 
-  const j5Top={src:packagedVehicleImages.jaecoo_j5_ev.top,mask:j5Masks.top};
+  function locationArtwork(model, label, masks, conditionLayout, markerRows){
+    const assets=packagedVehicleImages[model];
+    const scenes=Object.fromEntries(Object.entries(masks).filter(([key])=>key!=='top').map(([key, mask]) =>
+      [key, {src:assets[key],mask}]
+    ));
+    const top={src:assets.top,mask:masks.top};
+    return {
+      label,
+      side:{
+        images:scenes,
+        defaultColour:'original',
+        colours:displayColours,
+        fallback({driving, location, lighting}){
+          const scene=driving||location==='away'?'town':location==='home'?'car':null;
+          return scene ? scene+'-'+lighting : null;
+        }
+      },
+      condition:{
+        day:top,
+        night:top,
+        defaultColour:'original',
+        colours:displayColours,
+        layout:conditionLayout,
+        markerRows,
+        nightFilter:'brightness(.81) saturate(.90)'
+      }
+    };
+  }
 
   // Original Chery Q trace and lighting treatment.
   function paintBody(image,pic,hex){
@@ -145,27 +230,10 @@ const vehiclePacks = (() => {
         protectedPath:'M104 233 Q103 154 153 108 Q203 66 246 57 Q236 111 193 161 Q149 210 104 233 Z M783 233 Q784 154 734 108 Q684 66 641 57 Q651 111 694 161 Q738 210 783 233 Z M136 520 Q172 455 445 425 Q713 451 751 520 L709 805 Q444 749 178 805 Z'
       }
     },
-    jaecoo_j5_ev:{
-      label:'Jaecoo J5 EV',
-      side:{
-        images:j5Scenes,
-        defaultColour:'original',
-        colours:j5Colours,
-        fallback({ driving, location, lighting }){
-          const scene=driving||location==='away'?'town':location==='home'?'car':null;
-          return scene ? scene+'-'+lighting : null;
-        }
-      },
-      condition:{
-        day:j5Top,
-        night:j5Top,
-        defaultColour:'original',
-        colours:j5Colours,
-        layout:'--vehicle-width:35%;--vehicle-height:91%;--front-tyres:14%;--rear-tyres:12%;--marker-edge:67%;--boot-bottom:0%',
-        markerRows:[40, 58],
-        nightFilter:'brightness(.81) saturate(.90)'
-      }
-    }
+    jaecoo_j5_ev:locationArtwork('jaecoo_j5_ev','Jaecoo J5 EV',j5Masks,
+      '--vehicle-width:35%;--vehicle-height:91%;--front-tyres:14%;--rear-tyres:12%;--marker-edge:67%;--boot-bottom:0%', [40, 58]),
+    omoda_e5:locationArtwork('omoda_e5','OMODA E5',omodaMasks,
+      '--vehicle-width:34%;--vehicle-height:92%;--front-tyres:16%;--rear-tyres:14%;--marker-edge:67%;--boot-bottom:1%', [43, 61])
   };
 
   function get(config, view){

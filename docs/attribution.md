@@ -7,3 +7,5 @@ The project maintainer confirmed that the author cleared the bundled images for 
 The existing MIT license covers newly authored project code. The supplied Condition and Trips cards do not carry separate license notices. The upstream source notices are preserved, and the repository makes no separate licensing claim for the supplied cards or imagery.
 
 The Jaecoo J5 EV pack uses five AI-generated renders supplied by the project maintainer. They are visual approximations, with separate paint masks traced for the dashboard. The shared driveway and studio backgrounds come from the existing Condition Card. This attribution neither licenses the artwork under MIT nor implies endorsement by the manufacturer.
+
+The OMODA E5 pack uses five AI-generated renders from the supplied `omoda-e5-codex-assets.zip`. They depict the original-generation E5 as a visual approximation. The pack reuses the shared backgrounds and adds separate paint masks for the E5.

@@ -1,12 +1,13 @@
 # CarLinko Cards
 
-Install one Home Assistant Marketplace resource for five independent dashboard cards. Check EV range and charging, monitor tyres and doors, or reconstruct recent trips from Recorder history. Connect CarLinko or map compatible sensors from another vehicle integration.
+CarLinko Cards is a Marketplace-compatible collection of five independent dashboard cards. Install the collection as one resource through Home Assistant Marketplace (formerly HACS). Check EV range and charging, monitor tyres and doors, or reconstruct recent trips from Recorder history. Connect CarLinko or map compatible sensors from another vehicle integration.
 
-**[v0.2.0-rc2](CHANGELOG.md#v020-rc2)** includes Jaecoo J5 EV artwork alongside the Chery Q EV. [Try the candidate in Marketplace](#marketplace-pre-releases) or stay on **v0.1.1** for the stable version.
+**[v0.2.0-rc2](CHANGELOG.md#v020-rc2)** includes Jaecoo J5 EV artwork alongside the Chery Q EV. [View the pre-release](https://github.com/NeillHerbst/ha-carlinko-cards/releases/tag/v0.2.0-rc2) or stay on **v0.1.1** for the stable version.
 
+[![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NeillHerbst&repository=ha-carlinko-cards&category=plugin)
 [![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
 
-[Vehicle](#carlinko-vehicle-card) · [Condition](#carlinko-vehicle-condition-card) · [Trips](#carlinko-trips-card) · [Trip graphs](#trip-graphs-available-on-this-branch) · [Install](#installation) · [Examples](#configuration) · [Supported vehicles](#supported-vehicles) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
+[Vehicle](#carlinko-vehicle-card) · [Condition](#carlinko-vehicle-condition-card) · [Trips](#carlinko-trips-card) · [Trip graphs](#trip-graphs-available-on-this-branch)<!-- ha-marketplace:exclude-start --> · [Install](#installation)<!-- ha-marketplace:exclude-end --> · [Examples](#configuration) · [Supported vehicles](#supported-vehicles) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
 
 <p align="center">
   <img src="docs/screenshots/car-home.webp" width="32%" alt="Daytime at home with range, consumption and warning">
@@ -24,22 +25,40 @@ Card previews use Chromium and fictional telemetry. Select an image to see the f
 
 ## Supported vehicles
 
-| Built-in artwork | Chery Q EV | Jaecoo J5 EV |
+| Built-in artwork | Chery Q EV | Jaecoo J5 EV and OMODA E5 |
 | --- | --- | --- |
 | Home and away scenes | Day and night | Day and night |
 | Driving and charging | Dedicated scenes where supported | Driving uses the away scene. Charging follows location. |
-| Top-down Condition Card | Driveway day/night and studio | Driveway day/night and studio, with J5-specific marker positions |
+| Top-down Condition Card | Driveway day/night and studio | Driveway day/night and studio, with model-specific marker positions |
 | Paint | Chery presets and Custom | Original Artwork, White, Silver, Black and Custom |
 
-Choose **Vehicle Model** under **Vehicle Appearance** separately on each image card. The same choice can be set in YAML with `vehicle_model: jaecoo_j5_ev`. Existing cards default to the Chery Q EV. The model affects artwork and paint. The Home Assistant device and sensor mappings still control vehicle status, charging, range and condition.
+Choose **Vehicle Model** under **Vehicle Appearance** separately on each image card. In YAML, use `vehicle_model: jaecoo_j5_ev` or `vehicle_model: omoda_e5`. Existing cards default to the Chery Q EV. The model affects artwork and paint. The Home Assistant device and sensor mappings still control vehicle status, charging, range and condition.
 
-For another vehicle, use [your own Vehicle Card images](#using-your-own-vehicle-images) or hide the imagery. The Trips Card uses compatible EV sensors with Recorder history regardless of model. See the [J5 gallery and vehicle pack guide](docs/vehicle-packs.md) for the new scenes, model selector and contribution details.
+For another vehicle, use [your own Vehicle Card images](#using-your-own-vehicle-images) or hide the imagery. The Trips Card uses compatible EV sensors with Recorder history regardless of model. See the [vehicle pack guide and galleries](docs/vehicle-packs.md) for the new scenes, model selector and contribution details.
 
 <p align="center">
   <img src="docs/screenshots/j5-car-home.webp" width="32%" alt="Jaecoo J5 EV parked at home in daylight">
   <img src="docs/screenshots/j5-car-ac-night.webp" width="32%" alt="Jaecoo J5 EV actively charging while using the home night artwork">
   <img src="docs/screenshots/j5-condition-custom.webp" width="32%" alt="Jaecoo J5 EV top-down in the studio with custom blue paint">
   <br><em>Jaecoo J5 EV · Home by day, AC charging at night and custom blue in the studio</em>
+</p>
+
+### OMODA E5 preview
+
+Select **OMODA E5** under **Vehicle Appearance** in both cards. This pack is in development for v0.2.0.
+
+<p align="center">
+  <img src="docs/screenshots/e5-car-home.webp" width="32%" alt="OMODA E5 Parked at home by day">
+  <img src="docs/screenshots/e5-car-home-night.webp" width="32%" alt="OMODA E5 Parked at home at night">
+  <img src="docs/screenshots/e5-car-away-day.webp" width="32%" alt="OMODA E5 Parked away">
+  <br><em>Home by day · Home at night · Parked away</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/e5-car-ac-night.webp" width="32%" alt="OMODA E5 AC charging at home at night">
+  <img src="docs/screenshots/e5-condition-day.webp" width="32%" alt="OMODA E5 Driver door, window and boot warnings on the daytime driveway">
+  <img src="docs/screenshots/e5-condition-custom.webp" width="32%" alt="OMODA E5 Custom blue paint against the studio background">
+  <br><em>AC charging · Driveway with warnings · Studio with custom paint</em>
 </p>
 
 ## CarLinko Vehicle Card
@@ -60,7 +79,7 @@ For another vehicle, use [your own Vehicle Card images](#using-your-own-vehicle-
   <br><em>Connected but idle · AC charging · DC charging</em>
 </p>
 
-**Paint.** The Chery Q starts in cream/beige and offers lavender, silver, white, grey, black, blue and green. The J5 starts with **Original Artwork** and offers white, silver and black as approximate display colours. Factory finishes have not been verified. Both models support **Custom** with the Home Assistant colour picker. Recolouring preserves reflections and trim. Replacement images keep their original colours.
+**Paint.** The Chery Q starts in cream/beige and offers lavender, silver, white, grey, black, blue and green. The J5 and E5 start with **Original Artwork** and offers white, silver and black as approximate display colours. Factory finishes have not been verified. Both models support **Custom** with the Home Assistant colour picker. Recolouring preserves reflections and trim. Replacement images keep their original colours.
 
 <p align="center">
   <img src="docs/screenshots/car-purple.webp" width="32%" alt="Lavender preset">
@@ -148,34 +167,40 @@ The v0.3.0 development preview adds two cards. **Trip Analysis** lets you select
 
 [Trip Analysis guide](docs/trip-analysis-card.md) · [Consumption Comparison guide](docs/trip-consumption-card.md) · [Example dashboard](examples/trip-graphs.yaml) · [Styling and Card-mod](docs/trip-graph-styling.md)
 
-These screenshots use synthetic Recorder history. To test the graphs before release, use the [manual installation instructions](#manual-installation) with the bundle from this branch.
+These screenshots use synthetic Recorder history.<!-- ha-marketplace:exclude-start --> To test the graphs before release, use the [manual installation instructions](#manual-installation) with the bundle from this branch.<!-- ha-marketplace:exclude-end -->
+
+<!-- ha-marketplace:exclude-start -->
 
 ## Installation
 
 ### Home Assistant Marketplace
 
-Marketplace is the recommended installation method starting with Home Assistant 2026.11. Stable releases are offered by default.
+Marketplace is the recommended installation method for Home Assistant **2026.11 and later**. Add CarLinko Cards as a custom repository. Marketplace offers stable releases by default.
 
-1. In Home Assistant 2026.11 or later, open **Settings → Marketplace → Add from link**.
-2. Connect GitHub if prompted, enter `https://github.com/NeillHerbst/ha-carlinko-cards`, then select **Add**. Choose **Dashboard** if asked for the content type.
-3. Open **CarLinko Cards**, select **Install**, then reload the dashboard.
-4. In dashboard edit mode, add **CarLinko Vehicle Card**, **CarLinko Vehicle Condition Card** or **CarLinko Trips Card** and configure it in the visual editor.
+1. Go to **Settings → Marketplace** and select **Add from link**.
+2. Connect GitHub if prompted. Under **GitHub link**, enter `https://github.com/NeillHerbst/ha-carlinko-cards` and select **Add**. If Marketplace asks for the content type, select **Dashboard** and then **Add** again.
+3. Open **CarLinko Cards**, select **Install**, review the version shown in the dialog, and select **Install** to confirm.
+4. Reload your browser. In dashboard edit mode, add a CarLinko card. The available cards depend on the installed version.
 
-Marketplace installs one JavaScript module for the collection. If you manage dashboard resources in YAML, add the resource shown in the install dialog. Marketplace serves dashboard resources under `/local/community/`. Older HACS installs can keep working with their existing `/hacsfiles/` URLs. See the [official Marketplace guide](https://www.home-assistant.io/integrations/marketplace/).
+Marketplace adds a single dashboard resource under `/local/community/`. If you manage resources in YAML, add the module URL shown in the install dialog. Home Assistant migrates existing HACS installs when you upgrade, and existing `/hacsfiles/` URLs continue to work. [Official Marketplace guide](https://www.home-assistant.io/integrations/marketplace/)
 
-#### Marketplace pre-releases
+#### Install a pre-release
 
-For an installed repository, open **Settings → Devices & services → Marketplace → CarLinko Cards**. Enable the **Pre-release** entity, turn on its switch, then check **Settings → Updates**. Use **⋮ → Install another version** on the repository page to select a specific available version. [Official Marketplace guide](https://www.home-assistant.io/integrations/marketplace/#keeping-installations-up-to-date)
+1. Install CarLinko Cards using the steps above, then open **Settings → Devices & services → Marketplace** and select the **CarLinko Cards** repository device.
+2. Enable its **Pre-release** entity, which is disabled by default, then turn on the **Pre-release** switch.
+3. Open **Settings → Updates**, review the available version, and install the pre-release. For a specific available version, open the repository page in Marketplace and choose **⋮ → Install another version**. To roll back after an update, restore a backup.
+4. Reload your browser. Turn off the **Pre-release** switch when you want future updates to follow the stable channel.
+
+[Official Marketplace update and pre-release instructions](https://www.home-assistant.io/integrations/marketplace/#keeping-installations-up-to-date)
 
 ### Legacy HACS
 
-Use this route for Home Assistant versions before 2026.11.
+Use these steps if you're running Home Assistant **prior to 2026.11** with HACS installed.
 
 1. For a first install, open **HACS → ⋮ → Custom repositories**. Add `https://github.com/NeillHerbst/ha-carlinko-cards` as **Dashboard**.
 2. Open **CarLinko Cards** and select **Download**, or **⋮ → Redownload** for an existing installation.
-3. For the stable release, select **v0.1.0**. To test the J5 artwork, open **Need a different version?** and select **v0.2.0-rc2** in the version list.
-4. Confirm the download and reload the browser. If you manage resources in YAML, use the JavaScript module URL shown by HACS, normally `/hacsfiles/ha-carlinko-cards/ha-carlinko-cards.js`.
-5. To return to stable, repeat the download with **v0.1.0**. The stable version has Chery Q artwork only.
+3. Confirm the stable version shown. To select a pre-release or a specific stable version, expand **Need a different version?** and choose the version from the list. In older HACS versions you may need to enable **Show beta versions**.
+4. Confirm the download and reload the browser. If you manage resources in YAML, use the module URL shown by HACS, normally `/hacsfiles/ha-carlinko-cards/ha-carlinko-cards.js`.
 
 ### Manual installation
 
@@ -187,14 +212,16 @@ Use this route for Home Assistant versions before 2026.11.
 
 ### Migrate from standalone cards
 
-1. Install the bundled resource through Marketplace or manually.
+1. Install the bundled resource through Home Assistant Marketplace or manually.
 2. Remove the old resource entries for `chery-car-card.js`, `chery-condition-card.js` and `chery-trips-card.js`. Keep your existing card YAML.
 3. Reload all open dashboard tabs.
 
 ### Upgrade
 
-1. Use **Settings → Updates** for Marketplace or update through legacy HACS. For manual installations, replace the JavaScript file and update the version in the resource URL.
+1. In Home Assistant Marketplace, install updates from **Settings → Updates**. On older installations, update through legacy HACS. For manual installations, replace the JavaScript file and update the version in the resource URL.
 2. Reload the dashboard. Keep a single resource entry for the bundle.
+
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
@@ -214,6 +241,8 @@ cards:
 - [Vehicle Card guide](docs/vehicle-card.md)
 - [Vehicle Condition Card guide](docs/condition-card.md)
 - [CarLinko Trips Card guide](docs/trips-card.md)
+- [Trip Analysis guide](docs/trip-analysis-card.md)
+- [Trip Consumption Comparison guide](docs/trip-consumption-card.md)
 - [Manual entity dashboard example](examples/manual-entities.yaml)
 
 ### Device selection and overrides

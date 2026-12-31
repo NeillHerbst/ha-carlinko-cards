@@ -8,14 +8,16 @@ const icons = {};
 for (const name of ['refresh', 'car-door', 'car-door-lock', 'car-back', 'lock-open-variant', 'fan', 'lock', 'map-marker']) {
   icons[name] = readFileSync(process.env.MDI_DIR + '/' + name + '.svg', 'utf8');
 }
-const jaecoo = process.argv.includes('--jaecoo');
+const pack = process.argv.includes('--omoda')
+  ? { key:'omoda_e5', label:'OMODA E5', prefix:'e5-' }
+  : process.argv.includes('--jaecoo') ? { key:'jaecoo_j5_ev', label:'Jaecoo J5 EV', prefix:'j5-' } : null;
 const bundle = readFileSync('dist/ha-carlinko-cards.js', 'utf8');
 
 async function render(page, kind, variant) {
   await page.goto("about:blank");
   await page.setContent('<!doctype html><style>body{margin:16px;background:#151719;color:#eee;font:15px system-ui}main{width:408px}</style><main></main>');
   await page.addScriptTag({ content: bundle });
-  await page.evaluate(({ kind, variant, icons, jaecoo }) => {
+  await page.evaluate(({ kind, variant, icons, pack }) => {
     Date.now = () => Date.UTC(2026, 5, 18, 17, 20);
     customElements.define('ha-icon', class extends HTMLElement {
       connectedCallback() {
@@ -39,7 +41,7 @@ async function render(page, kind, variant) {
     if (kind === 'car') {
       const ac = variant.startsWith('ac') || variant === 'idle', dc = variant === 'dc';
       add('battery', 72, '%'); add('range', 196, 'km');
-      add('at_home', (jaecoo ? variant.startsWith('away') : night) || dc || variant === 'driving' ? 'off' : 'on', null, 'binary_sensor');
+      add('at_home', (pack ? variant.startsWith('away') : night) || dc || variant === 'driving' ? 'off' : 'on', null, 'binary_sensor');
       add('charging', variant.startsWith('ac') || dc ? 'on' : 'off', null, 'binary_sensor');
       add('connector', ac ? 'ac' : dc ? 'dc' : 'disconnected');
       add('speed', variant === 'driving' ? 68 : 0, 'km/h');
@@ -53,7 +55,7 @@ async function render(page, kind, variant) {
         vehicle_colour: ['purple', 'blue', 'custom'].includes(variant) ? variant : 'cream', custom_colour: '#176753',
         consumption_tiles: [['consumption', 'Last 50 km'], ['since_charge', 'Since Charge'], ['week', 'Last 7 Days']].map(([key, name]) => ({entity: entities[key], name, decimals: 1})) };
     } else if (kind === 'condition') {
-      const warnings = variant === 'warnings' || jaecoo && variant==='day';
+      const warnings = variant === 'warnings' || pack && variant==='day';
       for (const [index, position] of ['front_left', 'front_right', 'rear_left', 'rear_right'].entries()) {
         add('pressure_' + position, warnings && index === 0 ? 174 : 229 + index * 2, 'kPa');
         add('temperature_' + position, 28 + index, '°C');
@@ -95,14 +97,14 @@ async function render(page, kind, variant) {
       })));
       config = { entities, battery_kwh: 42.5, history_days: 7, recent_trip_count: 5 };
     }
-    if (jaecoo) {
-      config.vehicle_model = 'jaecoo_j5_ev';
+    if (pack) {
+      config.vehicle_model = pack.key;
       config.vehicle_colour = variant.startsWith('custom') ? 'custom' : 'original';
       config.custom_colour = kind==='car' ? '#103771' : '#155bb4';
-      config.name = 'Jaecoo J5 EV';
+      config.name = pack.label;
       config.show_title = true;
     }
-    if (kind === 'car' && !jaecoo) {
+    if (kind === 'car' && !pack) {
       config.show_title = true;
       config.name = 'Chery Q EV';
     }
@@ -110,7 +112,7 @@ async function render(page, kind, variant) {
     card.setConfig(config);
     document.querySelector('main').append(card);
     card.hass = hass;
-  }, { kind, variant, icons, jaecoo });
+  }, { kind, variant, icons, pack });
 }
 
 (async () => {
@@ -119,7 +121,7 @@ async function render(page, kind, variant) {
     const page = await browser.newPage({ viewport: { width: 440, height: 1050 }, deviceScaleFactor: 2, timezoneId: 'UTC' });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    const groups = jaecoo ? {
+    const groups = pack ? {
       car: {home:'Parked · Home', 'home-night':'Parked · Home', 'away-day':'Parked · Away',
         'ac-night':'Charging · AC · Home', driving:'On the Road', 'custom-night':'Parked · Home'},
       condition: {day:'Window Open', night:'Front Left', studio:'Front Left', custom:'Front Left'}
@@ -143,12 +145,12 @@ async function render(page, kind, variant) {
         // overview images use the same canvas as their individual galleries.
         const bounds = await card.locator('ha-card').boundingBox();
         const charging = kind === 'car' && ['idle','ac','dc'].includes(variant);
-        const j5Comparison = jaecoo && (kind === 'car' || variant === 'custom');
-        const height = charging || j5Comparison ? 627 : 579;
+        const packComparison = pack && (pack.key === 'omoda_e5' || kind === 'car' || variant === 'custom');
+        const height = charging || packComparison ? 627 : 579;
         assert.equal(bounds.width, 408);
         assert.ok(bounds.height <= height, kind + '/' + variant + ' exceeds the gallery canvas');
         const png = await page.screenshot({ clip: { ...bounds, height }, animations: 'disabled' });
-        execFileSync('convert', ['png:-', '-quality', '90', 'docs/screenshots/' + (jaecoo?'j5-':'') + kind + '-' + variant + '.webp'], { input: png });
+        execFileSync('convert', ['png:-', '-quality', '90', 'docs/screenshots/' + (pack?.prefix || '') + kind + '-' + variant + '.webp'], { input: png });
         if (variant === 'completed') assert.equal(await card.locator('.title').innerText(), 'Vehicle Trips');
         await card.evaluate(el => {
           const config = { ...el._c, name: 'An exceptionally long dashboard title for a family vehicle', show_title: true };

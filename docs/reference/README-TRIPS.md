@@ -90,8 +90,8 @@ type: custom:chery-trips-card
 ```
 
 The visual editor has collapsible vehicle sensor, reconstruction, display
-and label groups. Manual installation is supported. HACS packaging remains a
-separate project task.
+and label groups. This reference describes the original standalone release. For the current
+bundle, see [Home Assistant Marketplace installation](../../README.md#home-assistant-marketplace).
 
 ## Reconstruct from Recorder
 

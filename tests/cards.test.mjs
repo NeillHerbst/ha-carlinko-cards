@@ -302,114 +302,116 @@ for (const name of names.slice(0, 2)) {
   });
 }
 
-const model = 'jaecoo_j5_ev';
-const j5Asset = scene => 'data:image/webp;base64,' +
-  readFileSync(new URL('../assets/jaecoo-j5-ev/' + scene + '.webp', import.meta.url)).toString('base64');
+for (const [model, directory] of [['jaecoo_j5_ev', 'jaecoo-j5-ev'], ['omoda_e5', 'omoda-e5']]) {
+  const packAsset = scene => 'data:image/webp;base64,' +
+    readFileSync(new URL('../assets/' + directory + '/' + scene + '.webp', import.meta.url)).toString('base64');
 
-test('side views keep operational state independent of the selected pack and its fallbacks', () => {
-  const { elements, context } = runtime();
-  runInContext(bundle, context);
-  const Card = elements.get(names[0]);
-  const chery = new Card(), j5 = new Card();
-  const entities = {
-    battery:'sensor.soc', at_home:'binary_sensor.home', speed:'sensor.speed',
-    charging:'binary_sensor.charging', connector:'sensor.connector'
-  };
-  const hass = {states:{
-    [entities.battery]:{state:'55'}, [entities.at_home]:{state:'on'},
-    [entities.charging]:{state:'off'}, [entities.connector]:{state:'unknown'},
-    [entities.speed]:{state:'0',attributes:{unit_of_measurement:'km/h'}},
-    'sun.sun':{state:'above_horizon'}
-  }};
-  chery.setConfig({entities});
-  j5.setConfig({entities,vehicle_model:model});
-  chery.hass = j5.hass = hass;
-  const src = card => card.shadowRoot.innerHTML.match(/<img[^>]+src="([^"]+)"/)?.[1];
-  assert.ok(src(chery)?.startsWith('data:image/webp;base64,'));
-  assert.equal(src(j5), j5Asset('car-day'));
-  assert.notEqual(src(chery), src(j5));
+  test(model+' side views keep operational state independent of the selected pack and its fallbacks', () => {
+    const { elements, context } = runtime();
+    runInContext(bundle, context);
+    const Card = elements.get(names[0]);
+    const chery = new Card(), selected = new Card();
+    const entities = {
+      battery:'sensor.soc', at_home:'binary_sensor.home', speed:'sensor.speed',
+      charging:'binary_sensor.charging', connector:'sensor.connector'
+    };
+    const hass = {states:{
+      [entities.battery]:{state:'55'}, [entities.at_home]:{state:'on'},
+      [entities.charging]:{state:'off'}, [entities.connector]:{state:'unknown'},
+      [entities.speed]:{state:'0',attributes:{unit_of_measurement:'km/h'}},
+      'sun.sun':{state:'above_horizon'}
+    }};
+    chery.setConfig({entities});
+    selected.setConfig({entities,vehicle_model:model});
+    chery.hass = selected.hass = hass;
+    const src = card => card.shadowRoot.innerHTML.match(/<img[^>]+src="([^"]+)"/)?.[1];
+    assert.ok(src(chery)?.startsWith('data:image/webp;base64,'));
+    assert.equal(src(selected), packAsset('car-day'));
+    assert.notEqual(src(chery), src(selected));
 
-  const change = (values, sun) => {
-    for (const [key,state] of Object.entries(values)) hass.states[entities[key]].state=state;
-    if (sun) hass.states['sun.sun'].state=sun;
-    chery.hass = j5.hass = hass;
-  };
-  change({charging:'on',connector:'ac'},'below_horizon');
-  assert.equal(src(j5), j5Asset('car-night'));
-  assert.match(j5.shadowRoot.innerHTML,/Charging · AC · Home/);
-  assert.notEqual(src(chery),src(j5));
-  change({charging:'on',connector:'dc',at_home:'off'},'above_horizon');
-  assert.equal(src(j5), j5Asset('town-day'));
-  assert.match(j5.shadowRoot.innerHTML,/Charging · DC · Away/);
-  change({charging:'off',connector:'unknown',speed:'45',at_home:'on'},'below_horizon');
-  assert.equal(src(j5), j5Asset('town-night'));
-  assert.match(j5.shadowRoot.innerHTML,/On the Road · Home/);
-  change({speed:'0',at_home:'unavailable'});
-  assert.equal(src(j5), j5Asset('car-night'));
-  assert.match(j5.shadowRoot.innerHTML,/<\/i>Parked<\/div>/);
-  change({charging:'on',connector:'dc'},'above_horizon');
-  assert.equal(src(j5), j5Asset('car-day'));
-  assert.match(j5.shadowRoot.innerHTML,/<\/i>Charging · DC<\/div>/);
-  change({charging:'off',connector:'unknown',speed:'45'},'below_horizon');
-  assert.equal(src(j5), j5Asset('town-night'));
-  change({speed:'0'});
-  change({at_home:'on',charging:'on',connector:'ac'});
-  j5.setConfig({entities,vehicle_model:model,images:{default:'/local/default.webp','plug-night':'/local/plug.webp'}});
-  assert.equal(src(j5),'/local/plug.webp');
-  j5.setConfig({entities,vehicle_model:model,image_pack:'none',images:{default:'/local/default.webp'}});
-  assert.equal(src(j5),'/local/default.webp');
-  j5.setConfig({entities,vehicle_model:model,show_image:false,images:{default:'/local/default.webp'}});
-  assert.equal(src(j5),undefined);
-  j5.setConfig({entities,vehicle_model:'invalid'});
-  assert.equal(src(j5),src(chery));
-});
-
-test('J5 has five separate masks and a local transparent top view across Condition Card backgrounds', () => {
-  const { elements, context } = runtime();
-  runInContext(packPrelude+'\nglobalThis.packs = vehiclePacks;\n}',context);
-  const config = {vehicle_model:model,vehicle_colour:'custom',custom_colour:'#aacccc'};
-  const side = context.packs.get(config,'side'), condition = context.packs.get(config,'condition');
-  const artwork = [...Object.values(side.images),condition.day];
-  assert.equal(artwork.length,5);
-  assert.equal(new Set(artwork.map(image => image.mask.paint)).size,5);
-  for (const [key,image] of Object.entries(side.images)) assert.equal(image.src,j5Asset(key));
-  assert.equal(condition.day.src,j5Asset('top'));
-  assert.equal(condition.night,condition.day);
-  const top = Buffer.from(condition.day.src.split(',')[1],'base64');
-  assert.ok(top.includes(Buffer.from('ALPH')) || (top.toString('ascii',12,16)==='VP8X' && (top[20]&0x10)));
-  runInContext(bundle,context);
-  const card = new (elements.get(names[1]))();
-  for (const background of ['day','night','studio']) {
-    card.setConfig({...config,vehicle_colour:'original',background});
-    card.hass = {states:{}};
-    assert.ok(card.shadowRoot.innerHTML.includes(j5Asset('top')));
-    assert.match(card.shadowRoot.innerHTML,/--marker-edge:67%/);
-  }
-});
-
-for (const name of names.slice(0,2)) {
-  test(name+' persists model independently of device and retains supported custom colour and overrides', () => {
-    const { editor, events, field, edit } = editorFixture(name,{
-      device:'one',vehicle_colour:'purple',entities:{battery:'sensor.override'}, labels:{range:'Custom'}
-    },vehicleRegistry('one','two'));
-    assert.equal(field('vehicle_model').data.vehicle_model,'chery_q_ev');
-    edit('vehicle_model',model);
-    const saved = events.at(-1);
-    assert.equal(saved.vehicle_model,model);
-    assert.equal(saved.device,'one');
-    assert.equal(saved.entities.battery,'sensor.override');
-    assert.equal(saved.labels.range,'Custom');
-    assert.equal(saved.vehicle_colour,'original');
-    editor.setConfig(saved);
-    assert.equal(field('vehicle_model').data.vehicle_model,model);
-    const choices = field('vehicle_colour').schema[0].selector.select.options;
-    assert.deepEqual(Array.from(choices, x=>x.value),['original','white','silver','black','custom']);
-    edit('vehicle_colour','custom');
-    editor.setConfig({...events.at(-1),custom_colour:'#124578'});
-    edit('vehicle_model','chery_q_ev');
-    assert.equal(events.at(-1).vehicle_colour,'custom');
-    assert.equal(events.at(-1).custom_colour,'#124578');
+    const change = (values, sun) => {
+      for (const [key,state] of Object.entries(values)) hass.states[entities[key]].state=state;
+      if (sun) hass.states['sun.sun'].state=sun;
+      chery.hass = selected.hass = hass;
+    };
+    change({charging:'on',connector:'ac'},'below_horizon');
+    assert.equal(src(selected), packAsset('car-night'));
+    assert.match(selected.shadowRoot.innerHTML,/Charging · AC · Home/);
+    assert.notEqual(src(chery),src(selected));
+    change({charging:'on',connector:'dc',at_home:'off'},'above_horizon');
+    assert.equal(src(selected), packAsset('town-day'));
+    assert.match(selected.shadowRoot.innerHTML,/Charging · DC · Away/);
+    change({charging:'off',connector:'unknown',speed:'45',at_home:'on'},'below_horizon');
+    assert.equal(src(selected), packAsset('town-night'));
+    assert.match(selected.shadowRoot.innerHTML,/On the Road · Home/);
+    change({speed:'0',at_home:'unavailable'});
+    assert.equal(src(selected), packAsset('car-night'));
+    assert.match(selected.shadowRoot.innerHTML,/<\/i>Parked<\/div>/);
+    change({charging:'on',connector:'dc'},'above_horizon');
+    assert.equal(src(selected), packAsset('car-day'));
+    assert.match(selected.shadowRoot.innerHTML,/<\/i>Charging · DC<\/div>/);
+    change({charging:'off',connector:'unknown',speed:'45'},'below_horizon');
+    assert.equal(src(selected), packAsset('town-night'));
+    change({speed:'0'});
+    change({at_home:'on',charging:'on',connector:'ac'});
+    selected.setConfig({entities,vehicle_model:model,images:{default:'/local/default.webp','plug-night':'/local/plug.webp'}});
+    assert.equal(src(selected),'/local/plug.webp');
+    selected.setConfig({entities,vehicle_model:model,image_pack:'none',images:{default:'/local/default.webp'}});
+    assert.equal(src(selected),'/local/default.webp');
+    selected.setConfig({entities,vehicle_model:model,show_image:false,images:{default:'/local/default.webp'}});
+    assert.equal(src(selected),undefined);
+    selected.setConfig({entities,vehicle_model:'invalid'});
+    assert.equal(src(selected),src(chery));
   });
+
+  test(model+' has five separate masks and a local transparent top view across Condition Card backgrounds', () => {
+    const { elements, context } = runtime();
+    runInContext(packPrelude+'\nglobalThis.packs = vehiclePacks;\n}',context);
+    const config = {vehicle_model:model,vehicle_colour:'custom',custom_colour:'#aacccc'};
+    const side = context.packs.get(config,'side'), condition = context.packs.get(config,'condition');
+    const artwork = [...Object.values(side.images),condition.day];
+    assert.equal(artwork.length,5);
+    assert.equal(new Set(artwork.map(image => image.mask.paint)).size,5);
+    for (const [key,image] of Object.entries(side.images)) assert.equal(image.src,packAsset(key));
+    assert.equal(condition.day.src,packAsset('top'));
+    assert.equal(condition.night,condition.day);
+    const top = Buffer.from(condition.day.src.split(',')[1],'base64');
+    assert.ok(top.includes(Buffer.from('ALPH')) || (top.toString('ascii',12,16)==='VP8X' && (top[20]&0x10)));
+    runInContext(bundle,context);
+    const card = new (elements.get(names[1]))();
+    for (const background of ['day','night','studio']) {
+      card.setConfig({...config,vehicle_colour:'original',background});
+      card.hass = {states:{}};
+      assert.ok(card.shadowRoot.innerHTML.includes(packAsset('top')));
+      assert.match(card.shadowRoot.innerHTML,/--marker-edge:67%/);
+    }
+  });
+
+  for (const name of names.slice(0,2)) {
+    test(model+' '+name+' persists model independently of device and retains supported custom colour and overrides', () => {
+      const { editor, events, field, edit } = editorFixture(name,{
+        device:'one',vehicle_colour:'purple',entities:{battery:'sensor.override'}, labels:{range:'Custom'}
+      },vehicleRegistry('one','two'));
+      assert.equal(field('vehicle_model').data.vehicle_model,'chery_q_ev');
+      edit('vehicle_model',model);
+      const saved = events.at(-1);
+      assert.equal(saved.vehicle_model,model);
+      assert.equal(saved.device,'one');
+      assert.equal(saved.entities.battery,'sensor.override');
+      assert.equal(saved.labels.range,'Custom');
+      assert.equal(saved.vehicle_colour,'original');
+      editor.setConfig(saved);
+      assert.equal(field('vehicle_model').data.vehicle_model,model);
+      const choices = field('vehicle_colour').schema[0].selector.select.options;
+      assert.deepEqual(Array.from(choices, x=>x.value),['original','white','silver','black','custom']);
+      edit('vehicle_colour','custom');
+      editor.setConfig({...events.at(-1),custom_colour:'#124578'});
+      edit('vehicle_model','chery_q_ev');
+      assert.equal(events.at(-1).vehicle_colour,'custom');
+      assert.equal(events.at(-1).custom_colour,'#124578');
+    });
+  }
+
 }
 
 function vehiclePreview({ home, missing, night, charging = 'off', connector, speed, wall, ...config } = {}) {
@@ -566,6 +568,24 @@ test('Trips keeps drives that follow any ha-carlinko charging state', () => {
   for (const state of ['charging', 'hot_charging']) assert.equal(drive([[0, state]]).length, 0, state);
   // Without a known parked state the start of the drive is unknown.
   assert.equal(drive([[0, 'charging'], [600, 'idle']], [[0, 'on'], [1200, 'off']]).length, 0);
+});
+
+test('OMODA E5 selects all four location scenes across driving, charging and parked states', () => {
+  const asset = scene => 'data:image/webp;base64,' +
+    readFileSync(new URL('../assets/omoda-e5/' + scene + '.webp', import.meta.url)).toString('base64');
+  for (const night of [false, true]) {
+    const lighting = night ? 'night' : 'day';
+    for (const home of ['on', 'off', 'unavailable', undefined]) {
+      for (const input of [{}, { speed:'45' }, { charging:'on', connector:'ac' },
+        { charging:'on', connector:'dc' }, { charging:'off', connector:'ac' }]) {
+        const view = vehiclePreview({ ...input, vehicle_model:'omoda_e5', night, home });
+        const scene = input.speed || home === 'off' ? 'town' : 'car';
+        assert.ok(view.src === asset(scene + '-' + lighting),
+          JSON.stringify({ input, home, lighting, scene }));
+        if (home !== 'on' && home !== 'off') assert.doesNotMatch(view.badge, /Home|Away/);
+      }
+    }
+  }
 });
 
 for (const [name,title] of [['carlinko-trip-analysis-card','Trip Analysis'],

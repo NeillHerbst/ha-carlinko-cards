@@ -4,8 +4,8 @@
 
 ### Added
 
+- Added OMODA E5 to the Vehicle and Vehicle Condition cards with four location scenes, an overhead view and approximate display colours.
 - Added CarLinko Trip Analysis and Trip Consumption Comparison cards with native SVG graphs and Home Assistant visual editors.
-
 - The Condition Card shows a status per wheel for cars with indirect tyre monitoring.
 
 ### Changed
@@ -42,7 +42,7 @@ RC2 updates the documentation for the Chery Q EV and Jaecoo J5 EV. The dashboard
 
 ### Testing this candidate
 
-In HACS, open **CarLinko Cards → Download** (or **Redownload**), expand **Need a different version?** and select **v0.2.0-rc2**. Reload your dashboard. For manual installation, use the attached `ha-carlinko-cards.js` module. **v0.1.0** remains the latest stable release.
+Follow the [Marketplace pre-release instructions](README.md#install-a-pre-release) to try **v0.2.0-rc2**. For Home Assistant versions prior to 2026.11, see [legacy HACS](README.md#legacy-hacs). The release also provides the `ha-carlinko-cards.js` module for manual installation.
 
 ## v0.2.0-rc1
 
@@ -65,7 +65,7 @@ This release candidate adds Jaecoo J5 EV visuals to the Vehicle and Vehicle Cond
 
 ### Testing this candidate
 
-In HACS, open **CarLinko Cards → Download** (or **Redownload**), open **Need a different version?** and select **v0.2.0-rc1**. Reload the dashboard. For manual installs, use the attached `ha-carlinko-cards.js` module. Select **v0.1.0** to roll back.
+Follow the [Marketplace pre-release instructions](README.md#install-a-pre-release) to try **v0.2.0-rc1**. For Home Assistant versions prior to 2026.11, see [legacy HACS](README.md#legacy-hacs). The release also provides the `ha-carlinko-cards.js` module for manual installation.
 
 J5 charging reuses the location scene and driving uses the away scene. A stationary J5 with unknown location has a plain header unless a custom image matches. Status still follows sensor data.
 

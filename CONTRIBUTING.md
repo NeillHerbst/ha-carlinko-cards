@@ -21,7 +21,7 @@ Exercise both single-device and multiple-device configurations. Confirm that cle
 
 ## Releases
 
-Maintainers update the package version and changelog, rebuild and validate, then push the validated commit and matching semantic version tag once redistribution is cleared. Tags such as `v0.2.0-rc1` publish a GitHub pre-release using the matching changelog section. Stable tags create a draft for review. Check the release asset and complete a Marketplace custom repository smoke test before considering catalogue submission.
+Maintainers update the package version and changelog, rebuild and validate, then push the validated commit and matching semantic version tag once redistribution is cleared. Tags such as `v0.2.0-rc1` publish a GitHub pre-release using the matching changelog section. Stable tags create a draft for review. Keep the `hacs.json` manifest, validation workflow and `ha-carlinko-cards.js` asset name for Home Assistant Marketplace and legacy HACS compatibility. Check the published asset against the tagged build and test installation as a custom Dashboard repository before considering catalogue submission. Use the [Marketplace installation and pre-release steps](README.md#home-assistant-marketplace) to verify the default stable install and opt-in pre-release updates.
 
 See the [vehicle pack guide](docs/vehicle-packs.md) for adding model assets, paint masks and fallbacks.
 
