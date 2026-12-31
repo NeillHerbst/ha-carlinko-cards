@@ -368,6 +368,185 @@ const vehiclePacks = (() => {
   };
 })();
 
+// Small, explicit regions shared by the two vehicle image cards. The callers
+// choose the regions and their order; markup inside a changed region is replaced.
+const vehicleMarkup = sections => sections.map(([, html]) => html).join('');
+
+function updateVehicleSections(parent, sections, previous, end = null) {
+  if (sections.every(([, html], i) => html === previous[i]?.[1])) return;
+  let before = end;
+  for (let i = sections.length - 1; i >= 0; i--) {
+    const [selector, html] = sections[i];
+    let node = parent.querySelector(':scope > ' + selector);
+    if (html !== previous[i]?.[1]) {
+      node?.remove();
+      if (html) {
+        if (before) before.insertAdjacentHTML('beforebegin', html);
+        else parent.insertAdjacentHTML('beforeend', html);
+        node = parent.querySelector(':scope > ' + selector);
+      }
+    }
+    if (node) before = node;
+  }
+}
+
+function preserveVehicleFocus(root, update) {
+  const active = root.activeElement;
+  const selector = '[data-e],[data-toggle]';
+  const entity = active?.dataset.e ?? active?.dataset.toggle;
+  const matches = () => [...root.querySelectorAll(selector)].filter(node =>
+    node.localName === active.localName &&
+    node.dataset.e === active.dataset.e && node.dataset.toggle === active.dataset.toggle);
+  const index = entity ? matches().indexOf(active) : -1;
+  update();
+  // Only restore focus that a removal in this card lost. A dialog or another
+  // control that took focus during the update must keep it.
+  if (index < 0 || active.isConnected || root.activeElement) return;
+  const doc = active.ownerDocument;
+  if (doc.activeElement === doc.body || doc.activeElement === root.host) {
+    matches()[index]?.focus({ preventScroll: true });
+  }
+}
+
+function vehicleReading(raw, staleMinutes, now) {
+  const date = Date.parse(raw);
+  const age = Number.isFinite(date) ? Math.max(0, now - date) : null;
+  const staleAt = age !== null && staleMinutes > 0 ? Math.floor(date + staleMinutes * 60000) + 1 : Infinity;
+  const stale = now >= staleAt;
+  const unit = age < 60000 ? 1000 : 60000;
+  return {
+    stale,
+    text: (stale ? 'Data May Be Stale · ' : '') + (age === null ? 'Last Reading Unknown' :
+      'Last Reading ' + Math.floor(age / unit) + (unit === 1000 ? ' s' : ' min') + ' Ago'),
+    nextAge: age === null ? Infinity : date + (Math.floor(age / unit) + 1) * unit,
+    nextStale: stale ? Infinity : staleAt,
+  };
+}
+
+function updateVehicleDiagnostic(parent, visible, text, className, entity) {
+  if (!parent) return;
+  let node = parent.querySelector(':scope > .diag');
+  if (!visible) {
+    node?.remove();
+    return;
+  }
+  if (!node) {
+    node = parent.ownerDocument.createElement('div');
+    node.className = className;
+    parent.append(node);
+  }
+  if (node.className !== className) node.className = className;
+  if (node.textContent !== text) node.textContent = text;
+  if (node.dataset.e !== entity) {
+    if (entity) {
+      node.dataset.e = entity;
+      node.tabIndex = 0;
+      node.setAttribute('role', 'button');
+    } else if (node.hasAttribute('data-e')) {
+      node.removeAttribute('data-e');
+      node.removeAttribute('tabindex');
+      node.removeAttribute('role');
+    }
+  }
+}
+
+class VehicleUpdateTimer {
+  schedule(card, due, now) {
+    if (!card.isConnected || !Number.isFinite(due)) {
+      this.stop();
+      return;
+    }
+    if (due === this.due) return;
+    this.stop();
+    this.due = due;
+    this.id = setTimeout(() => {
+      this.due = null;
+      this.id = undefined;
+      if (card.isConnected) card.updateTime();
+    }, Math.min(2147483647, Math.max(1, due - now)));
+  }
+
+  stop() {
+    clearTimeout(this.id);
+    this.id = undefined;
+    this.due = null;
+  }
+}
+
+// The Condition Card caches two encoded results. The Vehicle Card reuses its
+// painted display canvas directly, avoiding PNG encoding and another decode.
+// Neither retains a decoded source or a paint reference image.
+class VehicleArtwork {
+  cache = [];
+  revision = 0;
+
+  constructor({ displayCanvas = false } = {}) {
+    this.displayCanvas = displayCanvas;
+  }
+
+  select(source, keys, paint, reference) {
+    const matches = entry => entry.source === source && keys.length === entry.keys.length &&
+      keys.every((value, i) => value === entry.keys[i]);
+    if (this.current && matches(this.current)) return this.current;
+    this.stop();
+    const index = this.cache.findIndex(matches);
+    const cached = index < 0 ? null : this.cache.splice(index, 1)[0];
+    if (cached) this.cache.unshift(cached);
+    this.current = {
+      source, keys, revision: ++this.revision, url: cached?.url ?? source,
+      canvas: cached?.canvas, paint, reference, cached: Boolean(cached),
+    };
+    return this.current;
+  }
+
+  stop() {
+    this.pending = null;
+  }
+
+  async apply(img) {
+    const request = this.current;
+    if (!img?.isConnected || !request?.paint) return;
+    if (request.canvas) {
+      if (img !== request.canvas) this.showCanvas(img, request);
+      return;
+    }
+    if (request.cached || request.failed || this.pending) return;
+    const pending = this.pending = {};
+    try {
+      const reference = request.reference && new Image();
+      if (reference) reference.src = request.reference;
+      await Promise.all([img.decode(), reference?.decode()]);
+      if (this.pending !== pending || !img.isConnected) return;
+      const canvas = request.paint(img, reference);
+      if (this.displayCanvas) {
+        request.canvas = canvas;
+        this.showCanvas(img, request);
+      } else {
+        const url = canvas.toDataURL();
+        this.cache.unshift({ source: request.source, keys: request.keys, url });
+        img.src = url;
+      }
+      if (this.displayCanvas) this.cache = [{ source: request.source, keys: request.keys, canvas }];
+      else if (this.cache.length > 2) this.cache.pop();
+      request.cached = true;
+    } catch (error) {
+      if (this.pending === pending) {
+        request.failed = true;
+        console.warn('Vehicle colour unavailable', error);
+      }
+    } finally {
+      if (this.pending === pending) this.stop();
+    }
+  }
+
+  showCanvas(node, request) {
+    request.canvas.dataset.artwork = request.revision;
+    request.canvas.setAttribute('aria-hidden', 'true');
+    node.replaceWith(request.canvas);
+  }
+}
+
+;
 // Use the native grid schema's spacing token instead of overriding selector
 // internals. An unnamed grid keeps value-changed data flat.
 const editorLayout = {
@@ -1299,21 +1478,8 @@ const tripGraphs = (() => {
   const paintHex=c=>vehiclePacks.colour(c,'side');
 
   class CheryCarCard extends HTMLElement {
-    applyPaint(pack,scene,pic,hex,night){
-      const node=this.shadowRoot.querySelector('.hero img');
-      if(!node||!hex){this._paint=null;return;}
-      if(this._paint?.scene===scene && this._paint.hex===hex){node.replaceWith(this._paint.canvas);return;}
-      const render=()=>{
-        if(!node.naturalWidth||node.getRootNode()!==this.shadowRoot)return;
-        try{
-          const canvas=scene.mask?vehiclePacks.paint(node,scene.mask,hex,night):pack.paint(node,pic,hex);
-          canvas.setAttribute('aria-hidden','true');
-          this._paint={scene,hex,canvas};
-          node.replaceWith(canvas);
-        }catch(error){console.warn('Vehicle colour unavailable',error);}
-      };
-      if(node.complete)render();else node.addEventListener('load',render,{once:true});
-    }
+    _artwork=new VehicleArtwork({displayCanvas:true});
+    _clockTimer=new VehicleUpdateTimer();
     constructor(){ super(); this.attachShadow({mode:'open'}); }
     setConfig(c){
       this._c=c||{}; this._sig=null; this._ents=null; this._all=null;
@@ -1333,13 +1499,15 @@ const tripGraphs = (() => {
     getGridOptions(){return {columns:12,min_columns:6};}
     set hass(h){
       this._hass=h;
+      if(!this._c)return;
       if(!this._all || this._ents!==h.entities){this._ents=h.entities;this.find();}
-      const sig=JSON.stringify([this._e,this._doors,this._windows,this._all.map(id=>{let s=h.states[id];return s?[s.state,s.attributes?.unit_of_measurement,s.attributes?.friendly_name,s.attributes?.hvac_action]:null;}),Math.floor(Date.now()/60000)]);
+      const sig=JSON.stringify([this._e,this._doors,this._windows,this._all.map(id=>{let s=h.states[id];return s?[s.state,s.attributes?.unit_of_measurement,s.attributes?.friendly_name,s.attributes?.hvac_action]:null;}),this._multiple,h.locale?.time_zone,h.config?.time_zone]);
       if(sig===this._sig)return;
       this._sig=sig;this.draw();
     }
     connectedCallback(){
-      clearInterval(this._timer);this._timer=setInterval(()=>{if(this._hass)this.hass=this._hass;},60000);
+      this.updateTime();
+      this._artwork.apply(this.shadowRoot.querySelector('.hero [data-artwork]'));
       if(this._bound)return;this._bound=true;
       const act=ev=>{
         const t=ev.target.closest('[data-toggle]'), e=ev.target.closest('[data-e]');
@@ -1349,7 +1517,7 @@ const tripGraphs = (() => {
       this.shadowRoot.addEventListener('click',act);
       this.shadowRoot.addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('[data-e]:not(button)')){ev.preventDefault();act(ev);}});
     }
-    disconnectedCallback(){clearInterval(this._timer);}
+    disconnectedCallback(){this._clockTimer.stop();this._artwork.stop();}
     find(){
       const own=this._c.entities||{};
       const reg=Object.entries(this._hass.entities||{}).map(([id,e])=>({...e,entity_id:e.entity_id||id}))
@@ -1406,11 +1574,38 @@ const tripGraphs = (() => {
       return `<div class="tile" data-e="${esc(x.entity)}" tabindex="0" role="button" aria-label="${esc(label+' '+val+' '+unit)}"><span class="soft tile-label" title="${esc(label)}">${x.icon?`<ha-icon icon="${esc(x.icon)}"></ha-icon> `:''}${esc(label)}</span><b class="tile-value">${esc(val)}</b><span class="tile-unit soft">${val==='–'?'':esc(unit)}</span></div>`;
     }
     isOpen(id){return ['on','open','opening','unlocked'].includes(norm(this.s(id)));}
-    clock(h){const l=this._hass.locale||{},tz=l.time_zone==='server'?this._hass.config?.time_zone:undefined;return new Date(Date.now()+h*36e5).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:tz});}
+    clock(h,now){const l=this._hass.locale||{},tz=l.time_zone==='server'?this._hass.config?.time_zone:undefined;return new Date(now+h*36e5).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:tz});}
+    updateTime(){
+      const card=this.shadowRoot.querySelector('ha-card');
+      if(!card||!this._e?.battery)return;
+      const now=Date.now(),C=this._c,reading=vehicleReading(this.value('last_reading'),num(C.stale_after_minutes),now);
+      const visible=C.show_diagnostics===true||reading.stale;
+      updateVehicleDiagnostic(card,visible,reading.text,'soft diag');
+      let next=Math.min(visible?reading.nextAge:Infinity,reading.nextStale);
+      const tile=card.querySelector('[data-ready-at]');
+      if(tile&&this._readyAt){
+        const { hours, label, unit }=this._readyAt;
+        const value=this.clock(hours,now),node=tile.querySelector('.tile-value');
+        if(node.textContent!==value){
+          node.textContent=value;
+          tile.setAttribute('aria-label',label+' '+value+' '+unit);
+        }
+        next=Math.min(next,now+60000-(now+hours*36e5)%60000);
+      }
+      this._clockTimer.schedule(this,next,now);
+    }
     draw(){
       const E=this._e,C=this._c;
       const cardHeading=C.show_title===true?`<div class="title" role="heading" aria-level="2">${esc(C.name||'Vehicle Overview')}</div>`:'';
-      if(!E.battery){this._h=null;this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card>'+cardHeading+'<div style="padding:16px">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'No car found. Select a device or manually configure entities.battery.')+'</div></ha-card>';return;}
+      if(!E.battery){
+        this._sections=null;
+        this._clockTimer.stop();
+        this._artwork.select(null,[]);
+        const html='<style>'+CSS+'</style><ha-card>'+cardHeading+'<div style="padding:16px">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'No car found. Select a device or manually configure entities.battery.')+'</div></ha-card>';
+        if(html!==this._emptyHtml){this._emptyHtml=html;this.shadowRoot.innerHTML=html;}
+        return;
+      }
+      this._emptyHtml=null;
       const rawPct=this.n('battery'),pct=rawPct!==null&&rawPct>=0&&rawPct<=100?rawPct:null;
       const location=this.location(),connector=this.connector();
       const vehiclePower=this.read('charge_power','power'),wallPower=this.read('charger_power','power');
@@ -1481,7 +1676,7 @@ const tripGraphs = (() => {
       const cells=isCharging?[
         gain!==null&&gain>0?{value:'+'+d(gain),label:label('charging_gain','Range Added'),unit:distUnit+'/h (Est.)',entity:rangeId}:null,
         charged!==null&&charged>=0&&meterAllowed?{value:'+'+charged.toFixed(1),label:label('charged','Energy Charged'),unit:'kWh',entity:E.charged}:null,
-        t?{value:this.clock(t),label:label('charge_complete','Ready at'),unit:'Estimated',entity:E.charge_remaining}:null
+        t?{hours:t,value:'',label:label('charge_complete','Ready at'),unit:'Estimated',entity:E.charge_remaining}:null
       ].filter(Boolean):[];
       const chip=(id,label,icon)=>`<span class="chip" data-e="${esc(id)}" tabindex="0" role="button"><ha-icon icon="${icon}"></ha-icon>${label}</span>`;
       const chips=[],door=this._doors.find(x=>this.isOpen(x)),win=this._windows.find(x=>this.isOpen(x));
@@ -1495,23 +1690,47 @@ const tripGraphs = (() => {
       const tileHtml=this._tiles.filter(x=>!this.isConsumptionTile(x)&&!consumptionIds.has(x.entity)).map(x=>this.tileHtml(x));
       const consumptionHtml=C.show_consumption!==false?consumptionSpecs.map(x=>this.tileHtml(x,true)):[];
       const heading=C.consumption_heading===undefined?'Consumption':C.consumption_heading;
-      const date=Date.parse(this.value('last_reading')),age=Number.isFinite(date)?Math.max(0,(Date.now()-date)/1000):null;
-      const stale=pos(num(C.stale_after_minutes))&&age!==null&&age>num(C.stale_after_minutes)*60;
-      const diag=C.show_diagnostics===true||stale;
-      const status=diag?`<div class="soft diag">${stale?'Data May Be Stale · ':''}${age!==null?'Last Reading '+(age<60?Math.floor(age)+' s':Math.floor(age/60)+' min')+' Ago': 'Last Reading Unknown'}</div>`:'';
+      this._readyAt=cells.find(x=>x.hours);
       const hex=img&&!safeLocal?paintHex(C):null;
-      const html=`<style>${CSS}</style><ha-card>
-        ${cardHeading}
-        <div class="hero ${img?'':'plain'}" data-e="${esc(E.battery)}" tabindex="0" role="button">${img?`<img data-paint="${hex||''}" src="${esc(img)}" alt="">`:''}<div class="st"><i class="${isCharging?'pulse':''}" style="background:${dot}"></i>${esc(head)}${locLabel}</div>${screen}</div>
-        ${C.show_charging!==false&&cells.length?`<div class="fg tiles charging-tiles">${cells.map(x=>`<div class="tile" data-e="${esc(x.entity)}" tabindex="0" role="button" aria-label="${esc(x.label+' '+x.value+' '+x.unit)}"><span class="soft tile-label">${esc(x.label)}</span><b class="tile-value">${esc(x.value)}</b><span class="soft tile-unit">${esc(x.unit)}</span></div>`).join('')}</div>`:''}
-        <div class="nums"><div class="big" data-e="${esc(rangeId||E.battery)}" tabindex="0" role="button">${d(km)}<small>${distUnit}</small></div><div class="rng"><b>${pct===null?'Battery Unavailable':Math.round(pct)+'% Battery'}</b><span class="soft">${esc(source)}${C.show_oem_range!==false&&rangeId!==E.range&&oem!==null?' · Vehicle '+d(oem)+' '+distUnit:''}</span>${C.show_energy===true&&energy!==null?`<span class="soft">${energy.toFixed(1)} kWh Remaining</span>`:''}</div></div>
-        <div class="bar" aria-label="${pct===null?'Battery Unavailable':pct+'% Battery'}"><i class="${isCharging?'chg':''}" style="width:${pct??0}%;background-color:${pct!==null&&pct<12?'#eb5757':'#c9b98f'}"></i></div>
-        ${C.show_tiles!==false&&consumptionHtml.length?`<div class="consumption-block">${heading?`<div class="tile-heading">${esc(heading)}</div>`:''}<div class="tiles consumption-tiles">${consumptionHtml.join('')}</div></div>`:''}
-        ${C.show_tiles!==false&&tileHtml.length?`<div class="tiles">${tileHtml.join('')}</div>`:''}
-        ${this.ok('message')?`<div class="msg">${esc(this.value('message'))}</div>`:''}${C.show_condition!==false&&chips.length?`<div class="chips">${chips.join('')}</div>`:''}
-        ${C.show_controls!==false&&this.binary('toggle')!==null?`<button data-toggle="${esc(E.toggle)}" role="switch" aria-checked="${this.binary('toggle')}">${esc(C.toggle_name||this.state(E.toggle)?.attributes?.friendly_name||'Switch')}<i></i></button>`:''}
-        ${status}</ha-card>`;
-      if(html!==this._h){this._h=html;this.shadowRoot.innerHTML=html;this.applyPaint(pack,builtIn,pic,hex,night);}
+      const artwork=this._artwork.select(img,hex?[pack,builtIn,pic,hex,night]:[],
+        hex?node=>builtIn.mask?vehiclePacks.paint(node,builtIn.mask,hex,night):pack.paint(node,pic,hex):null);
+      artwork.markup??=img?(artwork.canvas?`<span data-artwork="${artwork.revision}"></span>`:
+        `<img data-paint="${hex||''}" data-artwork="${artwork.revision}" src="${esc(artwork.url)}" alt="">`):'';
+      const hero=[
+        ['[data-artwork]',artwork.markup],
+        ['.st',`<div class="st"><i class="${isCharging?'pulse':''}" style="background:${dot}"></i>${esc(head)}${locLabel}</div>`],
+        ['.mt',screen],
+      ];
+      const sections=[
+        ['.title',cardHeading],
+        ['.hero',''], // The hero is updated separately so its artwork and focus stay in place.
+        ['.charging-tiles',C.show_charging!==false&&cells.length?`<div class="fg tiles charging-tiles">${cells.map(x=>`<div class="tile" data-e="${esc(x.entity)}" ${x.hours?'data-ready-at ':''}tabindex="0" role="button" aria-label="${esc(x.label+' '+x.value+' '+x.unit)}"><span class="soft tile-label">${esc(x.label)}</span><b class="tile-value">${esc(x.value)}</b><span class="soft tile-unit">${esc(x.unit)}</span></div>`).join('')}</div>`:''],
+        ['.nums',`<div class="nums"><div class="big" data-e="${esc(rangeId||E.battery)}" tabindex="0" role="button">${d(km)}<small>${distUnit}</small></div><div class="rng"><b>${pct===null?'Battery Unavailable':Math.round(pct)+'% Battery'}</b><span class="soft">${esc(source)}${C.show_oem_range!==false&&rangeId!==E.range&&oem!==null?' · Vehicle '+d(oem)+' '+distUnit:''}</span>${C.show_energy===true&&energy!==null?`<span class="soft">${energy.toFixed(1)} kWh Remaining</span>`:''}</div></div>`],
+        ['.bar',`<div class="bar" aria-label="${pct===null?'Battery Unavailable':pct+'% Battery'}"><i class="${isCharging?'chg':''}" style="width:${pct??0}%;background-color:${pct!==null&&pct<12?'#eb5757':'#c9b98f'}"></i></div>`],
+        ['.consumption-block',C.show_tiles!==false&&consumptionHtml.length?`<div class="consumption-block">${heading?`<div class="tile-heading">${esc(heading)}</div>`:''}<div class="tiles consumption-tiles">${consumptionHtml.join('')}</div></div>`:''],
+        ['.tiles:not(.charging-tiles)',C.show_tiles!==false&&tileHtml.length?`<div class="tiles">${tileHtml.join('')}</div>`:''],
+        ['.msg',this.ok('message')?`<div class="msg">${esc(this.value('message'))}</div>`:''],
+        ['.chips',C.show_condition!==false&&chips.length?`<div class="chips">${chips.join('')}</div>`:''],
+        ['button[data-toggle]',C.show_controls!==false&&this.binary('toggle')!==null?`<button data-toggle="${esc(E.toggle)}" role="switch" aria-checked="${this.binary('toggle')}">${esc(C.toggle_name||this.state(E.toggle)?.attributes?.friendly_name||'Switch')}<i></i></button>`:''],
+      ];
+      const card=this.shadowRoot.querySelector('ha-card');
+      if(card&&this._sections){
+        preserveVehicleFocus(this.shadowRoot,()=>{
+          updateVehicleSections(card,sections,this._sections,card.querySelector('.diag'));
+          const node=card.querySelector('.hero');
+          if(node.classList.contains('plain')===Boolean(img))node.classList.toggle('plain',!img);
+          if(node.dataset.e!==E.battery)node.dataset.e=E.battery;
+          updateVehicleSections(node,hero,this._hero);
+        });
+      }else{
+        const initial=sections.slice();
+        initial[1]=['.hero',`<div class="hero ${img?'':'plain'}" data-e="${esc(E.battery)}" tabindex="0" role="button">${vehicleMarkup(hero)}</div>`];
+        this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card>'+vehicleMarkup(initial)+'</ha-card>';
+      }
+      this._sections=sections;
+      this._hero=hero;
+      this._artwork.apply(this.shadowRoot.querySelector('.hero [data-artwork]'));
+      this.updateTime();
     }
   }
   const CSS = `
@@ -2064,6 +2283,8 @@ const tripGraphs = (() => {
   const tap=id=>id?' data-e="'+esc(id)+'" tabindex="0" role="button"':'';
   const chip=(text,cls,id,i)=>'<span class="chip '+cls+'"'+tap(id)+'>'+ (i?icon(i):'<span class="dot"></span>')+esc(text)+'</span>';
   class ConditionCard extends HTMLElement{
+    _artwork=new VehicleArtwork();
+    _clockTimer=new VehicleUpdateTimer();
     constructor(){super();this.attachShadow({mode:'open'});}
     static getStubConfig(){return {}}
     static getConfigElement(){return document.createElement('chery-condition-card-editor')}
@@ -2071,17 +2292,29 @@ const tripGraphs = (() => {
     getGridOptions(){return {columns:12,min_columns:6}}
     setConfig(c){this._c={...c};this._sig=null;if(this._hass)this.hass=this._hass;}
     connectedCallback(){
-      clearInterval(this._timer);this._timer=setInterval(()=>{if(this._hass)this.hass=this._hass},1000);
+      this.updateTime();
+      this._artwork.apply(this.shadowRoot.querySelector('.car'));
       if(this._bound)return;this._bound=true;
       const act=e=>{const id=e.target.closest('[data-e]')?.dataset.e;if(id)this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:id},bubbles:true,composed:true}));};
       this.shadowRoot.addEventListener('click',act);
       this.shadowRoot.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.matches('[data-e]:not(button)')){e.preventDefault();act(e)}});
     }
-    disconnectedCallback(){clearInterval(this._timer)}
+    disconnectedCallback(){this._clockTimer.stop();this._artwork.stop();}
     set hass(h){this._hass=h;if(!this._c)return;if(this._registry!==h.entities||!this._e||!this._sig){this._registry=h.entities;const r=choose(this._c,h);this._e=r.out;this._multiple=r.multiple;}
       const ids=Object.values(this._e).filter(Boolean).concat('sun.sun');
-      const stamp=JSON.stringify([this._e,ids.map(id=>{const s=h.states[id];return [s?.state,s?.attributes?.unit_of_measurement,s?.attributes?.hvac_action]}),Math.floor(Date.now()/1000)]);
+      const stamp=JSON.stringify([this._e,ids.map(id=>{const s=h.states[id];return [s?.state,s?.attributes?.unit_of_measurement,s?.attributes?.hvac_action]}),this._multiple]);
       if(stamp===this._sig)return;this._sig=stamp;this.draw();
+    }
+    updateTime(){
+      const card=this.shadowRoot.querySelector('ha-card');
+      if(!card||!this._e)return;
+      const now=Date.now(),entity=this._e.last_reading,config=this._c;
+      const reading=vehicleReading(this._hass.states[entity]?.state,num(config.stale_after_minutes),now);
+      const display=mode(config,'diagnostics','always');
+      const visible=show(display,reading.stale)&&Boolean(entity);
+      updateVehicleDiagnostic(card,visible,reading.text,reading.stale?'diag warning':'diag',entity);
+      const next=Math.min(visible?reading.nextAge:Infinity,display==='hidden'?Infinity:reading.nextStale);
+      this._clockTimer.schedule(this,next,now);
     }
     draw(){
       const c=this._c,E=this._e,h=this._hass,st=k=>h.states[E[k]],s=k=>st(k)?.state,n=k=>num(s(k)),u=k=>st(k)?.attributes?.unit_of_measurement,open=k=>openState(s(k)),t=c.thresholds||{};
@@ -2108,90 +2341,93 @@ const tripGraphs = (() => {
         const pu=c.pressure_unit==='psi'?'psi':c.pressure_unit==='kPa'?'kPa':'bar',val=pv===null?'–':(pv*(pu==='psi'?14.5037738:pu==='kPa'?100:1)).toFixed(pu==='bar'?1:0);
         const tu=c.temperature_unit==='°F'?'°F':'°C',temp=tv===null?'–':Math.round(tu==='°F'?tv*9/5+32:tv)+tu;
         return '<div class="tyre '+['tl','tr','bl','br'][i]+'"><span class="label">'+NAMES[i]+'</span>'+(pvshow?'<span class="value '+ps+'"'+tap(E[pk])+'>'+val+'<span class="unit">'+(pv===null?'':pu)+'</span></span>':'')+(svshow?'<span class="value status '+ss+'"'+tap(E[sk])+'>'+label+'</span>':'')+(tvshow?'<span class="temperature '+ts+'"'+tap(E[tk])+'>'+temp+'</span>':'')+'<hr></div>';
-      }).join('');
-      let markers='';
-      POS.forEach((p,i)=>{
-        const d=dm!=='hidden'&&dr[i]===true,w=wm!=='hidden'&&wr[i]===true;if(!d&&!w)return;
-        const mk=(kind,key,ico)=>'<button type="button" data-e="'+esc(E[key])+'" title="'+NAMES[i]+' '+kind+' Open" aria-label="'+NAMES[i]+' '+kind+' Open">'+icon(ico)+'</button>';
-        markers+='<div class="marker '+(i%2?'right':'left')+'" style="top:'+pack.markerRows[i<2?0:1]+'%">'+(d?mk('Door','door_'+p,'car-door'): '')+(w?mk('Window','window_'+p,'car-door-lock'): '')+'<i></i><span class="words">'+(d&&w?'Door / Window':d?'Door Open':'Window Open')+'</span></div>';
       });
-      if(bs===true&&bm!=='hidden')markers+='<div class="boot-marker">'+chip('Boot Open','warning',E.boot,'car-back')+'</div>';
+      const markers=POS.map((p,i)=>{
+        const d=dm!=='hidden'&&dr[i]===true,w=wm!=='hidden'&&wr[i]===true;if(!d&&!w)return '';
+        const mk=(kind,key,ico)=>'<button type="button" data-e="'+esc(E[key])+'" title="'+NAMES[i]+' '+kind+' Open" aria-label="'+NAMES[i]+' '+kind+' Open">'+icon(ico)+'</button>';
+        return '<div class="marker '+(i%2?'right':'left')+'" data-wheel="'+p+'" style="top:'+pack.markerRows[i<2?0:1]+'%">'+(d?mk('Door','door_'+p,'car-door'): '')+(w?mk('Window','window_'+p,'car-door-lock'): '')+'<i></i><span class="words">'+(d&&w?'Door / Window':d?'Door Open':'Window Open')+'</span></div>';
+      });
+      const boot=bs===true&&bm!=='hidden'?'<div class="boot-marker">'+chip('Boot Open','warning',E.boot,'car-back')+'</div>':'';
       const v=volts(n('voltage'),u('voltage')),vs=severity(v,t.voltage_low,t.voltage_critical_low,t.voltage_high,t.voltage_critical_high);
       let chips=summary('Door',ds,dCount,ids('door',dr),dm)+summary('Window',ws,wCount,ids('window',wr),wm)+summary('Boot',bs,0,E.boot,bm);
       if(E.voltage&&show(vm,warn(vs)))chips+=chip(v===null?'12 V Unknown':v.toFixed(1)+' V',vs,E.voltage);
       if(E.climate&&show(cm,cs===true))chips+=chip(cs===true?'Climate On':cs===false?'Climate Off':'Climate Unknown',cs===true?'warning':cs===false?'ok':'unknown',E.climate,'fan');
-      const date=Date.parse(s('last_reading')),age=Number.isFinite(date)?Math.max(0,(Date.now()-date)/1000):null,stale=num(c.stale_after_minutes)>0&&age!==null&&age>num(c.stale_after_minutes)*60;
-      const diagMode=mode(c,'diagnostics','always'),diag=show(diagMode,stale)&& (E.last_reading||stale)?'<div class="diag '+(stale?'warning':'')+'"'+tap(E.last_reading)+'>'+(stale?'Data May Be Stale · ':'')+(age===null?'Last Reading Unknown':'Last Reading '+(age<60?Math.floor(age)+' s':Math.floor(age/60)+' min')+' Ago')+'</div>':'';
       const empty=!Object.values(E).some(Boolean)?'<div class="empty">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'Select a CarLinko vehicle or manually select sensors.')+'</div>':'';
-      const html='<style>'+CSS+'</style><ha-card><div class="scene '+(studio?'studio':night?'night':'')+'" style=\'--driveway:'+background+layout+'\'>'+(c.show_title!==false||lock?'<header class="head">'+(c.show_title===false?'':'<span class="title" role="heading" aria-level="2">'+esc(c.name||'Vehicle Condition')+'</span>')+'<div class="locks">'+lock+'</div></header>':'')+'<div class="field"><img class="car" alt="Vehicle top view" src="'+image.src+'"'+lighting+' data-paint="'+esc(paint||'')+'">'+tyreParts+markers+'</div></div>'+ (chips?'<div class="chips">'+chips+'</div>':'')+empty+diag+'</ha-card>';
-      if(html===this._html)return;this._html=html;this.shadowRoot.innerHTML=html;this.applyPaint(paint,night,image);
-    }
-    applyPaint(hex,night,image){
-      if(!hex)return;
-      const img=this.shadowRoot.querySelector('.car');if(!img)return;
-      if(image.mask){
-        const apply=()=>{
-          if(!img.naturalWidth||img.getRootNode()!==this.shadowRoot)return;
-          try{
-            const cached=this._packPaint;
-            if(cached?.image!==image||cached.hex!==hex||cached.night!==night){
-              this._packPaint={image,hex,night,url:vehiclePacks.paint(img,image.mask,hex,night).toDataURL()};
-            }
-            img.src=this._packPaint.url;
-          }catch(error){console.warn('Vehicle colour unavailable',error);}
-        };
-        if(img.complete)apply();else img.addEventListener('load',apply,{once:true});
-        return;
+      const header=c.show_title!==false||lock?'<header class="head">'+(c.show_title===false?'':'<span class="title" role="heading" aria-level="2">'+esc(c.name||'Vehicle Condition')+'</span>')+'<div class="locks">'+lock+'</div></header>':'';
+      const artwork=this._artwork.select(image.src,[pack,image,paint,night],
+        paint?(img,reference)=>image.mask?vehiclePacks.paint(img,image.mask,paint,night):
+          this.paintChery(img,reference,pack,paint,night):null,
+        paint&&night&&!image.mask?conditionArtwork.car:null);
+      artwork.markup??='<img class="car" alt="Vehicle top view" src="'+artwork.url+'"'+lighting+' data-paint="'+esc(paint||'')+'" data-artwork="'+artwork.revision+'">';
+      const field=[
+        ['.car',artwork.markup],
+        ...['tl','tr','bl','br'].map((position,i)=>['.tyre.'+position,tyreParts[i]]),
+        ...POS.map((position,i)=>['.marker[data-wheel="'+position+'"]',markers[i]]),
+        ['.boot-marker',boot],
+      ];
+      const sections=[
+        ['.scene',''], // Update the existing scene and its overlays separately.
+        ['.chips',chips?'<div class="chips">'+chips+'</div>':''],
+        ['.empty',empty],
+      ];
+      const sceneClass='scene '+(studio?'studio':night?'night':'');
+      const sceneStyle='--driveway:'+background+layout;
+      const card=this.shadowRoot.querySelector('ha-card');
+      if(card&&this._sections){
+        preserveVehicleFocus(this.shadowRoot,()=>{
+          updateVehicleSections(card,sections,this._sections,card.querySelector('.diag'));
+          const scene=card.querySelector('.scene');
+          if(scene.className!==sceneClass)scene.className=sceneClass;
+          if(sceneStyle!==this._sceneStyle)scene.setAttribute('style',sceneStyle);
+          const fieldNode=scene.querySelector('.field');
+          updateVehicleSections(scene,[['.head',header]],[['.head',this._header]],fieldNode);
+          updateVehicleSections(fieldNode,field,this._field);
+        });
+      }else{
+        const scene='<div class="'+sceneClass+'" style=\''+sceneStyle+'\'>'+header+'<div class="field">'+vehicleMarkup(field)+'</div></div>';
+        this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card>'+scene+vehicleMarkup(sections)+'</ha-card>';
       }
-      // Cache one painted image per lighting variant so switching scenes cannot reuse the wrong image.
-      const scene=night?'night':'day',cache=this._paintCache||(this._paintCache={});
-      const apply=async()=>{if(img.getRootNode()!==this.shadowRoot)return;try{
-        if(cache[scene]?.hex!==hex){
-          let reference=null;
-          if(night){
-            // The matching daytime image identifies the paint even in shadow or warm reflections.
-            if(!this._dayPaintReference){
-              const day=new Image();day.src=conditionArtwork.car;
-              this._dayPaintReference=day.decode().then(()=>day).catch(error=>{this._dayPaintReference=null;throw error});
-            }
-            reference=await this._dayPaintReference;
-            if(img.getRootNode()!==this.shadowRoot)return;
-          }
-          const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
-          const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);const im=ctx.getImageData(0,0,canvas.width,canvas.height),d=im.data;
-          let paintMaskSource=d;
-          if(reference){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(reference,0,0,canvas.width,canvas.height);paintMaskSource=ctx.getImageData(0,0,canvas.width,canvas.height).data;}
-          const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
-          const clamp=v=>Math.max(0,Math.min(1,v));
-          // The pearl artwork contains real panel shading and reflected highlights.
-          // Protect the glazing and lighting units while blending paint on neutral bodywork.
-          const maskCanvas=document.createElement('canvas');maskCanvas.width=canvas.width;maskCanvas.height=canvas.height;
-          const m=maskCanvas.getContext('2d');
-          m.fillStyle='#fff';m.fillRect(0,0,canvas.width,canvas.height);
-          m.globalCompositeOperation='destination-out';
-          const protectedPath=vehiclePacks.get(this._c,'condition').protectedPath;
-          let axis=0;const scaledPath=protectedPath.replace(/\d+/g,n=>Number(n)*(axis++%2?canvas.height/1774:canvas.width/887));
-          m.fill(new Path2D(scaledPath));
-          const mask=m.getImageData(0,0,canvas.width,canvas.height).data;
-          for(let i=0;i<d.length;i+=4){
-            if(!d[i+3]||!mask[i+3])continue;
-            const r=d[i],g=d[i+1],b=d[i+2],y=.299*r+.587*g+.114*b;
-            const mr=paintMaskSource[i],mg=paintMaskSource[i+1],mb=paintMaskSource[i+2],my=.299*mr+.587*mg+.114*mb,spread=Math.max(mr,mg,mb)-Math.min(mr,mg,mb);
-            const a=mask[i+3]/255*clamp((my-95)/43)*clamp((55-spread)/25);
-            if(!a)continue;
-            const light=y/210,gloss=night ? .55*Math.pow(clamp((y-110)/140),2):.65*Math.pow(clamp((y-207)/48),2);
-            for(let j=0;j<3;j++){
-              const ambient=(d[i+j]-y)*(night ? .55 : .35);
-              const body=rgb[j]*Math.pow(light,night?1:1.35)+ambient;
-              // In the night scene highlights inherit the actual warm/cool light colour.
-              const reflected=body+((night?d[i+j]:255)-body)*gloss;
-              d[i+j]=Math.round(d[i+j]+a*(reflected-d[i+j]));
-            }
-          }ctx.putImageData(im,0,0);cache[scene]={hex,url:canvas.toDataURL()};
+      this._sections=sections;
+      this._sceneStyle=sceneStyle;
+      this._header=header;
+      this._field=field;
+      this._artwork.apply(this.shadowRoot.querySelector('.car'));
+      this.updateTime();
+    }
+    paintChery(img,reference,pack,hex,night){
+      const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);const im=ctx.getImageData(0,0,canvas.width,canvas.height),d=im.data;
+      let paintMaskSource=d;
+      if(reference){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(reference,0,0,canvas.width,canvas.height);paintMaskSource=ctx.getImageData(0,0,canvas.width,canvas.height).data;}
+      const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+      const clamp=v=>Math.max(0,Math.min(1,v));
+      // The pearl artwork contains real panel shading and reflected highlights.
+      // Protect the glazing and lighting units while blending paint on neutral bodywork.
+      const maskCanvas=document.createElement('canvas');maskCanvas.width=canvas.width;maskCanvas.height=canvas.height;
+      const m=maskCanvas.getContext('2d');
+      m.fillStyle='#fff';m.fillRect(0,0,canvas.width,canvas.height);
+      m.globalCompositeOperation='destination-out';
+      const protectedPath=pack.protectedPath;
+      let axis=0;const scaledPath=protectedPath.replace(/\d+/g,n=>Number(n)*(axis++%2?canvas.height/1774:canvas.width/887));
+      m.fill(new Path2D(scaledPath));
+      const mask=m.getImageData(0,0,canvas.width,canvas.height).data;
+      for(let i=0;i<d.length;i+=4){
+        if(!d[i+3]||!mask[i+3])continue;
+        const r=d[i],g=d[i+1],b=d[i+2],y=.299*r+.587*g+.114*b;
+        const mr=paintMaskSource[i],mg=paintMaskSource[i+1],mb=paintMaskSource[i+2],my=.299*mr+.587*mg+.114*mb,spread=Math.max(mr,mg,mb)-Math.min(mr,mg,mb);
+        const a=mask[i+3]/255*clamp((my-95)/43)*clamp((55-spread)/25);
+        if(!a)continue;
+        const light=y/210,gloss=night ? .55*Math.pow(clamp((y-110)/140),2):.65*Math.pow(clamp((y-207)/48),2);
+        for(let j=0;j<3;j++){
+          const ambient=(d[i+j]-y)*(night ? .55 : .35);
+          const body=rgb[j]*Math.pow(light,night?1:1.35)+ambient;
+          // In the night scene highlights inherit the actual warm/cool light colour.
+          const reflected=body+((night?d[i+j]:255)-body)*gloss;
+          d[i+j]=Math.round(d[i+j]+a*(reflected-d[i+j]));
         }
-        img.src=cache[scene].url;
-      }catch(e){console.warn('Condition card recolouring unavailable',e)}};
-      if(img.complete&&img.naturalWidth)apply();else img.addEventListener('load',apply,{once:true});
+      }
+      ctx.putImageData(im,0,0);
+      return canvas;
     }
   }
   const defs={background:'auto',vehicle_colour:'white',pressure_unit:'bar',temperature_unit:'°C',show_location:false,stale_after_minutes:0};

@@ -53,21 +53,8 @@
   const paintHex=c=>vehiclePacks.colour(c,'side');
 
   class CheryCarCard extends HTMLElement {
-    applyPaint(pack,scene,pic,hex,night){
-      const node=this.shadowRoot.querySelector('.hero img');
-      if(!node||!hex){this._paint=null;return;}
-      if(this._paint?.scene===scene && this._paint.hex===hex){node.replaceWith(this._paint.canvas);return;}
-      const render=()=>{
-        if(!node.naturalWidth||node.getRootNode()!==this.shadowRoot)return;
-        try{
-          const canvas=scene.mask?vehiclePacks.paint(node,scene.mask,hex,night):pack.paint(node,pic,hex);
-          canvas.setAttribute('aria-hidden','true');
-          this._paint={scene,hex,canvas};
-          node.replaceWith(canvas);
-        }catch(error){console.warn('Vehicle colour unavailable',error);}
-      };
-      if(node.complete)render();else node.addEventListener('load',render,{once:true});
-    }
+    _artwork=new VehicleArtwork({displayCanvas:true});
+    _clockTimer=new VehicleUpdateTimer();
     constructor(){ super(); this.attachShadow({mode:'open'}); }
     setConfig(c){
       this._c=c||{}; this._sig=null; this._ents=null; this._all=null;
@@ -87,13 +74,15 @@
     getGridOptions(){return {columns:12,min_columns:6};}
     set hass(h){
       this._hass=h;
+      if(!this._c)return;
       if(!this._all || this._ents!==h.entities){this._ents=h.entities;this.find();}
-      const sig=JSON.stringify([this._e,this._doors,this._windows,this._all.map(id=>{let s=h.states[id];return s?[s.state,s.attributes?.unit_of_measurement,s.attributes?.friendly_name,s.attributes?.hvac_action]:null;}),Math.floor(Date.now()/60000)]);
+      const sig=JSON.stringify([this._e,this._doors,this._windows,this._all.map(id=>{let s=h.states[id];return s?[s.state,s.attributes?.unit_of_measurement,s.attributes?.friendly_name,s.attributes?.hvac_action]:null;}),this._multiple,h.locale?.time_zone,h.config?.time_zone]);
       if(sig===this._sig)return;
       this._sig=sig;this.draw();
     }
     connectedCallback(){
-      clearInterval(this._timer);this._timer=setInterval(()=>{if(this._hass)this.hass=this._hass;},60000);
+      this.updateTime();
+      this._artwork.apply(this.shadowRoot.querySelector('.hero [data-artwork]'));
       if(this._bound)return;this._bound=true;
       const act=ev=>{
         const t=ev.target.closest('[data-toggle]'), e=ev.target.closest('[data-e]');
@@ -103,7 +92,7 @@
       this.shadowRoot.addEventListener('click',act);
       this.shadowRoot.addEventListener('keydown',ev=>{if((ev.key==='Enter'||ev.key===' ')&&ev.target.matches('[data-e]:not(button)')){ev.preventDefault();act(ev);}});
     }
-    disconnectedCallback(){clearInterval(this._timer);}
+    disconnectedCallback(){this._clockTimer.stop();this._artwork.stop();}
     find(){
       const own=this._c.entities||{};
       const reg=Object.entries(this._hass.entities||{}).map(([id,e])=>({...e,entity_id:e.entity_id||id}))
@@ -160,11 +149,38 @@
       return `<div class="tile" data-e="${esc(x.entity)}" tabindex="0" role="button" aria-label="${esc(label+' '+val+' '+unit)}"><span class="soft tile-label" title="${esc(label)}">${x.icon?`<ha-icon icon="${esc(x.icon)}"></ha-icon> `:''}${esc(label)}</span><b class="tile-value">${esc(val)}</b><span class="tile-unit soft">${val==='–'?'':esc(unit)}</span></div>`;
     }
     isOpen(id){return ['on','open','opening','unlocked'].includes(norm(this.s(id)));}
-    clock(h){const l=this._hass.locale||{},tz=l.time_zone==='server'?this._hass.config?.time_zone:undefined;return new Date(Date.now()+h*36e5).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:tz});}
+    clock(h,now){const l=this._hass.locale||{},tz=l.time_zone==='server'?this._hass.config?.time_zone:undefined;return new Date(now+h*36e5).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:tz});}
+    updateTime(){
+      const card=this.shadowRoot.querySelector('ha-card');
+      if(!card||!this._e?.battery)return;
+      const now=Date.now(),C=this._c,reading=vehicleReading(this.value('last_reading'),num(C.stale_after_minutes),now);
+      const visible=C.show_diagnostics===true||reading.stale;
+      updateVehicleDiagnostic(card,visible,reading.text,'soft diag');
+      let next=Math.min(visible?reading.nextAge:Infinity,reading.nextStale);
+      const tile=card.querySelector('[data-ready-at]');
+      if(tile&&this._readyAt){
+        const { hours, label, unit }=this._readyAt;
+        const value=this.clock(hours,now),node=tile.querySelector('.tile-value');
+        if(node.textContent!==value){
+          node.textContent=value;
+          tile.setAttribute('aria-label',label+' '+value+' '+unit);
+        }
+        next=Math.min(next,now+60000-(now+hours*36e5)%60000);
+      }
+      this._clockTimer.schedule(this,next,now);
+    }
     draw(){
       const E=this._e,C=this._c;
       const cardHeading=C.show_title===true?`<div class="title" role="heading" aria-level="2">${esc(C.name||'Vehicle Overview')}</div>`:'';
-      if(!E.battery){this._h=null;this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card>'+cardHeading+'<div style="padding:16px">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'No car found. Select a device or manually configure entities.battery.')+'</div></ha-card>';return;}
+      if(!E.battery){
+        this._sections=null;
+        this._clockTimer.stop();
+        this._artwork.select(null,[]);
+        const html='<style>'+CSS+'</style><ha-card>'+cardHeading+'<div style="padding:16px">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'No car found. Select a device or manually configure entities.battery.')+'</div></ha-card>';
+        if(html!==this._emptyHtml){this._emptyHtml=html;this.shadowRoot.innerHTML=html;}
+        return;
+      }
+      this._emptyHtml=null;
       const rawPct=this.n('battery'),pct=rawPct!==null&&rawPct>=0&&rawPct<=100?rawPct:null;
       const location=this.location(),connector=this.connector();
       const vehiclePower=this.read('charge_power','power'),wallPower=this.read('charger_power','power');
@@ -235,7 +251,7 @@
       const cells=isCharging?[
         gain!==null&&gain>0?{value:'+'+d(gain),label:label('charging_gain','Range Added'),unit:distUnit+'/h (Est.)',entity:rangeId}:null,
         charged!==null&&charged>=0&&meterAllowed?{value:'+'+charged.toFixed(1),label:label('charged','Energy Charged'),unit:'kWh',entity:E.charged}:null,
-        t?{value:this.clock(t),label:label('charge_complete','Ready at'),unit:'Estimated',entity:E.charge_remaining}:null
+        t?{hours:t,value:'',label:label('charge_complete','Ready at'),unit:'Estimated',entity:E.charge_remaining}:null
       ].filter(Boolean):[];
       const chip=(id,label,icon)=>`<span class="chip" data-e="${esc(id)}" tabindex="0" role="button"><ha-icon icon="${icon}"></ha-icon>${label}</span>`;
       const chips=[],door=this._doors.find(x=>this.isOpen(x)),win=this._windows.find(x=>this.isOpen(x));
@@ -249,23 +265,47 @@
       const tileHtml=this._tiles.filter(x=>!this.isConsumptionTile(x)&&!consumptionIds.has(x.entity)).map(x=>this.tileHtml(x));
       const consumptionHtml=C.show_consumption!==false?consumptionSpecs.map(x=>this.tileHtml(x,true)):[];
       const heading=C.consumption_heading===undefined?'Consumption':C.consumption_heading;
-      const date=Date.parse(this.value('last_reading')),age=Number.isFinite(date)?Math.max(0,(Date.now()-date)/1000):null;
-      const stale=pos(num(C.stale_after_minutes))&&age!==null&&age>num(C.stale_after_minutes)*60;
-      const diag=C.show_diagnostics===true||stale;
-      const status=diag?`<div class="soft diag">${stale?'Data May Be Stale · ':''}${age!==null?'Last Reading '+(age<60?Math.floor(age)+' s':Math.floor(age/60)+' min')+' Ago': 'Last Reading Unknown'}</div>`:'';
+      this._readyAt=cells.find(x=>x.hours);
       const hex=img&&!safeLocal?paintHex(C):null;
-      const html=`<style>${CSS}</style><ha-card>
-        ${cardHeading}
-        <div class="hero ${img?'':'plain'}" data-e="${esc(E.battery)}" tabindex="0" role="button">${img?`<img data-paint="${hex||''}" src="${esc(img)}" alt="">`:''}<div class="st"><i class="${isCharging?'pulse':''}" style="background:${dot}"></i>${esc(head)}${locLabel}</div>${screen}</div>
-        ${C.show_charging!==false&&cells.length?`<div class="fg tiles charging-tiles">${cells.map(x=>`<div class="tile" data-e="${esc(x.entity)}" tabindex="0" role="button" aria-label="${esc(x.label+' '+x.value+' '+x.unit)}"><span class="soft tile-label">${esc(x.label)}</span><b class="tile-value">${esc(x.value)}</b><span class="soft tile-unit">${esc(x.unit)}</span></div>`).join('')}</div>`:''}
-        <div class="nums"><div class="big" data-e="${esc(rangeId||E.battery)}" tabindex="0" role="button">${d(km)}<small>${distUnit}</small></div><div class="rng"><b>${pct===null?'Battery Unavailable':Math.round(pct)+'% Battery'}</b><span class="soft">${esc(source)}${C.show_oem_range!==false&&rangeId!==E.range&&oem!==null?' · Vehicle '+d(oem)+' '+distUnit:''}</span>${C.show_energy===true&&energy!==null?`<span class="soft">${energy.toFixed(1)} kWh Remaining</span>`:''}</div></div>
-        <div class="bar" aria-label="${pct===null?'Battery Unavailable':pct+'% Battery'}"><i class="${isCharging?'chg':''}" style="width:${pct??0}%;background-color:${pct!==null&&pct<12?'#eb5757':'#c9b98f'}"></i></div>
-        ${C.show_tiles!==false&&consumptionHtml.length?`<div class="consumption-block">${heading?`<div class="tile-heading">${esc(heading)}</div>`:''}<div class="tiles consumption-tiles">${consumptionHtml.join('')}</div></div>`:''}
-        ${C.show_tiles!==false&&tileHtml.length?`<div class="tiles">${tileHtml.join('')}</div>`:''}
-        ${this.ok('message')?`<div class="msg">${esc(this.value('message'))}</div>`:''}${C.show_condition!==false&&chips.length?`<div class="chips">${chips.join('')}</div>`:''}
-        ${C.show_controls!==false&&this.binary('toggle')!==null?`<button data-toggle="${esc(E.toggle)}" role="switch" aria-checked="${this.binary('toggle')}">${esc(C.toggle_name||this.state(E.toggle)?.attributes?.friendly_name||'Switch')}<i></i></button>`:''}
-        ${status}</ha-card>`;
-      if(html!==this._h){this._h=html;this.shadowRoot.innerHTML=html;this.applyPaint(pack,builtIn,pic,hex,night);}
+      const artwork=this._artwork.select(img,hex?[pack,builtIn,pic,hex,night]:[],
+        hex?node=>builtIn.mask?vehiclePacks.paint(node,builtIn.mask,hex,night):pack.paint(node,pic,hex):null);
+      artwork.markup??=img?(artwork.canvas?`<span data-artwork="${artwork.revision}"></span>`:
+        `<img data-paint="${hex||''}" data-artwork="${artwork.revision}" src="${esc(artwork.url)}" alt="">`):'';
+      const hero=[
+        ['[data-artwork]',artwork.markup],
+        ['.st',`<div class="st"><i class="${isCharging?'pulse':''}" style="background:${dot}"></i>${esc(head)}${locLabel}</div>`],
+        ['.mt',screen],
+      ];
+      const sections=[
+        ['.title',cardHeading],
+        ['.hero',''], // The hero is updated separately so its artwork and focus stay in place.
+        ['.charging-tiles',C.show_charging!==false&&cells.length?`<div class="fg tiles charging-tiles">${cells.map(x=>`<div class="tile" data-e="${esc(x.entity)}" ${x.hours?'data-ready-at ':''}tabindex="0" role="button" aria-label="${esc(x.label+' '+x.value+' '+x.unit)}"><span class="soft tile-label">${esc(x.label)}</span><b class="tile-value">${esc(x.value)}</b><span class="soft tile-unit">${esc(x.unit)}</span></div>`).join('')}</div>`:''],
+        ['.nums',`<div class="nums"><div class="big" data-e="${esc(rangeId||E.battery)}" tabindex="0" role="button">${d(km)}<small>${distUnit}</small></div><div class="rng"><b>${pct===null?'Battery Unavailable':Math.round(pct)+'% Battery'}</b><span class="soft">${esc(source)}${C.show_oem_range!==false&&rangeId!==E.range&&oem!==null?' · Vehicle '+d(oem)+' '+distUnit:''}</span>${C.show_energy===true&&energy!==null?`<span class="soft">${energy.toFixed(1)} kWh Remaining</span>`:''}</div></div>`],
+        ['.bar',`<div class="bar" aria-label="${pct===null?'Battery Unavailable':pct+'% Battery'}"><i class="${isCharging?'chg':''}" style="width:${pct??0}%;background-color:${pct!==null&&pct<12?'#eb5757':'#c9b98f'}"></i></div>`],
+        ['.consumption-block',C.show_tiles!==false&&consumptionHtml.length?`<div class="consumption-block">${heading?`<div class="tile-heading">${esc(heading)}</div>`:''}<div class="tiles consumption-tiles">${consumptionHtml.join('')}</div></div>`:''],
+        ['.tiles:not(.charging-tiles)',C.show_tiles!==false&&tileHtml.length?`<div class="tiles">${tileHtml.join('')}</div>`:''],
+        ['.msg',this.ok('message')?`<div class="msg">${esc(this.value('message'))}</div>`:''],
+        ['.chips',C.show_condition!==false&&chips.length?`<div class="chips">${chips.join('')}</div>`:''],
+        ['button[data-toggle]',C.show_controls!==false&&this.binary('toggle')!==null?`<button data-toggle="${esc(E.toggle)}" role="switch" aria-checked="${this.binary('toggle')}">${esc(C.toggle_name||this.state(E.toggle)?.attributes?.friendly_name||'Switch')}<i></i></button>`:''],
+      ];
+      const card=this.shadowRoot.querySelector('ha-card');
+      if(card&&this._sections){
+        preserveVehicleFocus(this.shadowRoot,()=>{
+          updateVehicleSections(card,sections,this._sections,card.querySelector('.diag'));
+          const node=card.querySelector('.hero');
+          if(node.classList.contains('plain')===Boolean(img))node.classList.toggle('plain',!img);
+          if(node.dataset.e!==E.battery)node.dataset.e=E.battery;
+          updateVehicleSections(node,hero,this._hero);
+        });
+      }else{
+        const initial=sections.slice();
+        initial[1]=['.hero',`<div class="hero ${img?'':'plain'}" data-e="${esc(E.battery)}" tabindex="0" role="button">${vehicleMarkup(hero)}</div>`];
+        this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card>'+vehicleMarkup(initial)+'</ha-card>';
+      }
+      this._sections=sections;
+      this._hero=hero;
+      this._artwork.apply(this.shadowRoot.querySelector('.hero [data-artwork]'));
+      this.updateTime();
     }
   }
   const CSS = `

@@ -4,7 +4,7 @@ const names = [
   'chery-car-card', 'chery-condition-card', 'chery-trips-card',
   'carlinko-trip-analysis-card', 'carlinko-trip-consumption-card'
 ];
-const shared = await Promise.all(['editor-layout', 'trip-engine', 'trip-history', 'trip-graphs'].map(name =>
+const shared = await Promise.all(['vehicle-render', 'editor-layout', 'trip-engine', 'trip-history', 'trip-graphs'].map(name =>
   readFile(new URL('../src/' + name + '.js', import.meta.url), 'utf8')
 ));
 const cards = await Promise.all(names.map(name =>

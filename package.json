@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "check": "node --check src/vehicle-packs.js && node --check src/chery-car-card.js && node --check src/chery-condition-card.js && node --check src/chery-trips-card.js && node --check src/editor-layout.js && node --check src/trip-engine.js && node --check src/trip-history.js && node --check src/trip-graphs.js && node --check src/carlinko-trip-analysis-card.js && node --check src/carlinko-trip-consumption-card.js && node --check dist/ha-carlinko-cards.js && node scripts/build.mjs --check",
+    "check": "node --check src/vehicle-packs.js && node --check src/vehicle-render.js && node --check src/chery-car-card.js && node --check src/chery-condition-card.js && node --check src/chery-trips-card.js && node --check src/editor-layout.js && node --check src/trip-engine.js && node --check src/trip-history.js && node --check src/trip-graphs.js && node --check src/carlinko-trip-analysis-card.js && node --check src/carlinko-trip-consumption-card.js && node --check dist/ha-carlinko-cards.js && node scripts/build.mjs --check",
     "test": "node --test"
   }
 }
