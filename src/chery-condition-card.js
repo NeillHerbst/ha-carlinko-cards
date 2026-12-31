@@ -112,8 +112,8 @@
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   `;
   const icon=(i)=>'<ha-icon icon="mdi:'+i+'"></ha-icon>';
-  const tap=id=>id?' data-e="'+esc(id)+'" tabindex="0" role="button"':'';
-  const chip=(text,cls,id,i)=>'<span class="chip '+cls+'"'+tap(id)+'>'+ (i?icon(i):'<span class="dot"></span>')+esc(text)+'</span>';
+  const tap=(id,key)=>id?' data-e="'+esc(id)+'" data-focus-key="'+key+'" tabindex="0" role="button"':'';
+  const chip=(key,text,cls,id,i)=>'<span class="chip '+cls+'"'+tap(id,key)+'>'+ (i?icon(i):'<span class="dot"></span>')+esc(text)+'</span>';
   class ConditionCard extends HTMLElement{
     _artwork=new VehicleArtwork();
     _clockTimer=new VehicleUpdateTimer();
@@ -125,7 +125,7 @@
     setConfig(c){this._c={...c};this._sig=null;if(this._hass)this.hass=this._hass;}
     connectedCallback(){
       this.updateTime();
-      this._artwork.apply(this.shadowRoot.querySelector('.car'));
+      this._artwork.resume(this.shadowRoot.querySelector('.car'));
       if(this._bound)return;this._bound=true;
       const act=e=>{const id=e.target.closest('[data-e]')?.dataset.e;if(id)this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:id},bubbles:true,composed:true}));};
       this.shadowRoot.addEventListener('click',act);
@@ -159,11 +159,11 @@
       const dm=mode(c,'doors'),wm=mode(c,'windows'),bm=mode(c,'boot'),lm=mode(c,'lock'),cm=mode(c,'climate','warnings'),vm=mode(c,'voltage');
       const dr=POS.map(p=>E['door_'+p]?open('door_'+p):null),wr=POS.map(p=>E['window_'+p]?open('window_'+p):null),ds=aggregate(dr,open('doors')),ws=aggregate(wr,open('windows')),bs=open('boot'),ls=lockState(s('lock')),cs=climateState(st('climate'));
       const dCount=dr.filter(Boolean).length,wCount=wr.filter(Boolean).length;
-      const summary=(kind,state,count,id,m)=>show(m,state===true)&&id?chip(state===true?(count===0?kind+' Open':count+' '+kind+(count===1?'':'s')+' Open'):state===false?kind+(kind==='Boot'?'':'s')+' Closed':kind+(kind==='Boot'?'':'s')+' Unknown',state===true?'warning':state===false?'ok':'unknown',id):'';
+      const summary=(kind,state,count,id,m)=>show(m,state===true)&&id?chip('summary-'+kind.toLowerCase(),state===true?(count===0?kind+' Open':count+' '+kind+(count===1?'':'s')+' Open'):state===false?kind+(kind==='Boot'?'':'s')+' Closed':kind+(kind==='Boot'?'':'s')+' Unknown',state===true?'warning':state===false?'ok':'unknown',id):'';
       const ids=(base,arr)=>E[base+'s']||E[base+'_'+POS[arr.findIndex(Boolean)]]||POS.map(p=>E[base+'_'+p]).find(Boolean);
-      let lock=E.lock&&show(lm,ls===true)?chip(ls===true?'Unlocked':ls===false?'Locked':'Lock Unknown',ls===true?'warning':ls===false?'ok':'unknown',E.lock,ls===true?'lock-open-variant':'lock'):'';
+      let lock=E.lock&&show(lm,ls===true)?chip('lock',ls===true?'Unlocked':ls===false?'Locked':'Lock Unknown',ls===true?'warning':ls===false?'ok':'unknown',E.lock,ls===true?'lock-open-variant':'lock'):'';
       const loc=norm(s('location'));
-      if(c.show_location===true&&E.location)lock+=chip(loc==='home'||loc==='on'?'Home':bad(loc)?'Location Unknown':'Away','normal',E.location);
+      if(c.show_location===true&&E.location)lock+=chip('location',loc==='home'||loc==='on'?'Home':bad(loc)?'Location Unknown':'Away','normal',E.location);
       const tyreParts=POS.map((p,i)=>{
         const pk='pressure_'+p,tk='temperature_'+p,pv=pressure(n(pk),u(pk)),tv=tempC(n(tk),u(tk));
         const ps=severity(pv,t.pressure_low,t.pressure_critical_low,t.pressure_high,t.pressure_critical_high),ts=severity(tv,null,null,t.temperature_high,t.temperature_critical_high);
@@ -172,18 +172,18 @@
         if(!pvshow&&!tvshow&&!svshow)return '';
         const pu=c.pressure_unit==='psi'?'psi':c.pressure_unit==='kPa'?'kPa':'bar',val=pv===null?'–':(pv*(pu==='psi'?14.5037738:pu==='kPa'?100:1)).toFixed(pu==='bar'?1:0);
         const tu=c.temperature_unit==='°F'?'°F':'°C',temp=tv===null?'–':Math.round(tu==='°F'?tv*9/5+32:tv)+tu;
-        return '<div class="tyre '+['tl','tr','bl','br'][i]+'"><span class="label">'+NAMES[i]+'</span>'+(pvshow?'<span class="value '+ps+'"'+tap(E[pk])+'>'+val+'<span class="unit">'+(pv===null?'':pu)+'</span></span>':'')+(svshow?'<span class="value status '+ss+'"'+tap(E[sk])+'>'+label+'</span>':'')+(tvshow?'<span class="temperature '+ts+'"'+tap(E[tk])+'>'+temp+'</span>':'')+'<hr></div>';
+        return '<div class="tyre '+['tl','tr','bl','br'][i]+'"><span class="label">'+NAMES[i]+'</span>'+(pvshow?'<span class="value '+ps+'"'+tap(E[pk],pk)+'>'+val+'<span class="unit">'+(pv===null?'':pu)+'</span></span>':'')+(svshow?'<span class="value status '+ss+'"'+tap(E[sk],sk)+'>'+label+'</span>':'')+(tvshow?'<span class="temperature '+ts+'"'+tap(E[tk],tk)+'>'+temp+'</span>':'')+'<hr></div>';
       });
       const markers=POS.map((p,i)=>{
         const d=dm!=='hidden'&&dr[i]===true,w=wm!=='hidden'&&wr[i]===true;if(!d&&!w)return '';
-        const mk=(kind,key,ico)=>'<button type="button" data-e="'+esc(E[key])+'" title="'+NAMES[i]+' '+kind+' Open" aria-label="'+NAMES[i]+' '+kind+' Open">'+icon(ico)+'</button>';
+        const mk=(kind,key,ico)=>'<button type="button" data-e="'+esc(E[key])+'" data-focus-key="marker-'+key+'" title="'+NAMES[i]+' '+kind+' Open" aria-label="'+NAMES[i]+' '+kind+' Open">'+icon(ico)+'</button>';
         return '<div class="marker '+(i%2?'right':'left')+'" data-wheel="'+p+'" style="top:'+pack.markerRows[i<2?0:1]+'%">'+(d?mk('Door','door_'+p,'car-door'): '')+(w?mk('Window','window_'+p,'car-door-lock'): '')+'<i></i><span class="words">'+(d&&w?'Door / Window':d?'Door Open':'Window Open')+'</span></div>';
       });
-      const boot=bs===true&&bm!=='hidden'?'<div class="boot-marker">'+chip('Boot Open','warning',E.boot,'car-back')+'</div>':'';
+      const boot=bs===true&&bm!=='hidden'?'<div class="boot-marker">'+chip('boot-marker','Boot Open','warning',E.boot,'car-back')+'</div>':'';
       const v=volts(n('voltage'),u('voltage')),vs=severity(v,t.voltage_low,t.voltage_critical_low,t.voltage_high,t.voltage_critical_high);
       let chips=summary('Door',ds,dCount,ids('door',dr),dm)+summary('Window',ws,wCount,ids('window',wr),wm)+summary('Boot',bs,0,E.boot,bm);
-      if(E.voltage&&show(vm,warn(vs)))chips+=chip(v===null?'12 V Unknown':v.toFixed(1)+' V',vs,E.voltage);
-      if(E.climate&&show(cm,cs===true))chips+=chip(cs===true?'Climate On':cs===false?'Climate Off':'Climate Unknown',cs===true?'warning':cs===false?'ok':'unknown',E.climate,'fan');
+      if(E.voltage&&show(vm,warn(vs)))chips+=chip('voltage',v===null?'12 V Unknown':v.toFixed(1)+' V',vs,E.voltage);
+      if(E.climate&&show(cm,cs===true))chips+=chip('climate',cs===true?'Climate On':cs===false?'Climate Off':'Climate Unknown',cs===true?'warning':cs===false?'ok':'unknown',E.climate,'fan');
       const empty=!Object.values(E).some(Boolean)?'<div class="empty">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'Select a CarLinko vehicle or manually select sensors.')+'</div>':'';
       const header=c.show_title!==false||lock?'<header class="head">'+(c.show_title===false?'':'<span class="title" role="heading" aria-level="2">'+esc(c.name||'Vehicle Condition')+'</span>')+'<div class="locks">'+lock+'</div></header>':'';
       const artwork=this._artwork.select(image.src,[pack,image,paint,night],

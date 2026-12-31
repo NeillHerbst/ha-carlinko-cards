@@ -10,6 +10,7 @@ function updateVehicleSections(parent, sections, previous, end = null) {
     let node = parent.querySelector(':scope > ' + selector);
     if (html !== previous[i]?.[1]) {
       node?.remove();
+      node = null;
       if (html) {
         if (before) before.insertAdjacentHTML('beforebegin', html);
         else parent.insertAdjacentHTML('beforeend', html);
@@ -22,19 +23,14 @@ function updateVehicleSections(parent, sections, previous, end = null) {
 
 function preserveVehicleFocus(root, update) {
   const active = root.activeElement;
-  const selector = '[data-e],[data-toggle]';
-  const entity = active?.dataset.e ?? active?.dataset.toggle;
-  const matches = () => [...root.querySelectorAll(selector)].filter(node =>
-    node.localName === active.localName &&
-    node.dataset.e === active.dataset.e && node.dataset.toggle === active.dataset.toggle);
-  const index = entity ? matches().indexOf(active) : -1;
+  const key = active?.dataset.focusKey;
   update();
-  // Only restore focus that a removal in this card lost. A dialog or another
-  // control that took focus during the update must keep it.
-  if (index < 0 || active.isConnected || root.activeElement) return;
+  // Keep any focus deliberately moved elsewhere during the update.
+  if (!key || active.isConnected || root.activeElement) return;
   const doc = active.ownerDocument;
   if (doc.activeElement === doc.body || doc.activeElement === root.host) {
-    matches()[index]?.focus({ preventScroll: true });
+    const replacement = [...root.querySelectorAll('[data-focus-key]')].find(node => node.dataset.focusKey === key);
+    replacement?.focus({ preventScroll: true });
   }
 }
 
@@ -70,10 +66,12 @@ function updateVehicleDiagnostic(parent, visible, text, className, entity) {
   if (node.dataset.e !== entity) {
     if (entity) {
       node.dataset.e = entity;
+      node.dataset.focusKey = 'last-reading';
       node.tabIndex = 0;
       node.setAttribute('role', 'button');
     } else if (node.hasAttribute('data-e')) {
       node.removeAttribute('data-e');
+      node.removeAttribute('data-focus-key');
       node.removeAttribute('tabindex');
       node.removeAttribute('role');
     }
@@ -103,6 +101,8 @@ class VehicleUpdateTimer {
   }
 }
 
+const vehiclePaintRetryDelays = [500, 1000];
+
 // The Condition Card caches two encoded results. The Vehicle Card reuses its
 // painted display canvas directly, avoiding PNG encoding and another decode.
 // Neither retains a decoded source or a paint reference image.
@@ -124,13 +124,20 @@ class VehicleArtwork {
     if (cached) this.cache.unshift(cached);
     this.current = {
       source, keys, revision: ++this.revision, url: cached?.url ?? source,
-      canvas: cached?.canvas, paint, reference, cached: Boolean(cached),
+      canvas: cached?.canvas, paint, reference, cached: Boolean(cached), failures: 0,
     };
     return this.current;
   }
 
   stop() {
     this.pending = null;
+    if (this.retry !== undefined) clearTimeout(this.retry);
+    this.retry = undefined;
+  }
+
+  resume(img) {
+    if (this.current) this.current.failures = 0;
+    return this.apply(img);
   }
 
   async apply(img) {
@@ -140,7 +147,8 @@ class VehicleArtwork {
       if (img !== request.canvas) this.showCanvas(img, request);
       return;
     }
-    if (request.cached || request.failed || this.pending) return;
+    if (request.cached || request.failures > vehiclePaintRetryDelays.length ||
+        this.pending || this.retry !== undefined) return;
     const pending = this.pending = {};
     try {
       const reference = request.reference && new Image();
@@ -160,12 +168,21 @@ class VehicleArtwork {
       else if (this.cache.length > 2) this.cache.pop();
       request.cached = true;
     } catch (error) {
-      if (this.pending === pending) {
-        request.failed = true;
-        console.warn('Vehicle colour unavailable', error);
+      if (this.pending === pending && img.isConnected) {
+        const delay = vehiclePaintRetryDelays[request.failures++];
+        if (delay === undefined) {
+          console.warn('Vehicle colour unavailable', error);
+        } else {
+          const retry = setTimeout(() => {
+            if (this.retry !== retry || this.current !== request) return;
+            this.retry = undefined;
+            return this.apply(img);
+          }, delay);
+          this.retry = retry;
+        }
       }
     } finally {
-      if (this.pending === pending) this.stop();
+      if (this.pending === pending) this.pending = null;
     }
   }
 

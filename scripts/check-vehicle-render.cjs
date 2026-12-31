@@ -159,6 +159,84 @@ async function diagnostics(browser, dark, width) {
   }
 }
 
+async function focusIdentity(browser, dark, width) {
+  const page = await prepare(browser, width, dark);
+  try {
+    await page.evaluate(() => {
+      const configs = [
+        { entity: 'sensor.range', name: 'One' },
+        { entity: 'sensor.range', name: 'Two' },
+      ];
+      const config = { ...window.baseConfig, battery_kwh: 45, consumption_tiles: configs };
+      const card = window.makeCard('chery-car-card', config);
+      const root = card.shadowRoot;
+      const requireThat = (condition, message) => { if (!condition) throw Error(message); };
+      const range = root.querySelector('.big');
+      range.focus();
+      window.hass = {
+        ...window.hass,
+        states: {
+          ...window.hass.states,
+          'binary_sensor.charging': { state: 'on' },
+          'sensor.range': { state: '211', attributes: { unit_of_measurement: 'km' } },
+        },
+      };
+      card.hass = window.hass;
+      const gain = root.querySelector('[data-focus-key="range-added"]');
+      requireThat(gain?.dataset.e === range.dataset.e, 'charging tile and range should share the same entity');
+      requireThat(!range.isConnected && root.activeElement === root.querySelector('.big'), 'focus should return to replacement range');
+      gain.focus();
+      window.setState('binary_sensor.charging', 'off');
+      requireThat(!gain.isConnected && !root.activeElement, 'no equivalent exists for the removed charging tile');
+
+      const tiles = () => [...root.querySelectorAll('.consumption-tiles .tile')];
+      const second = tiles()[1];
+      second.focus();
+      card.setConfig({ ...config, consumption_tiles: [...configs].reverse() });
+      requireThat(!second.isConnected && root.activeElement === tiles()[0], 'reordered tile must retain its logical identity');
+
+      const other = window.makeCard('chery-condition-card');
+      const external = other.shadowRoot.querySelector('.value');
+      external.focus();
+      window.setState('sensor.range', '195');
+      requireThat(other.shadowRoot.activeElement === external && !root.activeElement, 'another card should keep focus');
+    });
+  } finally {
+    await page.close();
+  }
+}
+
+async function paintRetry(browser, dark, width, type) {
+  const page = await prepare(browser, width, dark);
+  try {
+    await page.evaluate(type => {
+      const decode = HTMLImageElement.prototype.decode;
+      window.attempts = 0;
+      HTMLImageElement.prototype.decode = function() {
+        if (this.hasAttribute('data-artwork') && ++window.attempts === 1) {
+          return Promise.reject(Error('Synthetic temporary decode error'));
+        }
+        return decode.call(this);
+      };
+      window.makeCard(type, { vehicle_model: 'jaecoo_j5_ev', vehicle_colour: 'custom', custom_colour: '#355581' });
+    }, type);
+    await page.clock.runFor(499);
+    await page.evaluate(() => {
+      for (let i = 0; i < 10; i++) {
+        window.setState('sensor.battery', String(60 + i));
+        window.setState('sensor.tyre', String(2 + i / 10));
+      }
+    });
+    assert.equal(await page.evaluate(() => window.attempts), 1);
+    assert.match(await page.evaluate(type => window.art(type).src, type), /^data:image\/webp/);
+    await page.clock.runFor(1);
+    await painted(page, type);
+    assert.equal(await page.evaluate(() => window.attempts), 2);
+  } finally {
+    await page.close();
+  }
+}
+
 async function artwork(browser, type, model, dark, width) {
   const page = await prepare(browser, width, dark);
   const errors = [];
@@ -265,6 +343,8 @@ async function artwork(browser, type, model, dark, width) {
   try {
     for (const [dark, width] of [[true, 280], [false, 680]]) {
       await diagnostics(browser, dark, width);
+      await focusIdentity(browser, dark, width);
+      for (const type of types) await paintRetry(browser, dark, width, type);
       for (const model of models) for (const type of types) await artwork(browser, type, model, dark, width);
       console.log(`${width}px ${dark ? 'dark' : 'light'}: diagnostics, focus, lifecycle, layout and all three vehicle packs passed`);
     }

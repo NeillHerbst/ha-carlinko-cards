@@ -380,6 +380,7 @@ function updateVehicleSections(parent, sections, previous, end = null) {
     let node = parent.querySelector(':scope > ' + selector);
     if (html !== previous[i]?.[1]) {
       node?.remove();
+      node = null;
       if (html) {
         if (before) before.insertAdjacentHTML('beforebegin', html);
         else parent.insertAdjacentHTML('beforeend', html);
@@ -392,19 +393,14 @@ function updateVehicleSections(parent, sections, previous, end = null) {
 
 function preserveVehicleFocus(root, update) {
   const active = root.activeElement;
-  const selector = '[data-e],[data-toggle]';
-  const entity = active?.dataset.e ?? active?.dataset.toggle;
-  const matches = () => [...root.querySelectorAll(selector)].filter(node =>
-    node.localName === active.localName &&
-    node.dataset.e === active.dataset.e && node.dataset.toggle === active.dataset.toggle);
-  const index = entity ? matches().indexOf(active) : -1;
+  const key = active?.dataset.focusKey;
   update();
-  // Only restore focus that a removal in this card lost. A dialog or another
-  // control that took focus during the update must keep it.
-  if (index < 0 || active.isConnected || root.activeElement) return;
+  // Keep any focus deliberately moved elsewhere during the update.
+  if (!key || active.isConnected || root.activeElement) return;
   const doc = active.ownerDocument;
   if (doc.activeElement === doc.body || doc.activeElement === root.host) {
-    matches()[index]?.focus({ preventScroll: true });
+    const replacement = [...root.querySelectorAll('[data-focus-key]')].find(node => node.dataset.focusKey === key);
+    replacement?.focus({ preventScroll: true });
   }
 }
 
@@ -440,10 +436,12 @@ function updateVehicleDiagnostic(parent, visible, text, className, entity) {
   if (node.dataset.e !== entity) {
     if (entity) {
       node.dataset.e = entity;
+      node.dataset.focusKey = 'last-reading';
       node.tabIndex = 0;
       node.setAttribute('role', 'button');
     } else if (node.hasAttribute('data-e')) {
       node.removeAttribute('data-e');
+      node.removeAttribute('data-focus-key');
       node.removeAttribute('tabindex');
       node.removeAttribute('role');
     }
@@ -473,6 +471,8 @@ class VehicleUpdateTimer {
   }
 }
 
+const vehiclePaintRetryDelays = [500, 1000];
+
 // The Condition Card caches two encoded results. The Vehicle Card reuses its
 // painted display canvas directly, avoiding PNG encoding and another decode.
 // Neither retains a decoded source or a paint reference image.
@@ -494,13 +494,20 @@ class VehicleArtwork {
     if (cached) this.cache.unshift(cached);
     this.current = {
       source, keys, revision: ++this.revision, url: cached?.url ?? source,
-      canvas: cached?.canvas, paint, reference, cached: Boolean(cached),
+      canvas: cached?.canvas, paint, reference, cached: Boolean(cached), failures: 0,
     };
     return this.current;
   }
 
   stop() {
     this.pending = null;
+    if (this.retry !== undefined) clearTimeout(this.retry);
+    this.retry = undefined;
+  }
+
+  resume(img) {
+    if (this.current) this.current.failures = 0;
+    return this.apply(img);
   }
 
   async apply(img) {
@@ -510,7 +517,8 @@ class VehicleArtwork {
       if (img !== request.canvas) this.showCanvas(img, request);
       return;
     }
-    if (request.cached || request.failed || this.pending) return;
+    if (request.cached || request.failures > vehiclePaintRetryDelays.length ||
+        this.pending || this.retry !== undefined) return;
     const pending = this.pending = {};
     try {
       const reference = request.reference && new Image();
@@ -530,12 +538,21 @@ class VehicleArtwork {
       else if (this.cache.length > 2) this.cache.pop();
       request.cached = true;
     } catch (error) {
-      if (this.pending === pending) {
-        request.failed = true;
-        console.warn('Vehicle colour unavailable', error);
+      if (this.pending === pending && img.isConnected) {
+        const delay = vehiclePaintRetryDelays[request.failures++];
+        if (delay === undefined) {
+          console.warn('Vehicle colour unavailable', error);
+        } else {
+          const retry = setTimeout(() => {
+            if (this.retry !== retry || this.current !== request) return;
+            this.retry = undefined;
+            return this.apply(img);
+          }, delay);
+          this.retry = retry;
+        }
       }
     } finally {
-      if (this.pending === pending) this.stop();
+      if (this.pending === pending) this.pending = null;
     }
   }
 
@@ -1507,7 +1524,7 @@ const tripGraphs = (() => {
     }
     connectedCallback(){
       this.updateTime();
-      this._artwork.apply(this.shadowRoot.querySelector('.hero [data-artwork]'));
+      this._artwork.resume(this.shadowRoot.querySelector('.hero [data-artwork]'));
       if(this._bound)return;this._bound=true;
       const act=ev=>{
         const t=ev.target.closest('[data-toggle]'), e=ev.target.closest('[data-e]');
@@ -1565,13 +1582,23 @@ const tripGraphs = (() => {
       const id=this._e.consumption;
       return id&&!legacy.some(t=>t.entity===id)?[{entity:id,name:this._c.consumption_label||'Primary',decimals:1},...legacy]:legacy;
     }
-    tileHtml(x,consumption=false){
+    tilesHtml(tiles,consumption=false){
+      const duplicates=new Map();
+      return tiles.map(tile=>{
+        const signature=JSON.stringify([tile.entity,tile.name,tile.icon,tile.unit,tile.decimals]);
+        const occurrence=duplicates.get(signature)||0;
+        duplicates.set(signature,occurrence+1);
+        const key=(consumption?'consumption':'tile')+':'+signature+':'+occurrence;
+        return this.tileHtml(tile,consumption,key);
+      });
+    }
+    tileHtml(x,consumption,key){
       const st=this.state(x.entity),v=num(st?.state),dec=Number.isInteger(x.decimals)?Math.max(0,Math.min(6,x.decimals)):consumption?1:null;
       const val=BAD.has(norm(st?.state))?'–':v!==null&&dec!==null?v.toFixed(dec):st.state;
       const rawUnit=x.unit??st?.attributes?.unit_of_measurement??'';
       const unit=String(rawUnit).replace(/kwh\s*\/\s*100\s*(km|mi)/i,'kWh/100 $1');
       const label=x.name||st?.attributes?.friendly_name||x.entity;
-      return `<div class="tile" data-e="${esc(x.entity)}" tabindex="0" role="button" aria-label="${esc(label+' '+val+' '+unit)}"><span class="soft tile-label" title="${esc(label)}">${x.icon?`<ha-icon icon="${esc(x.icon)}"></ha-icon> `:''}${esc(label)}</span><b class="tile-value">${esc(val)}</b><span class="tile-unit soft">${val==='–'?'':esc(unit)}</span></div>`;
+      return `<div class="tile" data-e="${esc(x.entity)}" data-focus-key="${esc(key)}" tabindex="0" role="button" aria-label="${esc(label+' '+val+' '+unit)}"><span class="soft tile-label" title="${esc(label)}">${x.icon?`<ha-icon icon="${esc(x.icon)}"></ha-icon> `:''}${esc(label)}</span><b class="tile-value">${esc(val)}</b><span class="tile-unit soft">${val==='–'?'':esc(unit)}</span></div>`;
     }
     isOpen(id){return ['on','open','opening','unlocked'].includes(norm(this.s(id)));}
     clock(h,now){const l=this._hass.locale||{},tz=l.time_zone==='server'?this._hass.config?.time_zone:undefined;return new Date(now+h*36e5).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:tz});}
@@ -1670,25 +1697,25 @@ const tripGraphs = (() => {
       const builtIn=vehiclePacks.sideImage(pack,scenario,{driving,location,lighting:night?'night':'day'})||pack.images[pic];
       const img=C.show_image===false?null:safeLocal||(C.image_pack!=='none'?builtIn?.src:null);
       const dot=isCharging?'#22b455':driving?'#3d94f2':complete?'#22b455':connected?(charging===false?'#ffab40':'#aab6c4'):charging===null?'#aab6c4':ready?'#2dd4bf':pct===null?'#ebae57':'#aab6c4';
-      const screen=kw===null||C.show_charging===false?'':`<div class="mt ${connector==='dc'?'far':''}" data-e="${esc(powerId)}" tabindex="0" role="button"><b>${kw>=10?Math.round(kw):kw.toFixed(1)}<small> kW</small></b><span>${esc({'Wall power':'Wall Power','Vehicle power':'Vehicle Power','Estimated battery power':'Estimated Battery Power'}[powerKind]||powerKind)}</span>${amps!==null?`<span>${Math.round(amps)} A${volts>90?' at '+Math.round(volts)+' V':''}</span>`:''}</div>`;
+      const screen=kw===null||C.show_charging===false?'':`<div class="mt ${connector==='dc'?'far':''}" data-e="${esc(powerId)}" data-focus-key="charging-power" tabindex="0" role="button"><b>${kw>=10?Math.round(kw):kw.toFixed(1)}<small> kW</small></b><span>${esc({'Wall power':'Wall Power','Vehicle power':'Vehicle Power','Estimated battery power':'Estimated Battery Power'}[powerKind]||powerKind)}</span>${amps!==null?`<span>${Math.round(amps)} A${volts>90?' at '+Math.round(volts)+' V':''}</span>`:''}</div>`;
       const charged=this.read('charged','energy');
       const label=(key,def)=>typeof C.labels?.[key]==='string'&&C.labels[key].trim()?C.labels[key]:def;
       const cells=isCharging?[
-        gain!==null&&gain>0?{value:'+'+d(gain),label:label('charging_gain','Range Added'),unit:distUnit+'/h (Est.)',entity:rangeId}:null,
-        charged!==null&&charged>=0&&meterAllowed?{value:'+'+charged.toFixed(1),label:label('charged','Energy Charged'),unit:'kWh',entity:E.charged}:null,
-        t?{hours:t,value:'',label:label('charge_complete','Ready at'),unit:'Estimated',entity:E.charge_remaining}:null
+        gain!==null&&gain>0?{key:'range-added',value:'+'+d(gain),label:label('charging_gain','Range Added'),unit:distUnit+'/h (Est.)',entity:rangeId}:null,
+        charged!==null&&charged>=0&&meterAllowed?{key:'energy-charged',value:'+'+charged.toFixed(1),label:label('charged','Energy Charged'),unit:'kWh',entity:E.charged}:null,
+        t?{key:'ready-at',hours:t,value:'',label:label('charge_complete','Ready at'),unit:'Estimated',entity:E.charge_remaining}:null
       ].filter(Boolean):[];
-      const chip=(id,label,icon)=>`<span class="chip" data-e="${esc(id)}" tabindex="0" role="button"><ha-icon icon="${icon}"></ha-icon>${label}</span>`;
+      const chip=(key,id,label,icon)=>`<span class="chip" data-e="${esc(id)}" data-focus-key="${key}" tabindex="0" role="button"><ha-icon icon="${icon}"></ha-icon>${label}</span>`;
       const chips=[],door=this._doors.find(x=>this.isOpen(x)),win=this._windows.find(x=>this.isOpen(x));
-      if(door)chips.push(chip(door,'Door Open','mdi:car-door'));
-      if(win)chips.push(chip(win,'Window Open','mdi:car-door'));
-      if(this.isOpen(E.boot))chips.push(chip(E.boot,'Boot Open','mdi:car-back'));
-      if(this.isOpen(E.lock))chips.push(chip(E.lock,'Unlocked','mdi:lock-open-variant'));
-      if(this.ok('air_con')&&!['off','idle','on_hold'].includes(norm(this.value('air_con')))&&norm(this.state(E.air_con)?.attributes?.hvac_action)!=='idle')chips.push(chip(E.air_con,'Climate On','mdi:fan'));
+      if(door)chips.push(chip('door',door,'Door Open','mdi:car-door'));
+      if(win)chips.push(chip('window',win,'Window Open','mdi:car-door'));
+      if(this.isOpen(E.boot))chips.push(chip('boot',E.boot,'Boot Open','mdi:car-back'));
+      if(this.isOpen(E.lock))chips.push(chip('lock',E.lock,'Unlocked','mdi:lock-open-variant'));
+      if(this.ok('air_con')&&!['off','idle','on_hold'].includes(norm(this.value('air_con')))&&norm(this.state(E.air_con)?.attributes?.hvac_action)!=='idle')chips.push(chip('climate',E.air_con,'Climate On','mdi:fan'));
       const consumptionSpecs=this.consumptionSpecs();
       const consumptionIds=new Set(consumptionSpecs.map(x=>x.entity));
-      const tileHtml=this._tiles.filter(x=>!this.isConsumptionTile(x)&&!consumptionIds.has(x.entity)).map(x=>this.tileHtml(x));
-      const consumptionHtml=C.show_consumption!==false?consumptionSpecs.map(x=>this.tileHtml(x,true)):[];
+      const tileHtml=this.tilesHtml(this._tiles.filter(x=>!this.isConsumptionTile(x)&&!consumptionIds.has(x.entity)));
+      const consumptionHtml=C.show_consumption!==false?this.tilesHtml(consumptionSpecs,true):[];
       const heading=C.consumption_heading===undefined?'Consumption':C.consumption_heading;
       this._readyAt=cells.find(x=>x.hours);
       const hex=img&&!safeLocal?paintHex(C):null;
@@ -1704,14 +1731,14 @@ const tripGraphs = (() => {
       const sections=[
         ['.title',cardHeading],
         ['.hero',''], // The hero is updated separately so its artwork and focus stay in place.
-        ['.charging-tiles',C.show_charging!==false&&cells.length?`<div class="fg tiles charging-tiles">${cells.map(x=>`<div class="tile" data-e="${esc(x.entity)}" ${x.hours?'data-ready-at ':''}tabindex="0" role="button" aria-label="${esc(x.label+' '+x.value+' '+x.unit)}"><span class="soft tile-label">${esc(x.label)}</span><b class="tile-value">${esc(x.value)}</b><span class="soft tile-unit">${esc(x.unit)}</span></div>`).join('')}</div>`:''],
-        ['.nums',`<div class="nums"><div class="big" data-e="${esc(rangeId||E.battery)}" tabindex="0" role="button">${d(km)}<small>${distUnit}</small></div><div class="rng"><b>${pct===null?'Battery Unavailable':Math.round(pct)+'% Battery'}</b><span class="soft">${esc(source)}${C.show_oem_range!==false&&rangeId!==E.range&&oem!==null?' · Vehicle '+d(oem)+' '+distUnit:''}</span>${C.show_energy===true&&energy!==null?`<span class="soft">${energy.toFixed(1)} kWh Remaining</span>`:''}</div></div>`],
+        ['.charging-tiles',C.show_charging!==false&&cells.length?`<div class="fg tiles charging-tiles">${cells.map(x=>`<div class="tile" data-e="${esc(x.entity)}" data-focus-key="${x.key}" ${x.hours?'data-ready-at ':''}tabindex="0" role="button" aria-label="${esc(x.label+' '+x.value+' '+x.unit)}"><span class="soft tile-label">${esc(x.label)}</span><b class="tile-value">${esc(x.value)}</b><span class="soft tile-unit">${esc(x.unit)}</span></div>`).join('')}</div>`:''],
+        ['.nums',`<div class="nums"><div class="big" data-e="${esc(rangeId||E.battery)}" data-focus-key="main-range" tabindex="0" role="button">${d(km)}<small>${distUnit}</small></div><div class="rng"><b>${pct===null?'Battery Unavailable':Math.round(pct)+'% Battery'}</b><span class="soft">${esc(source)}${C.show_oem_range!==false&&rangeId!==E.range&&oem!==null?' · Vehicle '+d(oem)+' '+distUnit:''}</span>${C.show_energy===true&&energy!==null?`<span class="soft">${energy.toFixed(1)} kWh Remaining</span>`:''}</div></div>`],
         ['.bar',`<div class="bar" aria-label="${pct===null?'Battery Unavailable':pct+'% Battery'}"><i class="${isCharging?'chg':''}" style="width:${pct??0}%;background-color:${pct!==null&&pct<12?'#eb5757':'#c9b98f'}"></i></div>`],
         ['.consumption-block',C.show_tiles!==false&&consumptionHtml.length?`<div class="consumption-block">${heading?`<div class="tile-heading">${esc(heading)}</div>`:''}<div class="tiles consumption-tiles">${consumptionHtml.join('')}</div></div>`:''],
         ['.tiles:not(.charging-tiles)',C.show_tiles!==false&&tileHtml.length?`<div class="tiles">${tileHtml.join('')}</div>`:''],
         ['.msg',this.ok('message')?`<div class="msg">${esc(this.value('message'))}</div>`:''],
         ['.chips',C.show_condition!==false&&chips.length?`<div class="chips">${chips.join('')}</div>`:''],
-        ['button[data-toggle]',C.show_controls!==false&&this.binary('toggle')!==null?`<button data-toggle="${esc(E.toggle)}" role="switch" aria-checked="${this.binary('toggle')}">${esc(C.toggle_name||this.state(E.toggle)?.attributes?.friendly_name||'Switch')}<i></i></button>`:''],
+        ['button[data-toggle]',C.show_controls!==false&&this.binary('toggle')!==null?`<button data-toggle="${esc(E.toggle)}" data-focus-key="vehicle-switch" role="switch" aria-checked="${this.binary('toggle')}">${esc(C.toggle_name||this.state(E.toggle)?.attributes?.friendly_name||'Switch')}<i></i></button>`:''],
       ];
       const card=this.shadowRoot.querySelector('ha-card');
       if(card&&this._sections){
@@ -1724,7 +1751,7 @@ const tripGraphs = (() => {
         });
       }else{
         const initial=sections.slice();
-        initial[1]=['.hero',`<div class="hero ${img?'':'plain'}" data-e="${esc(E.battery)}" tabindex="0" role="button">${vehicleMarkup(hero)}</div>`];
+        initial[1]=['.hero',`<div class="hero ${img?'':'plain'}" data-e="${esc(E.battery)}" data-focus-key="vehicle-status" tabindex="0" role="button">${vehicleMarkup(hero)}</div>`];
         this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card>'+vehicleMarkup(initial)+'</ha-card>';
       }
       this._sections=sections;
@@ -2280,8 +2307,8 @@ const tripGraphs = (() => {
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   `;
   const icon=(i)=>'<ha-icon icon="mdi:'+i+'"></ha-icon>';
-  const tap=id=>id?' data-e="'+esc(id)+'" tabindex="0" role="button"':'';
-  const chip=(text,cls,id,i)=>'<span class="chip '+cls+'"'+tap(id)+'>'+ (i?icon(i):'<span class="dot"></span>')+esc(text)+'</span>';
+  const tap=(id,key)=>id?' data-e="'+esc(id)+'" data-focus-key="'+key+'" tabindex="0" role="button"':'';
+  const chip=(key,text,cls,id,i)=>'<span class="chip '+cls+'"'+tap(id,key)+'>'+ (i?icon(i):'<span class="dot"></span>')+esc(text)+'</span>';
   class ConditionCard extends HTMLElement{
     _artwork=new VehicleArtwork();
     _clockTimer=new VehicleUpdateTimer();
@@ -2293,7 +2320,7 @@ const tripGraphs = (() => {
     setConfig(c){this._c={...c};this._sig=null;if(this._hass)this.hass=this._hass;}
     connectedCallback(){
       this.updateTime();
-      this._artwork.apply(this.shadowRoot.querySelector('.car'));
+      this._artwork.resume(this.shadowRoot.querySelector('.car'));
       if(this._bound)return;this._bound=true;
       const act=e=>{const id=e.target.closest('[data-e]')?.dataset.e;if(id)this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:id},bubbles:true,composed:true}));};
       this.shadowRoot.addEventListener('click',act);
@@ -2327,11 +2354,11 @@ const tripGraphs = (() => {
       const dm=mode(c,'doors'),wm=mode(c,'windows'),bm=mode(c,'boot'),lm=mode(c,'lock'),cm=mode(c,'climate','warnings'),vm=mode(c,'voltage');
       const dr=POS.map(p=>E['door_'+p]?open('door_'+p):null),wr=POS.map(p=>E['window_'+p]?open('window_'+p):null),ds=aggregate(dr,open('doors')),ws=aggregate(wr,open('windows')),bs=open('boot'),ls=lockState(s('lock')),cs=climateState(st('climate'));
       const dCount=dr.filter(Boolean).length,wCount=wr.filter(Boolean).length;
-      const summary=(kind,state,count,id,m)=>show(m,state===true)&&id?chip(state===true?(count===0?kind+' Open':count+' '+kind+(count===1?'':'s')+' Open'):state===false?kind+(kind==='Boot'?'':'s')+' Closed':kind+(kind==='Boot'?'':'s')+' Unknown',state===true?'warning':state===false?'ok':'unknown',id):'';
+      const summary=(kind,state,count,id,m)=>show(m,state===true)&&id?chip('summary-'+kind.toLowerCase(),state===true?(count===0?kind+' Open':count+' '+kind+(count===1?'':'s')+' Open'):state===false?kind+(kind==='Boot'?'':'s')+' Closed':kind+(kind==='Boot'?'':'s')+' Unknown',state===true?'warning':state===false?'ok':'unknown',id):'';
       const ids=(base,arr)=>E[base+'s']||E[base+'_'+POS[arr.findIndex(Boolean)]]||POS.map(p=>E[base+'_'+p]).find(Boolean);
-      let lock=E.lock&&show(lm,ls===true)?chip(ls===true?'Unlocked':ls===false?'Locked':'Lock Unknown',ls===true?'warning':ls===false?'ok':'unknown',E.lock,ls===true?'lock-open-variant':'lock'):'';
+      let lock=E.lock&&show(lm,ls===true)?chip('lock',ls===true?'Unlocked':ls===false?'Locked':'Lock Unknown',ls===true?'warning':ls===false?'ok':'unknown',E.lock,ls===true?'lock-open-variant':'lock'):'';
       const loc=norm(s('location'));
-      if(c.show_location===true&&E.location)lock+=chip(loc==='home'||loc==='on'?'Home':bad(loc)?'Location Unknown':'Away','normal',E.location);
+      if(c.show_location===true&&E.location)lock+=chip('location',loc==='home'||loc==='on'?'Home':bad(loc)?'Location Unknown':'Away','normal',E.location);
       const tyreParts=POS.map((p,i)=>{
         const pk='pressure_'+p,tk='temperature_'+p,pv=pressure(n(pk),u(pk)),tv=tempC(n(tk),u(tk));
         const ps=severity(pv,t.pressure_low,t.pressure_critical_low,t.pressure_high,t.pressure_critical_high),ts=severity(tv,null,null,t.temperature_high,t.temperature_critical_high);
@@ -2340,18 +2367,18 @@ const tripGraphs = (() => {
         if(!pvshow&&!tvshow&&!svshow)return '';
         const pu=c.pressure_unit==='psi'?'psi':c.pressure_unit==='kPa'?'kPa':'bar',val=pv===null?'–':(pv*(pu==='psi'?14.5037738:pu==='kPa'?100:1)).toFixed(pu==='bar'?1:0);
         const tu=c.temperature_unit==='°F'?'°F':'°C',temp=tv===null?'–':Math.round(tu==='°F'?tv*9/5+32:tv)+tu;
-        return '<div class="tyre '+['tl','tr','bl','br'][i]+'"><span class="label">'+NAMES[i]+'</span>'+(pvshow?'<span class="value '+ps+'"'+tap(E[pk])+'>'+val+'<span class="unit">'+(pv===null?'':pu)+'</span></span>':'')+(svshow?'<span class="value status '+ss+'"'+tap(E[sk])+'>'+label+'</span>':'')+(tvshow?'<span class="temperature '+ts+'"'+tap(E[tk])+'>'+temp+'</span>':'')+'<hr></div>';
+        return '<div class="tyre '+['tl','tr','bl','br'][i]+'"><span class="label">'+NAMES[i]+'</span>'+(pvshow?'<span class="value '+ps+'"'+tap(E[pk],pk)+'>'+val+'<span class="unit">'+(pv===null?'':pu)+'</span></span>':'')+(svshow?'<span class="value status '+ss+'"'+tap(E[sk],sk)+'>'+label+'</span>':'')+(tvshow?'<span class="temperature '+ts+'"'+tap(E[tk],tk)+'>'+temp+'</span>':'')+'<hr></div>';
       });
       const markers=POS.map((p,i)=>{
         const d=dm!=='hidden'&&dr[i]===true,w=wm!=='hidden'&&wr[i]===true;if(!d&&!w)return '';
-        const mk=(kind,key,ico)=>'<button type="button" data-e="'+esc(E[key])+'" title="'+NAMES[i]+' '+kind+' Open" aria-label="'+NAMES[i]+' '+kind+' Open">'+icon(ico)+'</button>';
+        const mk=(kind,key,ico)=>'<button type="button" data-e="'+esc(E[key])+'" data-focus-key="marker-'+key+'" title="'+NAMES[i]+' '+kind+' Open" aria-label="'+NAMES[i]+' '+kind+' Open">'+icon(ico)+'</button>';
         return '<div class="marker '+(i%2?'right':'left')+'" data-wheel="'+p+'" style="top:'+pack.markerRows[i<2?0:1]+'%">'+(d?mk('Door','door_'+p,'car-door'): '')+(w?mk('Window','window_'+p,'car-door-lock'): '')+'<i></i><span class="words">'+(d&&w?'Door / Window':d?'Door Open':'Window Open')+'</span></div>';
       });
-      const boot=bs===true&&bm!=='hidden'?'<div class="boot-marker">'+chip('Boot Open','warning',E.boot,'car-back')+'</div>':'';
+      const boot=bs===true&&bm!=='hidden'?'<div class="boot-marker">'+chip('boot-marker','Boot Open','warning',E.boot,'car-back')+'</div>':'';
       const v=volts(n('voltage'),u('voltage')),vs=severity(v,t.voltage_low,t.voltage_critical_low,t.voltage_high,t.voltage_critical_high);
       let chips=summary('Door',ds,dCount,ids('door',dr),dm)+summary('Window',ws,wCount,ids('window',wr),wm)+summary('Boot',bs,0,E.boot,bm);
-      if(E.voltage&&show(vm,warn(vs)))chips+=chip(v===null?'12 V Unknown':v.toFixed(1)+' V',vs,E.voltage);
-      if(E.climate&&show(cm,cs===true))chips+=chip(cs===true?'Climate On':cs===false?'Climate Off':'Climate Unknown',cs===true?'warning':cs===false?'ok':'unknown',E.climate,'fan');
+      if(E.voltage&&show(vm,warn(vs)))chips+=chip('voltage',v===null?'12 V Unknown':v.toFixed(1)+' V',vs,E.voltage);
+      if(E.climate&&show(cm,cs===true))chips+=chip('climate',cs===true?'Climate On':cs===false?'Climate Off':'Climate Unknown',cs===true?'warning':cs===false?'ok':'unknown',E.climate,'fan');
       const empty=!Object.values(E).some(Boolean)?'<div class="empty">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'Select a CarLinko vehicle or manually select sensors.')+'</div>':'';
       const header=c.show_title!==false||lock?'<header class="head">'+(c.show_title===false?'':'<span class="title" role="heading" aria-level="2">'+esc(c.name||'Vehicle Condition')+'</span>')+'<div class="locks">'+lock+'</div></header>':'';
       const artwork=this._artwork.select(image.src,[pack,image,paint,night],

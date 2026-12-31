@@ -2,7 +2,7 @@
 
 The Vehicle and Vehicle Condition cards keep their `ha-card`, styles and scene containers mounted. Home Assistant state updates are compared against the configured and discovered entities, including attributes used by the cards. Changes to those inputs run the existing display calculations. Only the affected HTML regions are replaced. For example, a pressure update can replace one tyre block without replacing the other tyres, artwork or diagnostics. Entering or leaving the Vehicle Card's no-device screen can still rebuild its shell.
 
-Prefer adding a new region at the nearest stable container in the card. Keep the existing class names, native elements and delegated event handlers. After a region changes, focus is restored to an equivalent card action when the update removed the focused element and focus has stayed with the card or fallen back to the document body.
+Prefer adding a new region at the nearest stable container in the card. Keep the existing class names, native elements and delegated event handlers. Interactive elements use a semantic `data-focus-key` independent of `data-e` and `data-toggle`. Give distinct actions distinct keys even when they share an entity. Repeated tiles use their configured identity, with an occurrence number only for identical entries. After replacement, the card restores focus to the matching key only if the update lost focus from that card and nothing else has taken it. If the matching action disappears, focus is left where the browser puts it.
 
 ## Clocks and diagnostics
 
@@ -12,7 +12,7 @@ Reading age and stale styling update separately from the scene. The Vehicle Card
 
 A paint request is keyed by the artwork source and its relevant model, scene, colour and lighting inputs. Unchanged requests leave the current image or canvas mounted. The Vehicle Card keeps one painted display canvas per instance. The Condition Card keeps its two most recent encoded paint results, which lets it reuse day and night variants. Neither cache retains decoded reference images or uses object URLs.
 
-On a cache miss, the original artwork is the fallback while the requested colour is processed. The request must still be current and its target mounted after decoding finishes. A newer scene, colour or model selection, a switch to Original Artwork, or disconnecting invalidates older work. Failed paint leaves the original visible. User-supplied local images bypass painting.
+On a cache miss, the original artwork is the fallback while the requested colour is processed. The request must still be current and its target mounted after decoding finishes. A newer scene, colour or model selection, a switch to Original Artwork, or disconnecting invalidates older work. After a decode or paint failure, the original stays visible while the card retries after 500 ms, then after another 1,000 ms if needed. The third failure logs one warning and stops retries. Sensor updates respect the cooldown and do not restart the retry budget. A new artwork request or reconnection starts a fresh budget. Disconnecting or superseding a request cancels its pending retry. Failed results never enter the cache. User-supplied local images bypass painting.
 
 ## Reproduce the benchmark
 
