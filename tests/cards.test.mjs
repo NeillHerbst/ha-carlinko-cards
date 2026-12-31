@@ -403,7 +403,7 @@ for (const [model, directory] of [['jaecoo_j5_ev', 'jaecoo-j5-ev'], ['omoda_e5',
       editor.setConfig(saved);
       assert.equal(field('vehicle_model').data.vehicle_model,model);
       const choices = field('vehicle_colour').schema[0].selector.select.options;
-      assert.deepEqual(Array.from(choices, x=>x.value),['original','white','silver','black','custom']);
+      assert.deepEqual(Array.from(choices, x=>x.value),['original','silver','black','custom']);
       edit('vehicle_colour','custom');
       editor.setConfig({...events.at(-1),custom_colour:'#124578'});
       edit('vehicle_model','chery_q_ev');
@@ -413,6 +413,39 @@ for (const [model, directory] of [['jaecoo_j5_ev', 'jaecoo-j5-ev'], ['omoda_e5',
   }
 
 }
+
+test('paint defaults, legacy aliases and custom preset restoration agree in both card editors', () => {
+  const { context } = runtime();
+  runInContext(packPrelude+'\nglobalThis.packs=vehiclePacks;\n}',context);
+  const { packs } = context;
+  for(const model of ['chery_q_ev','jaecoo_j5_ev','omoda_e5']){
+    for(const [i,view] of ['side','condition'].entries()){
+      const config={vehicle_model:model};
+      const chery=model==='chery_q_ev';
+      const label=chery&&view==='side'?'Cream / Beige':'White';
+      const other=chery?(view==='side'?'White':'Cream / Beige'):null;
+      const labels=Array.from(packs.colourOptions(config,view),choice=>choice[1]);
+      assert.deepEqual(labels,chery
+        ? [label,other,'Purple (Lavender)','Silver','Grey','Black','Blue','Green','Custom']
+        : ['White','Silver','Black','Custom']);
+      const defaultKey=packs.preset(config,view)[0];
+      for(const key of [undefined,'original',defaultKey,...(chery?[]:['white','cream'])]){
+        const legacy={...config,vehicle_colour:key};
+        assert.equal(packs.colour(legacy,view),null);
+        const { field, edit, events, editor }=editorFixture(names[i],legacy,vehicleRegistry('one'));
+        assert.equal(field('vehicle_colour').data.vehicle_colour,defaultKey);
+        edit('vehicle_colour','custom');
+        assert.equal(events.at(-1).colour_preset,defaultKey);
+        assert.match(events.at(-1).custom_colour,/^#[0-9a-f]{6}$/i);
+        editor.setConfig(events.at(-1));
+        edit('vehicle_colour',defaultKey);
+        assert.equal(packs.colour(events.at(-1),view),null);
+      }
+      assert.notEqual(packs.colour({...config,vehicle_colour:'silver'},view),null);
+      if(chery)assert.notEqual(packs.colour({...config,vehicle_colour:view==='side'?'white':'cream'},view),null);
+    }
+  }
+});
 
 function vehiclePreview({ home, missing, night, charging = 'off', connector, speed, wall, ...config } = {}) {
   const { elements, context } = runtime();

@@ -43,7 +43,7 @@ const { chromium } = require('playwright');
                [212,764],[212,830],[26,299],[398,299]]
             : [[385,208],[125,168],[249,229],[490,187],[568,208],[320,scene.startsWith('car') ? 93 : 99]];
           for (const colour of ['white','silver','black','#103771','#c61920']) {
-            const hex = colour.startsWith('#') ? colour : registry.colour(
+            const hex = colour === 'white' ? '#fafafa' : colour.startsWith('#') ? colour : registry.colour(
               { ...config, vehicle_colour: colour }, top ? 'condition' : 'side');
             const painted = registry.paint(image, mask, hex, scene.endsWith('night'));
             if (omoda) captures[scene + '-' + colour.replace('#','')] = painted.toDataURL();

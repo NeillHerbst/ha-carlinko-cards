@@ -13,6 +13,16 @@ const tripGraphs = (() => {
     option{background:var(--card-background-color,#222)}
     :focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}
     .trip-selector{margin:10px 0}.trip-selector select{flex:1;min-width:0;padding:0 8px}
+    .trip-list-trigger{flex:1;min-width:0;padding:0 8px;display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:start}
+    .trip-list-trigger span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .trip-list-menu{position:fixed;box-sizing:border-box;margin:0;padding:4px;overflow-y:auto;overscroll-behavior:contain;
+      background:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#202225)));
+      color:var(--primary-text-color,#eee);border:1px solid var(--divider-color,#80808055);border-radius:8px;
+      box-shadow:0 4px 16px #0005}
+    .trip-list-option{display:block;width:100%;text-align:start;padding:6px 9px;border:0;background:transparent;min-height:38px}
+    .trip-list-option[aria-selected="true"]{background:color-mix(in srgb,var(--primary-color,#03a9f4) 22%,transparent);font-weight:600}
+    .trip-list-option:hover{background:var(--secondary-background-color,#80808030)}
+    .trip-list-option:focus-visible{outline-offset:-2px}
     .metrics-grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--carlinko-tile-gap,6px);margin:10px 0 12px}
     .metric-tile{display:grid;grid-template-rows:1fr auto 1fr;align-items:center;justify-items:center;gap:3px;text-align:center;padding:8px 3px;background:var(--carlinko-tile-background,var(--secondary-background-color,#80808020));border-radius:var(--carlinko-tile-radius,10px)}
     .metric-label,.metric-unit{font-size:var(--carlinko-label-font-size,clamp(9px,3cqw,12px));color:var(--secondary-text-color,#aaa);overflow-wrap:anywhere;max-width:100%}

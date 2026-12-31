@@ -8,7 +8,7 @@ To contribute a model, pick a unique identifier, provide redistributable side an
 
 ## Jaecoo artwork and paint
 
-The five supplied images are AI-generated approximations. Choose **Original Artwork** to keep the supplied colours, **White**, **Silver** or **Black** for a standard display colour, or **Custom** for the colour picker. These options do not represent verified factory finishes.
+The five supplied images are AI-generated approximations. Choose **White** for the supplied paint, **Silver** or **Black** to recolour, or **Custom** for the colour picker. These options do not represent verified factory finishes.
 
 | Asset | Dimensions | Bytes |
 | --- | --- | ---: |
@@ -48,4 +48,4 @@ The five supplied renders depict the original-generation E5. Their display colou
 | Transparent top view | 425 × 850 | 52,228 |
 | **WebP total** | | **451,328** |
 
-Choose **Original Artwork**, **White**, **Silver**, **Black** or **Custom** in the native visual editor. The masks recolour body panels and mirror caps while preserving the roof, glass and trim. See the [README preview](../README.md#omoda-e5) and the additional [driving](screenshots/e5-car-driving.webp), [custom paint](screenshots/e5-car-custom-night.webp), [night driveway](screenshots/e5-condition-night.webp) and [studio](screenshots/e5-condition-studio.webp) captures.
+Choose **White**, **Silver**, **Black** or **Custom** in the native visual editor. The masks recolour body panels and mirror caps while preserving the roof, glass and trim. See the [README preview](../README.md#omoda-e5) and the additional [driving](screenshots/e5-car-driving.webp), [custom paint](screenshots/e5-car-custom-night.webp), [night driveway](screenshots/e5-condition-night.webp) and [studio](screenshots/e5-condition-studio.webp) captures.
