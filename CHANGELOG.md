@@ -13,6 +13,7 @@
 - The Trips Card recognises the `charge_complete`, `charge_canceled`, `stop_charging` and `hot_charging` states, and keeps trips that start in the same update that ends a charge.
 - Both vehicle packs now show parked artwork when no dedicated scene applies. Unknown location uses the home image without adding a location suffix or enabling a home-only meter.
 - The Vehicle Card image fades into the card in light themes too, with the same fade height as the Condition Card, which stays below the wheels. Neither card shows a thin line under the image.
+- Keyboard focus outlines are complete and look the same in the Vehicle and Condition cards. Before, the image or the card edge cut some of them off.
 
 ## v0.2.0-rc2
 
