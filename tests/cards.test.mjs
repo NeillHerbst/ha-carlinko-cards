@@ -776,6 +776,29 @@ test('all cards fall back to entity IDs and leave equal matches to the user', ()
   assert.equal(chosen.car._e.lock, 'lock.car_lock');
   assert.equal(chosen.car._ambiguous.length, 0);
 });
+test('entities that share a translation key are left to the user', () => {
+  const rows = [...vehicleRows('demo', 'car', baseRows), ['sensor.car_gps', 'speed']];
+  const { car, trips } = discover(rows);
+  assert.equal(car._e.speed, undefined);
+  assert.equal(trips._e.speed, undefined);
+  assert.deepEqual([...car._ambiguous], ['speed']);
+  const chosen = discover(rows, { entities: { speed: 'sensor.car_speed' } });
+  assert.equal(chosen.car._e.speed, 'sensor.car_speed');
+  assert.equal(chosen.car._ambiguous.length, 0);
+});
+test('a renamed entity keeps the role of its translation key and gets no other', () => {
+  const { car, condition } = discover([['sensor.car_odometer', 'odometer'], ['sensor.car_battery_voltage', 'speed']]);
+  assert.equal(car._e.speed, 'sensor.car_battery_voltage');
+  assert.equal(condition._e.voltage, undefined);
+  // A key that no card knows still allows the entity ID.
+  const unknown = discover([['sensor.car_odometer', 'odometer'], ['sensor.car_battery_voltage', 'module_voltage']]);
+  assert.equal(unknown.condition._e.voltage, 'sensor.car_battery_voltage');
+});
+test('a charge_state key is the detailed charging status', () => {
+  const { car } = discover([['sensor.car_battery', 'battery'], ['sensor.car_charging_status', 'charge_state'], ['binary_sensor.car_charging', 'charging']]);
+  assert.equal(car._e.charging_status, 'sensor.car_charging_status');
+  assert.equal(car._e.charging, 'binary_sensor.car_charging');
+});
 test('a 12 V battery level is never the traction battery', () => {
   for (const id of ['sensor.car_12v_battery_level', 'sensor.car_aux_battery_level', 'sensor.car_low_voltage_battery_level']) {
     const { car, trips } = discover([[id], ['sensor.car_odometer']]);

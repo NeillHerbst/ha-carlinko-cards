@@ -18,7 +18,7 @@ const vehicleDiscovery = (() => {
     charge_remaining: role(sensor, ['charging_remaining', 'charge_remaining', 'charging_time_remaining']),
     connector: role(sensor, ['charging_connector', 'connector_type', 'charging_type']),
     charging: role(binary, ['charging', 'is_charging']),
-    charging_status: role(sensor, ['charging_status', 'charge_status']),
+    charging_status: role(sensor, ['charging_status', 'charge_status', 'charge_state']),
     // Prefers the detailed status, because a charging binary sensor can mean connected.
     charging_activity: role(state, ['charging_status', 'charging_state', 'is_charging', 'charging', 'charge_status', 'charge_state']),
     plugged_in: role(binary, ['plugged_in', 'charging_connected']),
@@ -92,8 +92,8 @@ const vehicleDiscovery = (() => {
     const usable = entries.filter(entry => {
       if (!domains.includes(entry.domain)) return false;
       entry.specificity ??= specificity(entry);
-      // A known translation key already says what the entity is, unless its ID is more specific.
-      if (knownKeys.has(entry.key) && entry.specificity <= entry.key.length) return false;
+      // A known translation key already says what the entity is, even if the user renamed its ID.
+      if (knownKeys.has(entry.key)) return false;
       return name !== 'battery' || !LOW_VOLTAGE.test(entry.name);
     });
     for (const alias of roles[name].aliases) {
@@ -112,8 +112,8 @@ const vehicleDiscovery = (() => {
     // Other integrations can add entities to the same device. CarLinko's own come first.
     for (const pool of [entries.filter(entry => entry.carlinko), entries.filter(entry => !entry.carlinko)]) {
       for (const key of [...roles[name].keys, ...roles[name].aliases]) for (const domain of domains) {
-        const entry = pool.find(entry => entry.key === key && entry.domain === domain);
-        if (entry) return [entry.entity_id];
+        const ids = pool.filter(entry => entry.key === key && entry.domain === domain).map(entry => entry.entity_id);
+        if (ids.length) return ids;
       }
       const ids = matchById(pool, name, domains);
       if (ids.length) return ids;
