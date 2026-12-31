@@ -8,7 +8,7 @@ Use `custom:chery-trips-card` and the unified module in the [installation guide]
 
 Select a CarLinko device to discover matching entities when available.
 Manual entity selections override discovery, including use of another vehicle
-integration. Enter usable battery capacity explicitly.
+integration. Enter usable battery capacity if you want estimated consumption.
 
 Example (replace all example IDs and capacity with actual values):
 
@@ -41,8 +41,7 @@ The card starts a candidate trip after a known parked state and ignition-on
 while charging is inactive. Movement confirms the candidate. Ignition-off
 closes the trip, including stationary time with ignition on. A short
 speed-confirmed lead-in (up to 120 seconds) before ignition-on can be included
-when a known parked baseline is present and speed stays positive. Charging
-prevents trip detection, and unknown ignition/charging invalidates a candidate.
+when a known parked baseline is present and speed stays positive. Active charging takes precedence, and unknown ignition or charging invalidates a candidate.
 The first open trip at the history boundary is excluded because its start is
 unknown. Completed trips below the minimum distance are excluded. Odometer
 rollback and implausible average speeds are rejected, except that a detected
@@ -58,13 +57,25 @@ odometer reading can be associated with it. A standalone parked SOC decrease
 is not treated as driving consumption. These heuristics can still be wrong
 when telemetry is delayed or missing.
 
-Energy is estimated as usable capacity × net SOC drop / 100. Consumption is
+When capacity is configured, energy is estimated as usable capacity × net SOC drop / 100. Consumption is
 estimated energy / distance × 100. Zero/negative SOC drop or unavailable SOC
 does not invent a zero consumption value. Average speed includes stops;
 moving speed uses recorded speed changes, with a configurable upper bound on
 unsupported intervals (default five minutes). When coverage is insufficient
 moving speed is unavailable. Moving speed and energy are retained internally
 for analysis and consumption calculation but are not displayed as tiles on the card.
+
+### Recorder acquisitions
+
+Updates from different sensors can belong to the same acquisition when they arrive within 250 ms of its first event. A second transition of the same sensor starts another acquisition. All three cards use the same accepted trip boundaries. Trip Analysis aligns eligible end readings with the end tick and shows their original timestamp offsets in the cursor. Late SOC accepted by the separate parked correction rule appears only in the summary.
+
+### Delayed charging status
+
+When ignition turns on after a known parked state while charging still reads active, the engine waits up to **six minutes** from the ignition reading. This matches the default tolerance for delayed parked odometer updates and leaves room for adaptive polling. Charging must clear while ignition stays on. A fresh speed reading of at least 5 km/h or a plausible odometer increase of at least 0.1 km after clearance confirms movement. The usual minimum completed distance still applies.
+
+The engine can include up to **two minutes** of sustained pre-clear movement with a valid baseline and fresh confirmation. This matches the existing speed-before-ignition allowance. A stop or SOC increase disqualifies that lead. Otherwise the trip starts from a defensible noncharging baseline. A candidate expires or is discarded if ignition stops, charging resumes after clearing, ignition or charging becomes unknown, or speed or odometer is missing or contradictory. Stationary charging and preconditioning alone cannot confirm a trip.
+
+Recovered duration and average speed have reduced confidence when displayed. Consumption is unavailable if recovery includes a lead while charging still reads active or the engine cannot establish a reliable noncharging SOC baseline. Missing SOC or a subsequent rise can also invalidate the estimate. Recorder retention, missing telemetry, contradictory states and delays beyond the window can still prevent recovery. The existing late odometer and SOC correction can revise a completed trip as more history arrives.
 
 ### Timing and speed reliability
 
@@ -106,7 +117,7 @@ From the repository root, run `npm test` for the mocked Recorder reconstruction 
 | `name` | Vehicle Trips. |
 | `device` | Optional. Can discover one CarLinko device automatically. |
 | `entities` | `odometer`, `speed`, `soc`, `ignition`, `charging`. Explicit selections override discovery. |
-| `battery_kwh` | Required positive usable battery capacity. No default. |
+| `battery_kwh` | Optional positive usable battery capacity. Consumption is unavailable without it. |
 | `units` | `metric` or `imperial`. |
 | `history_days` | 10, bounded to 1–30. Recorder may retain less. |
 | `recent_trip_count` | 5, bounded to 1–30. |
@@ -120,4 +131,4 @@ From the repository root, run `npm test` for the mocked Recorder reconstruction 
 | `display` | `current` and `recent` both default to true. Set either to false to hide its section. |
 | `labels` | Optional `current`, `recent`, `distance`, `consumption`, `duration`, `avg_speed`, `date`. Defaults use the built-in section and metric names. |
 
-The [source defaults](../src/chery-trips-card.js) list the exact accepted ignition and charging aliases.
+The [source defaults](../src/trip-engine.js) list the exact accepted ignition and charging aliases.

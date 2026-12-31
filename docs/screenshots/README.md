@@ -16,3 +16,7 @@ The three editor previews use the Vehicle Card editor with genuine Home Assistan
 Use `MDI_DIR=/path/to/svg node scripts/capture-docs.cjs --jaecoo` to capture the J5 dashboard gallery and run its layout checks without replacing the Chery Q screenshots. Both runs check long titles and labels at five widths in light and dark themes. Editor previews are captured separately.
 
 Run `node scripts/check-j5-paint.cjs` to check panel coverage, protected details and transparency in Chromium without writing screenshots.
+
+## Trip graphs
+
+Run `TRIP_GRAPH_SCREENSHOTS=docs/screenshots node scripts/check-trip-graphs.cjs` to capture the graph cards with synthetic data. The script also checks shared requests, trip navigation, focus, styling and layout in Chromium. The editor screenshots use the genuine Home Assistant 20261223.0 components and dark-theme styles with synthetic device data. All graph and editor previews use a 420 CSS pixel card width at 2× resolution. The three Analysis captures share a canvas. The comparison captures show the default and temporarily selected states. Editor crops show native Appearance controls with their effective labels. Frames follow the content height. The README top-aligns the images.

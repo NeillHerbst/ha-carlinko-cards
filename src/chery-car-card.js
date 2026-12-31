@@ -519,6 +519,7 @@
         .cons-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px;}
         .cons-editor button{font:inherit;color:var(--primary-text-color,#eee);background:var(--secondary-background-color,#80808020);border:1px solid var(--divider-color,#8886);border-radius:8px;padding:6px 10px;cursor:pointer;}
         .cons-editor button:disabled{opacity:.45;cursor:default}
+        ${editorLayout.css}
       </style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p>
       <ha-form data-section="vehicle"></ha-form>
       <details open><summary>Range Estimation</summary><ha-form data-section="range"></ha-form></details>
@@ -641,7 +642,7 @@
         for(const field of schema){const value=this.fieldValue(field.name,c,resolved,editorValue);if(value!==undefined&&value!==null)data[field.name]=value;}
         form.hass=this._hass;
         // Do not reset unchanged forms or recreate disclosure elements.
-        if(!same(form._cardSchema,schema)){form._cardSchema=schema;form.schema=schema;}
+        if(!same(form._cardSchema,schema)){form._cardSchema=schema;form.schema=editorLayout.schema(schema);}
         if(!same(form._cardData,data)){form._cardData={...data};form.data=data;}
       }
       const count=OVERRIDES.filter(f=>!cleared(editorValue(c,f.name))).length;
@@ -667,7 +668,7 @@
           const el=document.createElement('div');el.className='cons-row';
           el.innerHTML='<ha-form></ha-form><div class="cons-buttons"><button type="button" data-up>Move up</button><button type="button" data-down>Move down</button><button type="button" data-remove>Remove</button></div>';
           const f=el.querySelector('ha-form');f.computeLabel=x=>x.label||x.name;
-          f.schema=[entity('entity','Consumption sensor','sensor'),textField('name','Tile label'),number('decimals','Decimal places',0,6,1)];
+          f.schema=editorLayout.schema([entity('entity','Consumption sensor','sensor'),textField('name','Tile label'),number('decimals','Decimal places',0,6,1)]);
           f.addEventListener('value-changed',e=>{
             e.stopPropagation();const nextRows=this._config.consumption_tiles.map(t=>({...t})),d=e.detail.value||{};
             if(!nextRows[i])return;const row={...nextRows[i]};

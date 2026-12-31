@@ -1,12 +1,12 @@
 # CarLinko Cards
 
-Install one Home Assistant dashboard resource for three independent cards. Check EV range and charging, monitor tyres and doors, or reconstruct recent trips from Recorder history. Connect CarLinko or map compatible sensors from another vehicle integration.
+Install one Home Assistant Marketplace resource for five independent dashboard cards. Check EV range and charging, monitor tyres and doors, or reconstruct recent trips from Recorder history. Connect CarLinko or map compatible sensors from another vehicle integration.
 
-**[v0.2.0-rc2](CHANGELOG.md#v020-rc2)** includes Jaecoo J5 EV artwork alongside the Chery Q EV. [Try the candidate in HACS](#hacs) or stay on **v0.1.0** for the stable version.
+**[v0.2.0-rc2](CHANGELOG.md#v020-rc2)** includes Jaecoo J5 EV artwork alongside the Chery Q EV. [Try the candidate in Marketplace](#marketplace-pre-releases) or stay on **v0.1.1** for the stable version.
 
 [![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
 
-[Vehicle](#carlinko-vehicle-card) · [Condition](#carlinko-vehicle-condition-card) · [Trips](#carlinko-trips-card) · [Install](#installation) · [Examples](#configuration) · [Supported vehicles](#supported-vehicles) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
+[Vehicle](#carlinko-vehicle-card) · [Condition](#carlinko-vehicle-condition-card) · [Trips](#carlinko-trips-card) · [Trip graphs](#trip-graphs-available-on-this-branch) · [Install](#installation) · [Examples](#configuration) · [Supported vehicles](#supported-vehicles) · [Custom images](#using-your-own-vehicle-images) · [Vehicle requests](#requesting-additional-vehicle-support)
 
 <p align="center">
   <img src="docs/screenshots/car-home.webp" width="32%" alt="Daytime at home with range, consumption and warning">
@@ -114,17 +114,47 @@ Both models offer a studio view and a driveway that follows daylight or stays in
 
 The current or last trip displays **Distance**, **Consumption**, **Duration** and **Average Speed**. The recent table adds date and time and lists distance, consumption and average speed for up to 30 completed trips. Refresh manually, choose metric or imperial units, rename labels and toggle either section.
 
-The Trips Card reconstructs journeys while the dashboard is open using Recorder history for odometer, speed, SOC, ignition/HV Ready and active charging, plus configured usable battery capacity. Charging is excluded. The algorithm groups near-simultaneous samples, allows bounded late odometer corrections, handles delayed ignition and evaluates speed consistency. Rollback, missing data and short trips can suppress estimates. Recorder retention and sensor quality limit what can be recovered. The card does not log trips in the background.
+The Trips Card reconstructs journeys while the dashboard is open using Recorder history for odometer, speed, SOC, ignition/HV Ready and active charging. Usable battery capacity is optional and enables consumption estimates. Charging is excluded. The shared engine groups near-simultaneous samples, allows bounded late odometer corrections, and can recover drives after a delayed charging-off update when fresh movement confirms them. Recovered timing has reduced confidence, and ambiguous SOC leaves consumption unavailable. Rollback, missing data and short trips can suppress estimates. Recorder retention and sensor quality limit what can be recovered. The card does not log trips in the background.
 
 A plain value means no reliability issue was detected, `~` means reduced confidence, and a dash means data is insufficient or unsupported.
 
 [Trips settings and reconstruction details](docs/trips-card.md)
 
+## Trip graphs available on this branch
+
+The v0.3.0 development preview adds two cards. **Trip Analysis** lets you select a completed trip and inspect supported speed and SOC steps together with a shared cursor. **Trip Consumption Comparison** charts recent completed trips with an estimated distance-weighted average, best trip and total distance. Select a bar to show trip details for up to 10 seconds. Both editors expose the Trips Card’s advanced reconstruction settings.
+
+<table>
+  <tr>
+    <td valign="top" width="33%"><img src="docs/screenshots/trip-analysis.webp" width="100%" alt="Synthetic trip analysis with supported start and end readings"></td>
+    <td valign="top" width="33%"><img src="docs/screenshots/trip-analysis-unavailable.webp" width="100%" alt="Synthetic trip analysis with explicit unavailable speed and SOC gaps"></td>
+    <td valign="top" width="33%"><img src="docs/screenshots/trip-analysis-styled.webp" width="100%" alt="Trip Analysis with customised chart colours and metric labels"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td valign="top" width="50%"><img src="docs/screenshots/trip-consumption.webp" width="100%" alt="Synthetic trip comparison in its default state"></td>
+    <td valign="top" width="50%"><img src="docs/screenshots/trip-consumption-selected.webp" width="100%" alt="Synthetic trip comparison with a temporarily selected bar and its details"></td>
+  </tr>
+</table>
+
+<table>
+  <tr>
+    <td valign="top" width="50%"><img src="docs/screenshots/trip-analysis-editor.webp" width="100%" alt="Trip Analysis Appearance editor with related switches and default labels"></td>
+    <td valign="top" width="50%"><img src="docs/screenshots/trip-consumption-editor.webp" width="100%" alt="Trip Consumption Appearance editor including the Total Distance label"></td>
+  </tr>
+</table>
+
+[Trip Analysis guide](docs/trip-analysis-card.md) · [Consumption Comparison guide](docs/trip-consumption-card.md) · [Example dashboard](examples/trip-graphs.yaml) · [Styling and Card-mod](docs/trip-graph-styling.md)
+
+These screenshots use synthetic Recorder history. To test the graphs before release, use the [manual installation instructions](#manual-installation) with the bundle from this branch.
+
 ## Installation
 
 ### Home Assistant Marketplace
 
-Use Marketplace for the stable release. For the J5 preview, follow the [HACS](#hacs) or [manual installation](#manual-installation) steps.
+Marketplace is the recommended installation method starting with Home Assistant 2026.11. Stable releases are offered by default.
 
 1. In Home Assistant 2026.11 or later, open **Settings → Marketplace → Add from link**.
 2. Connect GitHub if prompted, enter `https://github.com/NeillHerbst/ha-carlinko-cards`, then select **Add**. Choose **Dashboard** if asked for the content type.
@@ -133,7 +163,13 @@ Use Marketplace for the stable release. For the J5 preview, follow the [HACS](#h
 
 Marketplace installs one JavaScript module for the collection. If you manage dashboard resources in YAML, add the resource shown in the install dialog. Marketplace serves dashboard resources under `/local/community/`. Older HACS installs can keep working with their existing `/hacsfiles/` URLs. See the [official Marketplace guide](https://www.home-assistant.io/integrations/marketplace/).
 
-### HACS
+#### Marketplace pre-releases
+
+For an installed repository, open **Settings → Devices & services → Marketplace → CarLinko Cards**. Enable the **Pre-release** entity, turn on its switch, then check **Settings → Updates**. Use **⋮ → Install another version** on the repository page to select a specific available version. [Official Marketplace guide](https://www.home-assistant.io/integrations/marketplace/#keeping-installations-up-to-date)
+
+### Legacy HACS
+
+Use this route for Home Assistant versions before 2026.11.
 
 1. For a first install, open **HACS → ⋮ → Custom repositories**. Add `https://github.com/NeillHerbst/ha-carlinko-cards` as **Dashboard**.
 2. Open **CarLinko Cards** and select **Download**, or **⋮ → Redownload** for an existing installation.
@@ -143,7 +179,7 @@ Marketplace installs one JavaScript module for the collection. If you manage das
 
 ### Manual installation
 
-1. Download `ha-carlinko-cards.js` from [GitHub Releases](https://github.com/NeillHerbst/ha-carlinko-cards/releases) or use the [bundle from this branch](dist/ha-carlinko-cards.js).
+1. Download `ha-carlinko-cards.js` from [GitHub Releases](https://github.com/NeillHerbst/ha-carlinko-cards/releases) or use the [development bundle from this branch](dist/ha-carlinko-cards.js).
 2. Copy it to `/config/www/ha-carlinko-cards.js`.
 3. Open **Settings → Dashboards → Resources**. Enable Advanced Mode in your profile if Resources is hidden.
 4. Add `/local/ha-carlinko-cards.js?v=0.2.0-rc2` as a **JavaScript module**. Match the version to your download.
@@ -164,7 +200,7 @@ Marketplace installs one JavaScript module for the collection. If you manage das
 
 1. Edit your dashboard and select **Add card**.
 2. Choose the card by name, or use **Manual** and start with the matching YAML.
-3. Select your CarLinko device or map your entities. For Trips, enter the usable battery capacity and verify that all five sensor inputs have Recorder history.
+3. Select your CarLinko device or map your entities. For Trips, enter the usable battery capacity if you want consumption estimates, and verify that all five sensor inputs have Recorder history.
 
 ```yaml
 type: vertical-stack
@@ -247,7 +283,7 @@ Artwork, integration compatibility, bug fixes, features, documentation and tests
 
 - **Custom element doesn't exist** — Check the module URL and browser console, then reload. Remove old standalone resources after migrating.
 - **Missing readings** — Select a device if multiple vehicles exist. Check entity IDs, states and units in Developer Tools, then try manual overrides.
-- **No recent trips** — Verify all required sensors have Recorder history, the configured capacity and minimum distance are correct, and your dashboard account can read history.
+- **No recent trips** — Verify all required sensors have Recorder history, the minimum distance is appropriate, and your dashboard account can read history.
 - **Unexpected charging or range** — Check charging and connector states, wallbox scope, and calculation units. Use the Vehicle Card's diagnostics to inspect inputs.
 
 ## Credits
