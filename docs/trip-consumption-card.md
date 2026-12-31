@@ -8,7 +8,7 @@ Consumption figures estimate driving energy from SOC drop and configured usable 
 - **Best Trip** is the lowest valid consumption among the displayed completed trips.
 - **Total Distance** includes every displayed completed trip, including those with unavailable consumption.
 
-Green bars meet or beat the distance-weighted average. Amber bars are above it. A dashed grey bar and its accessible description identify unavailable consumption. The **Weighted Average** legend appears when a valid reference line is visible. A wide chart scrolls horizontally to keep dates and distances readable.
+Green bars meet or beat the distance-weighted average. Amber bars are above it. A dashed grey bar and its accessible description identify unavailable consumption. The **Weighted Average** legend appears when a valid reference line is visible. Dates and distances shorten on narrow cards. Dense charts show fewer labels while keeping each bar available for selection. When the plot needs more room, it displays a horizontal scroll hint. Selected trips show the full date, distance and consumption.
 
 ```yaml
 type: custom:carlinko-trip-consumption-card
