@@ -368,6 +368,881 @@ const vehiclePacks = (() => {
   };
 })();
 
+// Use the native grid schema's spacing token instead of overriding selector
+// internals. An unnamed grid keeps value-changed data flat.
+const editorLayout = {
+  schema: fields => fields.length>1 ? [{type:'grid',name:'',flatten:true,schema:fields}] : fields,
+  css: `
+    ha-form{display:block;--form-grid-column-count:1;--ha-space-6:10px}
+    ha-form + ha-form{margin-block-start:10px}
+    details{margin-block-start:16px;padding:12px}
+    details[open] summary{margin-block-end:10px}
+  `
+};
+
+;
+// Shared Recorder reconstruction and CarLinko trip entity discovery.
+const tripEngine = (() => {
+  const DAY=86400000, MILE=1.609344;
+  const REQUIRED=['odometer','speed','soc','ignition','charging'];
+  const DEFAULTS={history_days:10,recent_trip_count:5,minimum_trip_km:2,refresh_minutes:2,units:'metric',speed_gap_minutes:5,late_update_minutes:6,
+    ignition_on:'on, true, 1, ready, hv ready, hv_ready, running, driving, active',
+    ignition_off:'off, false, 0, not ready, not_ready, parked, inactive, stopped',
+    charging_on:'on, true, 1, charging, active, ac charging, dc charging, ac_charging, dc_charging, charging_ac, charging_dc, charging ac, charging dc, hot_charging',
+    charging_off:'off, false, 0, not charging, not_charging, notcharging, idle, stopped, complete, completed, charged, plugged in, plugged_in, plugged, connected, disconnected, awaiting charge, waiting, paused, charge_complete, charge_canceled, stop_charging'};
+  const ALIASES={odometer:['odometer','total_mileage','total_distance','mileage'],speed:['speed','vehicle_speed','current_speed'],soc:['soc','battery_soc','state_of_charge','traction_battery_soc','battery_level','battery_percentage'],ignition:['ignition','ignition_state','ignition_status','hv_ready','vehicle_ready','ready','power_state'],charging:['charging_status','charging_state','is_charging','charging','charge_status','charge_state']};
+  // Exact translation keys only: as an entity ID suffix, 'battery' also matches a 12 V battery.
+  const TRANSLATION_KEYS={soc:['battery']};
+  const norm=v=>String(v??'').trim().toLowerCase(), key=v=>norm(v).replace(/[^a-z0-9]+/g,'_');
+  const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
+  const num=v=>v===null||v===undefined||typeof v==='boolean'||String(v).trim()===''||!Number.isFinite(Number(v))?null:Number(v);
+  const nonnegative=v=>v!==null&&v>=0;
+  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+  const asList=v=>String(v??'').split(',').map(norm).filter(Boolean);
+  const bool=(v,on,off)=>{const s=norm(v);const a=asList(on).includes(s),b=asList(off).includes(s);return a===b?null:a};
+  const ts=v=>{if(v===null||v===undefined||v==='')return null;if(typeof v==='number')return Number.isFinite(v)?(v<1e12?v*1000:v):null;const t=Date.parse(v);return Number.isFinite(t)?t:null};
+  // Accept older YAML, but strip obsolete trip-source fields from the runtime
+  // configuration and from the next saved visual-editor change.
+  function cleanConfig(c){
+    const next={...c};delete next.source;
+    for(const k of Object.keys(next))if(k.startsWith('external_')||/^history_(attribute|order|distance_unit|speed_unit|consumption_unit|.*_field)$/.test(k))delete next[k];
+    if(next.entities)next.entities=Object.fromEntries(Object.entries(next.entities).filter(([k])=>REQUIRED.includes(k)));
+    return next;
+  }
+  const cfg=c=>({...DEFAULTS,...cleanConfig(c),history_days:clamp(Math.floor(num(c.history_days)??10),1,30),recent_trip_count:clamp(Math.floor(num(c.recent_trip_count)??5),1,30),minimum_trip_km:Math.max(0.1,num(c.minimum_trip_km)??2),refresh_minutes:clamp(num(c.refresh_minutes)??2,1,60),speed_gap_minutes:clamp(num(c.speed_gap_minutes)??5,1,30),late_update_minutes:clamp(num(c.late_update_minutes)??6,0,10)});
+  const unitKey=u=>norm(u).replace(/\s+/g,'').replace(/kilometers?/g,'km').replace(/kilometres?/g,'km').replace(/miles?/g,'mi').replace(/hours?/g,'h').replace(/minutes?/g,'min').replace(/seconds?/g,'s');
+  function convert(v,unit,type,fallback){
+    v=num(v);if(v===null)return null;const u=unitKey(unit||fallback);
+    const f={distance:{km:1,mi:MILE,m:.001},speed:{'km/h':1,kmh:1,kph:1,mph:MILE,'mi/h':MILE,'m/s':3.6},energy:{kwh:1,wh:.001,mwh:1000},duration:{s:1,min:60,h:3600,sec:1,hr:3600},soc:{'%':1,percent:1},consumption:{'kwh/100km':1,'wh/km':.1,'kwh/km':100,'kwh/100mi':1/MILE,'wh/mi':.1/MILE,'kwh/mi':100/MILE}};
+    if(type==='consumption'&&['km/kwh','mi/kwh'].includes(u))return v>0?100/(v*(u==='mi/kwh'?MILE:1)):null;
+    return Object.hasOwn(f[type]||{},u)?v*f[type][u]:null;
+  }
+  function stateValue(k,row,c,unit){
+    const s=row?.state??row?.s;if(k==='ignition')return bool(s,c.ignition_on,c.ignition_off);
+    if(k==='charging')return bool(s,c.charging_on,c.charging_off);
+    const type=k==='odometer'?'distance':k==='speed'?'speed':'soc';
+    const v=convert(s,row?.attributes?.unit_of_measurement||row?.a?.unit_of_measurement||unit,type,k==='soc'?'%':c[k+'_unit']);
+    return nonnegative(v)&&(k!=='soc'||v<=100)?v:null;
+  }
+  function choose(c,h){
+    const registry=Object.entries(h.entities||{}).map(([id,e])=>({...e,id:e.entity_id||id})).filter(e=>!e.disabled_by);
+    const compatible=e=>{
+      const name=key(e.id.split('.')[1]);
+      return /^(sensor|binary_sensor|switch)\./.test(e.id)&&(Object.values(TRANSLATION_KEYS).flat().includes(e.translation_key)||Object.values(ALIASES).some(list=>
+        list.some(a=>key(e.translation_key)===a||name===a||name.endsWith('_'+a))));
+    };
+    const ids=[...new Set(registry.filter(e=>/car[_-]?linko/i.test(e.platform||'')&&e.device_id&&compatible(e)).map(e=>e.device_id))];
+    const device=c.device||c.device_id||(ids.length===1?ids[0]:null);
+    const pool=device?registry.filter(e=>e.device_id===device&&compatible(e)):[];
+    const out={};
+    for(const k of REQUIRED){
+      if(Object.hasOwn(c.entities||{},k)){out[k]=c.entities[k];continue;}
+      const exact=pool.find(e=>TRANSLATION_KEYS[k]?.includes(e.translation_key)&&e.id.startsWith('sensor.'));
+      if(exact){out[k]=exact.id;continue;}
+      for(const a of ALIASES[k]){
+        const e=pool.find(e=>key(e.translation_key)===a)||pool.find(e=>key(e.id.split('.')[1])===a||key(e.id.split('.')[1]).endsWith('_'+a));
+        if(e&&/^(sensor|binary_sensor|switch)\./.test(e.id)){out[k]=e.id;break;}
+      }
+    }
+    return {out, device, multiple:!device && ids.length>1};
+  }
+  function findEntities(c,h){return choose(c,h).out;}
+  // REST history returns an array of arrays. Keep original units and timestamps.
+  function extractHistory(raw,ids){
+    if(!Array.isArray(raw))throw Error('Unexpected history response');
+    const result={};for(const id of ids)result[id]=[];
+    for(const rows of raw){
+      if(!Array.isArray(rows)||!rows.length)continue;
+      let id=rows.find(r=>r.entity_id)?.entity_id;if(!Object.hasOwn(result,id))continue;
+      let unit;
+      for(const r of rows){unit=r.attributes?.unit_of_measurement??unit;const t=ts(r.last_changed??r.last_updated??r.lu);if(t===null)continue;
+        result[id].push({t,state:r.state??r.s,attributes:{unit_of_measurement:unit}});}
+    }return result;
+  }
+  function mergeHistory(old,fresh,cutoff){
+    const out={};for(const id of new Set([...Object.keys(old),...Object.keys(fresh)])){
+      const byTime=new Map();for(const r of [...(old[id]||[]),...(fresh[id]||[])])byTime.set(r.t,r);
+      const rows=[...byTime.values()].sort((a,b)=>a.t-b.t);
+      let before=null;const retained=[];for(const r of rows){if(r.t<cutoff)before=r;else retained.push(r);}
+      if(before)retained.unshift(before);out[id]=retained;
+    }return out;
+  }
+  function reconstruct(history,entities,c0,from,now){
+    const c=cfg(c0),capacity=num(c.battery_kwh),ev=[],seen={},last={};
+    for(const k of REQUIRED){
+      const id=entities[k],rows=[...(history[id]||[])].sort((a,b)=>a.t-b.t);
+      for(const r of rows){
+        if(r.t>now)continue;
+        const v=stateValue(k,r,c,r.attributes?.unit_of_measurement);
+        if(last[k]===v)continue;last[k]=v;
+        ev.push({t:Math.max(from,r.t),rawTime:r.t,k,v});
+        if(v!==null&&seen[k]===undefined)seen[k]=Math.max(from,r.t);
+      }
+    }
+    ev.sort((a,b)=>a.t-b.t||a.rawTime-b.rawTime);
+    const coverageStart=REQUIRED.every(k=>seen[k]!==undefined)?Math.max(...Object.values(seen)):null;
+    const state={odometer:null,speed:null,soc:null,ignition:null,charging:null};
+    let trip=null,staged=null,preMove=null,pending=null,prev=from,seenParked=false,skipped=0;
+    const lateWindow=c.late_update_minutes*60000;
+    // Individual HA entities from one vehicle update can be timestamped milliseconds apart.
+    const sampleWindow=250;
+    // Match the default late-telemetry allowance, with a shorter lead-in
+    // matching the existing speed-before-ignition rule.
+    const recoveryWindow=6*60000, movingLeadWindow=2*60000;
+    const recoverySpeed=5;
+    const trips=[];
+    const snapshot=()=>({...state});
+    // Use recorded speed as a consistency check, never as a replacement odometer.
+    function trackSpeed(target,speed,elapsed,t){
+      if(speed===null){target.movingKnown=false;return;}
+      if(speed>1){
+        if(t-target.lastSpeed>c.speed_gap_minutes*60000)target.movingKnown=false;
+        else {target.moving+=elapsed/1000;target.speedDistance+=speed*elapsed/3600000;}
+      }
+    }
+    function newTrip(t,baseline,acquisition){
+      return {start:t,startAcquisition:acquisition,odo0:baseline.odometer,soc0:baseline.soc,
+        odo1:state.odometer,soc1:state.soc,moved:false,moving:0,movingKnown:true,speedDistance:0,
+        maxSpeed:state.speed??0,delayedStart:false,recovered:false,uncertainEnd:false,
+        distanceValid:true,energyValid:true,lastSpeed:t,lastOdo:state.odometer};
+    }
+    function start(t,before,acquisition){
+      if(!seenParked||state.ignition!==true||state.charging!==false)return;
+      // Speed can report before ignition. Accept only a short, continuously moving,
+      // otherwise parked/noncharging lead-in with a known baseline.
+      const lead=preMove&&t-preMove.time<=movingLeadWindow&&state.speed>1?preMove:null;
+      const baseline=lead?.baseline||before;
+      const delayedStart=state.speed>1&&baseline.odometer!==null&&state.odometer!==null&&state.odometer>baseline.odometer;
+      trip=newTrip(lead?.time??t,{
+        odometer:baseline.odometer??state.odometer,soc:lead?baseline.soc:(baseline.soc??state.soc)
+      },lead?.acquisition??acquisition);
+      if(lead)Object.assign(trip,{moved:true,moving:lead.moving,movingKnown:lead.movingKnown,
+        speedDistance:lead.speedDistance,maxSpeed:Math.max(lead.maxSpeed,trip.maxSpeed),energyValid:lead.energyValid});
+      trip.delayedStart=delayedStart;
+      preMove=null;
+    }
+    function observePending(t,before,acquisition){
+      if(!pending)return;
+      const badMotion=state.speed===null||state.speed>250||state.odometer===null||
+        (before.odometer!==null&&state.odometer<before.odometer);
+      if(state.ignition!==true||state.charging===null||badMotion||t-pending.ignition>recoveryWindow){
+        pending=null;
+        return;
+      }
+      const freshSpeed=acquisition.speed&&state.speed>=recoverySpeed;
+      const socRose=before.soc!==null&&state.soc!==null&&state.soc>before.soc;
+      if(state.charging===true){
+        if(pending.clear){pending=null;return;}
+        // Movement during reported charging is a lead only. It cannot confirm a drive.
+        if(state.speed<=1||socRose)pending.lead=null;
+        if(!socRose&&freshSpeed&&before.speed!==null&&before.speed<=1){
+          pending.lead={time:t,baseline:before,acquisition};
+        }
+        return;
+      }
+
+      if(!pending.clear){
+        pending.clear={time:t,reportedAt:acquisition.charging?.at??t,baseline:snapshot(),
+          acquisition,energyValid:Boolean(acquisition.soc&&state.soc!==null)};
+      }
+      const clear=pending.clear;
+      if(t>clear.time&&(socRose||state.soc===null))clear.energyValid=false;
+      const lead=pending.lead;
+      // A stop, SOC gain, or older moving reading disqualifies backdating.
+      if(state.speed<=1||socRose||lead&&t-lead.time>movingLeadWindow)pending.lead=null;
+      if(acquisition.soc)pending.freshSoc=state.soc!==null;
+      const odometerGain=state.odometer-clear.baseline.odometer;
+      const freshDistance=t>clear.time&&acquisition.odometer&&odometerGain>=0.1-1e-9;
+      const acceptedLead=pending.lead;
+      const evidenceStart=acceptedLead?.time??clear.time;
+      const evidenceDistance=state.odometer-(acceptedLead?.baseline.odometer??clear.baseline.odometer);
+      if(freshDistance&&evidenceDistance/((t-evidenceStart)/3600000)>250){
+        pending=null;
+        return;
+      }
+      if(!freshSpeed&&!freshDistance)return;
+      const motionAt=Math.min(freshSpeed?acquisition.speed.at:Infinity,
+        freshDistance?acquisition.odometer.at:Infinity);
+      if(Math.max(motionAt,clear.reportedAt)-pending.ignition>recoveryWindow){
+        pending=null;
+        return;
+      }
+
+      // A coarse odometer can report movement after it happened. Use the
+      // first confirmed noncharging baseline when no fresh speed marks departure.
+      if(acceptedLead){
+        trip=newTrip(acceptedLead.time,acceptedLead.baseline,acceptedLead.acquisition);
+        trip.movingKnown=false;
+        trip.energyValid=false;
+      }else if(freshDistance){
+        trip=newTrip(clear.time,clear.baseline,clear.acquisition);
+        trip.energyValid=clear.energyValid;
+      }else{
+        trip=newTrip(t,{odometer:before.charging===false?before.odometer:state.odometer,soc:state.soc},acquisition);
+        trip.energyValid=pending.freshSoc===true;
+      }
+      trip.recovered=true;
+      trip.moved=true;
+      pending=null;
+    }
+
+    function finish(t,endState,active=false,boundary={}){
+      if(!trip)return null;
+      const d=trip.odo0!==null&&endState.odometer!==null?endState.odometer-trip.odo0:null,duration=Math.max(0,(t-trip.start)/1000);
+      if(!trip.moved||!trip.distanceValid||d===null||d<c.minimum_trip_km||duration<=0||(!trip.delayedStart&&d/(duration/3600)>250)){if(trip.moved&&!active)skipped++;return null;}
+      const drop=trip.soc0!==null&&endState.soc!==null?trip.soc0-endState.soc:null;
+      const energy=trip.energyValid&&capacity>0&&drop!==null&&drop>0?capacity*drop/100:null;
+      const mismatch=trip.movingKnown&&Math.abs(trip.speedDistance-d)>Math.max(1,d*.25);
+      const uncertainTime=trip.delayedStart||trip.recovered||trip.uncertainEnd;
+      const avg=d/(duration/3600),moving=trip.moving>0?d/(trip.moving/3600):null;
+      // Quantised odometers and sparse state changes warrant tolerance. Never
+      // interpret the comparison as proof of actual speed or departure time.
+      const plausibleMax=trip.maxSpeed+Math.max(10,trip.maxSpeed*.15);
+      const avgOK=avg<=250&&(!trip.maxSpeed||avg<=plausibleMax);
+      const movingOK=trip.movingKnown&&moving!==null&&moving<=250&&trip.maxSpeed>1&&moving<=plausibleMax;
+      const timingConfidence=uncertainTime?'reduced':'high';
+      const speedConfidence=uncertainTime||mismatch||!trip.movingKnown?'reduced':'high';
+      return {start:trip.start,end:t,active,soc_start:trip.soc0,soc_end:endState.soc,start_acquisition:trip.startAcquisition,...boundary,distance:d,energy,consumption:energy===null?null:energy/d*100,duration,avg_speed:avgOK?avg:null,moving_speed:movingOK?moving:null,estimated:true,
+        confidence:{duration:timingConfidence,avg_speed:avgOK?speedConfidence:'insufficient',moving_speed:movingOK?speedConfidence:'insufficient'},
+        reliability:{delayedStart:trip.delayedStart,recovered:trip.recovered,uncertainEnd:trip.uncertainEnd,speedDistance:trip.speedDistance,speedDistanceMismatch:mismatch,movingCoverage:trip.movingKnown,maxSpeed:trip.maxSpeed}};
+    }
+    function commitStaged(){
+      if(!staged)return;
+      const held=trip;
+      trip=staged.trip;
+      const x=finish(staged.time,staged.end,false,{end_acquisition:staged.acquisition,soc_end_reported_at:staged.socReportedAt});
+      if(x)trips.push(x);
+      trip=held;
+      staged=null;
+    }
+    for(let i=0;i<ev.length;){
+      const t=ev[i].t, before=snapshot(),delta=Math.max(0,t-prev);
+      if(trip)trackSpeed(trip,before.speed,delta,t);
+      else if(preMove)trackSpeed(preMove,before.speed,delta,t);
+      const changed=new Set();
+      const acquisition={};
+      // Apply different fields from a near-simultaneous acquisition as one batch.
+      // A second transition of the same entity is a separate acquisition unless
+      // its timestamp is exactly identical (e.g. an initial history boundary).
+      while(i<ev.length&&ev[i].t-t<=sampleWindow){
+        if(ev[i].t!==t&&changed.has(ev[i].k))break;
+        const e=ev[i++];state[e.k]=e.v;changed.add(e.k);
+        acquisition[e.k]={at:e.rawTime,value:e.v};
+      }
+      const socReportedAt=acquisition.soc?.at??null;
+      prev=t;
+      // A following active charge is never counted as part of a drive.
+      if(state.charging===true){
+        if(trip){trip.uncertainEnd=true;const x=finish(t,before,false,{ends_at_charging:true});if(x)trips.push(x);trip=null;}
+        // Unplugging and ignition-on can arrive together, so keep a parked state seen while charging.
+        commitStaged();
+        if(!pending&&seenParked&&before.ignition===false&&state.ignition===true&&before.charging===true&&
+          before.speed!==null&&before.speed<=1&&before.odometer!==null){
+          pending={ignition:acquisition.ignition.at,clear:null,lead:null,freshSoc:false};
+        }
+        observePending(t,before,acquisition);
+        preMove=null;seenParked=state.ignition===false;continue;
+      }
+      if(state.charging===null){
+        pending=null;
+        if(trip?.moved)skipped++;trip=null;commitStaged();preMove=null;seenParked=false;continue;
+      }
+      if(state.ignition===null){
+        pending=null;
+        if(trip?.moved)skipped++;trip=null;commitStaged();preMove=null;seenParked=false;continue;
+      }
+      // Wait for a known parked state before accepting a new ignition session.
+      if(state.ignition===false){
+        pending=null;
+        if(trip){
+          // Accept same-timestamp final readings, then allow a short late odometer/SOC update.
+          if(state.odometer===null||state.odometer<trip.lastOdo)trip.distanceValid=false;
+          if(state.soc===null||(trip.recovered&&trip.start<t&&before.soc!==null&&state.soc>before.soc))trip.energyValid=false;
+          trip.uncertainEnd=state.speed===null||state.speed>1;
+          const end={...state};if(state.speed>1||((end.odometer??-1)>(trip.odo0??Infinity)))trip.moved=true;
+          staged={trip,end,time:t,initialOdo:end.odometer,lateOdoAt:null,lateSoc:null,lateBlocked:false,socReportedAt,acquisition};trip=null;preMove=null;
+        }else{
+          // A genuine new zero-to-moving speed transition is a possible next trip.
+          // Do not assign its distance to the staged, ignition-off trip.
+          const newMovement=changed.has('speed')&&before.speed!==null&&before.speed<=1&&state.speed>1;
+          if(staged&&(t-staged.time>lateWindow||newMovement))commitStaged();
+          if(newMovement&&seenParked&&before.odometer!==null){
+            preMove={time:t,baseline:before,acquisition,energyValid:before.soc!==null&&state.soc!==null,moving:0,movingKnown:true,speedDistance:0,maxSpeed:state.speed,lastSpeed:t};
+          }else if(preMove&&(state.speed===null||state.speed<=1||t-preMove.time>movingLeadWindow||state.odometer===null||state.odometer<preMove.baseline.odometer))preMove=null;
+          if(preMove&&state.soc===null)preMove.energyValid=false;
+          if(preMove&&changed.has('speed')){preMove.lastSpeed=t;preMove.maxSpeed=Math.max(preMove.maxSpeed,state.speed??0);}
+          if(staged&&lateWindow>0&&t-staged.time<=lateWindow){
+            // Adaptive parked polling can deliver the final odometer several minutes late.
+            // Limit the total correction, never cross ignition/charging/unknown boundaries.
+            if(changed.has('odometer')){
+              if(state.odometer===null||staged.initialOdo===null||state.odometer<staged.end.odometer||state.odometer-staged.initialOdo>5)staged.lateBlocked=true;
+              if(!staged.lateBlocked&&staged.trip.moved&&state.odometer>staged.end.odometer){
+                staged.end.odometer=state.odometer;staged.lateOdoAt=t;
+              }
+            }
+            if(changed.has('soc')){
+              // A standalone parked SOC decline is not driving consumption.
+              staged.lateSoc=state.soc!==null&&staged.end.soc!==null&&state.soc<=staged.end.soc?{value:state.soc,time:t,reportedAt:socReportedAt}:null;
+            }
+            if(!staged.lateBlocked&&staged.lateOdoAt!==null&&staged.lateSoc&&Math.abs(staged.lateOdoAt-staged.lateSoc.time)<=60000){
+              staged.end.soc=staged.lateSoc.value;
+              staged.socReportedAt=staged.lateSoc.reportedAt;
+            }
+          }
+        }
+        seenParked=true;continue;
+      }
+      if(staged)commitStaged();
+      const wasPending=!!pending;
+      if(!trip&&pending)observePending(t,before,acquisition);
+      if(!trip&&!wasPending&&before.ignition===false)start(t,before,acquisition);
+      if(trip){
+        if(changed.has('speed')){trip.lastSpeed=t;trip.maxSpeed=Math.max(trip.maxSpeed,state.speed??0);}
+        if(state.speed>1||(state.odometer!==null&&trip.odo0!==null&&state.odometer>trip.odo0))trip.moved=true;
+        if(changed.has('odometer')){
+          if(state.odometer===null||(trip.lastOdo!==null&&state.odometer<trip.lastOdo))trip.distanceValid=false;
+          if(state.odometer!==null)trip.lastOdo=state.odometer;
+        }
+        if(state.soc===null||(trip.recovered&&trip.start<t&&before.soc!==null&&state.soc>before.soc))trip.energyValid=false;
+        trip.odo1=state.odometer;trip.soc1=state.soc;
+      }
+    }
+    if(staged)commitStaged();
+    let active=null;
+    if(trip){
+      trackSpeed(trip,state.speed,Math.max(0,now-prev),now);
+      active=finish(now,state,true);
+      if(!active&&trip.moved)active={start:trip.start,end:now,active:true,distance:trip.distanceValid&&trip.odo0!==null&&state.odometer!==null?Math.max(0,state.odometer-trip.odo0):null,energy:null,consumption:null,duration:(now-trip.start)/1000,avg_speed:null,moving_speed:null,estimated:true,confidence:{duration:trip.delayedStart||trip.recovered?'reduced':'high',avg_speed:'insufficient',moving_speed:'insufficient'}};
+    }
+    trips.sort((a,b)=>a.end-b.end);
+    return {trips,active,coverageStart,skipped};
+  }
+  function summaries(data,count=5){
+    const rows=data.trips;
+    return {trip:data.active||rows.at(-1)||{},recent:[...rows].reverse().slice(0,clamp(Math.floor(num(count)??5),1,30))};
+  }
+  function format(v,type,c){
+    const imperial=c.units==='imperial';if(!nonnegative(v))return ['–',''];
+    if(type==='duration')return [String(Math.round(v/60)),'min'];
+    if(type==='distance')return [(imperial?v/MILE:v).toFixed(1),imperial?'mi':'km'];
+    if(type==='speed')return [(imperial?v/MILE:v).toFixed(0),imperial?'mph':'km/h'];
+    if(type==='energy')return [v.toFixed(1),'kWh'];
+    if(type==='consumption')return [(imperial?v*MILE:v).toFixed(1),imperial?'kWh/100 mi':'kWh/100 km'];
+    return [String(v),''];
+  }
+  return { DAY,MILE,REQUIRED,DEFAULTS,cfg,cleanConfig,choose,findEntities,extractHistory,mergeHistory,reconstruct,summaries,convert,format,stateValue,esc,num,clamp,nonnegative };
+})();
+
+;
+// Connection-scoped Recorder cache. The resolved device and entity order are
+// part of the key, including manual overrides and explicit missing mappings.
+const tripHistory = (() => {
+  const {DAY,REQUIRED,mergeHistory,extractHistory,reconstruct}=tripEngine;
+  const connections=new WeakMap();
+  const maxEntries=6, maxRows=150000, maxAge=30*60000;
+  const connection=hass=>hass.connection||hass;
+  const identity=resolved=>JSON.stringify([resolved.device,...REQUIRED.map(key=>resolved.out[key])]);
+
+  function entriesFor(hass){
+    const key=connection(hass);
+    if(!connections.has(key))connections.set(key,new Map());
+    return connections.get(key);
+  }
+
+  function prune(entries,now){
+    for(const [key,entry] of entries){
+      if(!entry.pending&&now-entry.used>maxAge)entries.delete(key);
+    }
+    for(const [key,entry] of entries){
+      if(entries.size<=maxEntries)break;
+      if(!entry.pending)entries.delete(key);
+    }
+  }
+
+  async function fetchHistory(hass,entry,ids,cutoff,now){
+    const canExtend=entry.start<=cutoff&&entry.end>=cutoff;
+    const start=canExtend?Math.max(cutoff,entry.end-120000):cutoff;
+    let history=canExtend?entry.history:{};
+    for(let cursor=start;cursor<now;){
+      const end=Math.min(cursor+3*DAY,now);
+      const query=new URLSearchParams({
+        filter_entity_id:ids.join(','),end_time:new Date(end).toISOString(),
+        significant_changes_only:'0'
+      });
+      const raw=await hass.callApi('GET','history/period/'+encodeURIComponent(new Date(cursor).toISOString())+'?'+query);
+      history=mergeHistory(history,extractHistory(raw,ids),cutoff);
+      if(Object.values(history).reduce((total,rows)=>total+rows.length,0)>maxRows){
+        throw Error('Too many Recorder readings. Choose a shorter history period.');
+      }
+      cursor=end;
+    }
+    entry.history=history;
+    entry.start=cutoff;
+    entry.end=now;
+    entry.results=new Map();
+  }
+
+  function compute(entry,entities,config){
+    const settings=['history_days','minimum_trip_km','speed_gap_minutes','late_update_minutes','ignition_on',
+      'ignition_off','charging_on','charging_off','odometer_unit','speed_unit','battery_kwh'];
+    const key=JSON.stringify(settings.map(name=>config[name]));
+    if(!entry.results.has(key)){
+      const cutoff=entry.end-config.history_days*DAY;
+      const history=mergeHistory(entry.history,{},cutoff);
+      const computed=reconstruct(history,entities,config,cutoff,entry.end);
+      if(entry.results.size>=8)entry.results.delete(entry.results.keys().next().value);
+      entry.results.set(key,{history,computed});
+    }
+    return entry.results.get(key);
+  }
+
+  async function load(hass,key,entities,config,force=false){
+    const now=Date.now(), cutoff=now-config.history_days*DAY;
+    const entries=entriesFor(hass);
+    prune(entries,now);
+    let entry=entries.get(key);
+    if(!entry){
+      if(entries.size>=maxEntries){
+        const idle=[...entries].find(([,candidate])=>!candidate.pending);
+        if(!idle)throw Error('Several Recorder requests are running. Try refreshing in a moment.');
+        entries.delete(idle[0]);
+      }
+      entry={start:Infinity,end:0,history:{},results:new Map()};
+      entries.set(key,entry);
+    }
+    entry.used=now;
+    entries.delete(key);
+    entries.set(key,entry);
+    const covers=()=>entry.start<=entry.end-config.history_days*DAY;
+    // A compatible caller joins the running request even on manual refresh.
+    // A wider window waits for the first request before requesting more history.
+    while(entry.pending){
+      const coversPending=entry.pending.cutoff<=cutoff||entry.pending.days>=config.history_days;
+      await entry.pending.task;
+      if(coversPending&&covers())return compute(entry,entities,config);
+    }
+    if(!force&&covers()&&now-entry.end<config.refresh_minutes*60000){
+      prune(entries,now);
+      return compute(entry,entities,config);
+    }
+    const ids=[...new Set(REQUIRED.map(name=>entities[name]))];
+    const task=fetchHistory(hass,entry,ids,cutoff,now);
+    entry.pending={task,cutoff,days:config.history_days};
+    prune(entries,now);
+    try{
+      await task;
+      return compute(entry,entities,config);
+    }finally{
+      entry.pending=null;
+      prune(entries,Date.now());
+    }
+  }
+  return {connection,identity,load};
+})();
+
+;
+// Shared presentation and editor adapters for the two Recorder graph cards.
+const tripCardEditor = {};
+const tripGraphs = (() => {
+  const {MILE,REQUIRED,cfg,choose,stateValue,format,esc}=tripEngine;
+  const css=`
+    :host{display:block;color:var(--primary-text-color,#eee)}
+    ha-card{display:block;container-type:inline-size;padding:var(--carlinko-card-padding,14px);border-radius:var(--carlinko-card-radius,var(--ha-card-border-radius,12px));background:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#1c1c1c)))}
+    .card-header,.trip-navigation{display:flex;gap:8px;align-items:center;justify-content:space-between}
+    .card-header:has(.card-title[hidden]){justify-content:flex-end}
+    .card-title{font-size:var(--carlinko-title-font-size,18px);margin:0;overflow-wrap:anywhere}
+    button,select{font:inherit;color:inherit;background:var(--carlinko-tile-background,var(--secondary-background-color,#80808020));border:1px solid var(--divider-color,#80808055);border-radius:8px;min-height:36px}
+    button{min-width:36px;cursor:pointer}button:disabled,button[aria-disabled="true"]{opacity:.4;cursor:default}
+    option{background:var(--card-background-color,#222)}
+    :focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}
+    .trip-selector{margin:10px 0}.trip-selector select{flex:1;min-width:0;padding:0 8px}
+    .metrics-grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--carlinko-tile-gap,6px);margin:10px 0 12px}
+    .metric-tile{display:grid;grid-template-rows:1fr auto 1fr;align-items:center;justify-items:center;gap:3px;text-align:center;padding:8px 3px;background:var(--carlinko-tile-background,var(--secondary-background-color,#80808020));border-radius:var(--carlinko-tile-radius,10px)}
+    .metric-label,.metric-unit{font-size:var(--carlinko-label-font-size,clamp(9px,3cqw,12px));color:var(--secondary-text-color,#aaa);overflow-wrap:anywhere;max-width:100%}
+    .metric-estimate{white-space:nowrap}
+    .metric-unit{font-size:var(--carlinko-unit-font-size,clamp(8px,2.8cqw,11px))}
+    .metric-value{font-size:var(--carlinko-value-font-size,clamp(13px,5cqw,23px));font-weight:700;line-height:1.2;overflow-wrap:anywhere;max-width:100%;font-variant-numeric:tabular-nums}
+    .chart-container{margin:12px 0 0;min-width:0}.chart-title{font-size:13px;margin:0 0 5px;font-weight:600}
+    .chart-axis,.axis-label{fill:var(--carlinko-chart-axis-color,var(--secondary-text-color,#aaa));font-size:11px}
+    .chart-grid{stroke:var(--carlinko-chart-grid-color,var(--divider-color,#80808038));stroke-width:1}
+    .average-line{stroke:var(--carlinko-chart-average-color,var(--secondary-text-color,#aaa));stroke-dasharray:5 4;stroke-width:1.25}
+    svg{display:block;width:100%;height:var(--carlinko-chart-height,150px);overflow:visible}
+    .speed-line,.soc-line{fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
+    .speed-line{stroke:var(--carlinko-speed-color,var(--info-color,#42a5f5))}
+    .speed-area{fill:var(--carlinko-speed-fill-color,#42a5f526)}
+    .soc-line{stroke:var(--carlinko-soc-color,#c6ad76)}
+    .speed-point{fill:var(--carlinko-speed-color,var(--info-color,#42a5f5))}
+    .soc-point{fill:var(--carlinko-soc-color,#c6ad76)}
+    .trip-analysis-card .svg-host{touch-action:pan-y}
+    .speed-cursor-marker,.soc-cursor-marker{pointer-events:none;stroke:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#1c1c1c)));stroke-width:1;vector-effect:non-scaling-stroke}
+    .chart-cursor{stroke:var(--carlinko-chart-axis-color,var(--secondary-text-color,#aaa));pointer-events:none;stroke-dasharray:3 3}
+    .chart-tooltip{padding:7px 9px;margin-top:8px;background:var(--carlinko-chart-tooltip-background,var(--secondary-background-color,#80808020));border-radius:8px;font-size:12px;overflow-wrap:anywhere}
+    .chart-legend,.diagnostics,.empty-state{color:var(--secondary-text-color,#aaa);font-size:12px;margin:8px 0 0}
+    .diagnostics[hidden],.empty-state[hidden],[hidden]{display:none}
+    .chart-scroll{overflow-x:auto;padding:3px}
+    .consumption-section .chart-title{font-size:14px;font-weight:650;margin-bottom:7px}
+    .consumption-chart{height:var(--carlinko-chart-height,180px);font-variant-numeric:tabular-nums}
+    .consumption-chart .chart-axis{font-size:11px}
+    .consumption-chart > .axis-label{font-size:12px;font-weight:600}
+    .consumption-chart .trip-date-label{font-size:11px}
+    .consumption-chart .trip-distance-label{font-size:12px;fill:var(--primary-text-color,#eee);font-weight:600}
+    .consumption-chart .bar-value{font-size:12px;font-weight:600}
+    .weighted-average-legend:not([hidden]){display:flex;align-items:center;gap:7px}
+    .weighted-average-sample{width:20px;border-top:2px dashed var(--carlinko-chart-average-color,var(--secondary-text-color,#aaa))}
+    .consumption-bar{fill:var(--carlinko-consumption-good-color,var(--success-color,#5aab7a))}
+    .consumption-bar.high{fill:var(--carlinko-consumption-high-color,#be9b5c)}
+    .consumption-bar.unavailable{fill:none;stroke:var(--carlinko-consumption-unavailable-color,var(--disabled-text-color,#8d9093));stroke-dasharray:3 2}
+    .trip-bar{cursor:pointer;outline:none}
+    .trip-bar:focus-visible .bar-hit,.trip-bar[aria-pressed="true"] .bar-hit{stroke:var(--primary-color,#03a9f4);stroke-width:1.5}
+    .bar-hit{fill:transparent}.bar-value{fill:var(--primary-text-color,#eee);font-size:11px}
+  `;
+  const fields={
+    odometer:'Odometer',speed:'Vehicle speed',soc:'Battery SOC',
+    ignition:'Ignition / HV Ready',charging:'Active charging status'
+  };
+  const formatValue=(value,type,config)=>value==null?['—','']:format(value,type,config);
+  const dateLabel=(time,hass,withTime=true)=>{
+    const language=hass.locale?.language||hass.language;
+    const timeZone=hass.config?.time_zone||undefined;
+    const options={timeZone,day:'numeric',month:'short',...(withTime?{year:'numeric',hour:'numeric',minute:'2-digit'}:{})};
+    try{return new Intl.DateTimeFormat(language,options).format(time);}
+    catch{return new Date(time).toISOString().slice(0,withTime?16:10).replace('T',' ');}
+  };
+  const measurement=(value,type,config)=>formatValue(value,type,config).filter(Boolean).join(' ');
+  const speedFactor=config=>config.units==='imperial'?1/MILE:1;
+  const consumptionFactor=config=>config.units==='imperial'?MILE:1;
+  const elapsed=seconds=>{
+    const s=Math.max(0,Math.floor(seconds));
+    return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  };
+
+  const metricClasses={
+    distance:'metric-distance',consumption:'metric-consumption',duration:'metric-duration',
+    avg_speed:'metric-average-speed',average:'metric-average',best:'metric-best-trip',
+    total_distance:'metric-total-distance'
+  };
+  function metrics(config,definitions,values,confidence={}){
+    return Object.entries(definitions).filter(([key])=>config.display?.[key]!==false).map(([key,[label,type]])=>{
+      const [value,unit]=formatValue(values[key],type,config);
+      const reduced=confidence[key]==='reduced'&&value!=='—';
+      return `<div class="metric-tile ${metricClasses[key]}" part="metric-tile ${metricClasses[key]}"><span class="metric-label" part="metric-label">${esc(config.labels?.[key]||label)}</span>
+        <strong class="metric-value" part="metric-value"${reduced?' title="Reduced confidence"':''}>${reduced?'~':''}${value}</strong>
+        <span class="metric-unit" part="metric-unit">${unit}${type==='consumption'&&unit?' <span class="metric-estimate" title="Estimated from battery SOC and distance">est.</span>':''}</span></div>`;
+    }).join('');
+  }
+
+  const consumeValid=trip=>Number.isFinite(trip.consumption)&&trip.consumption>=0&&
+    Number.isFinite(trip.energy)&&trip.energy>=0&&Number.isFinite(trip.distance)&&trip.distance>0;
+  function comparison(trips,count){
+    const rows=trips.filter(trip=>trip.active===false).slice(-count);
+    let total_distance=0,validDistance=0,energy=0,best=null;
+    for(const trip of rows){
+      if(Number.isFinite(trip.distance)&&trip.distance>=0)total_distance+=trip.distance;
+      if(!consumeValid(trip))continue;
+      validDistance+=trip.distance;
+      energy+=trip.energy;
+      best=best===null?trip.consumption:Math.min(best,trip.consumption);
+    }
+    return {rows,total_distance,average:validDistance>0?100*energy/validDistance:null,best};
+  }
+
+  // Keep bounds and extrema in each bucket, then restore a break between
+  // any retained points that straddle missing readings.
+  function compress(points,duration,budget=220){
+    if(points.length<=budget)return points;
+    const buckets=new Map(),count=Math.floor(budget/8);
+    for(let i=0;i<points.length;i++){
+      const {t,v}=points[i];
+      const key=Math.min(count-1,Math.floor(t/Math.max(duration,1)*count));
+      if(!buckets.has(key))buckets.set(key,{first:i,min:null,max:null});
+      const bucket=buckets.get(key);
+      bucket.last=i;
+      if(v===null)continue;
+      if(bucket.min===null||points[bucket.min].v>v)bucket.min=i;
+      if(bucket.max===null||points[bucket.max].v<v)bucket.max=i;
+    }
+    const indices=[...new Set([...buckets.values()].flatMap(Object.values))]
+      .filter(i=>i!==null).sort((a,b)=>a-b);
+    const result=[];
+    let previous=-1;
+    for(const index of indices){
+      const point=points[index];
+      if(point.v!==null&&result.at(-1)?.v!=null){
+        for(let i=previous+1;i<index;i++){
+          if(points[i].v===null){result.push(points[i]);break;}
+        }
+      }
+      result.push(point);
+      previous=index;
+    }
+    return result;
+  }
+
+  function samples(rows,kind,trip,config){
+    const history=rows||[],points=[];
+    const soc=kind==='soc',gap=config.speed_gap_minutes*60000;
+    const duration=(trip.end-trip.start)/1000;
+    const boundary=trip.end_acquisition?.[kind];
+    const lastAllowed=Math.max(trip.end,boundary?.at??trip.end);
+    const value=row=>stateValue(kind,row,config,row.attributes?.unit_of_measurement);
+    let low=0,high=history.length;
+    while(low<high){
+      const mid=Math.floor((low+high)/2);
+      if(history[mid].t<trip.start)low=mid+1;else high=mid;
+    }
+
+    let previous=low>0?history[low-1]:null;
+    let last=previous?value(previous):null;
+    if(history[low]?.t!==trip.start&&previous&&last!==null&&(soc||trip.start-previous.t<=gap)){
+      points.push({t:0,v:last,synthetic:true});
+    }
+    for(let i=low;i<history.length;i++){
+      const row=history[i];
+      // The engine excludes a charging acquisition entirely. Ordinary end
+      // batches may include a specific reading reported after their anchor.
+      if(row.t>lastAllowed||(trip.ends_at_charging&&row.t>=trip.end))break;
+      if(row.t>trip.end&&row.t!==boundary?.at)continue;
+      const t=Math.min(duration,(row.t-trip.start)/1000),v=value(row);
+      if(!soc&&previous&&last!==null&&row.t-previous.t>gap&&points.length){
+        points.push({t:Math.min(duration,(previous.t+gap-trip.start)/1000),v:null,synthetic:true});
+      }
+      if(soc&&v===null&&last!==null&&points.length){
+        // Recorder holds the last state up to the explicit unavailable transition.
+        points.push({t,v:last,synthetic:true});
+      }
+      points.push(row.t>trip.end?{t,v,recordedAt:row.t,afterEndMs:row.t-trip.end}:{t,v});
+      previous=row;
+      last=v;
+    }
+    const tail=points.at(-1);
+    if(tail&&tail.v!==null&&tail.t<duration&&(soc||trip.end-previous.t<=gap)){
+      points.push({t:duration,v:tail.v,synthetic:true});
+    }
+    return compress(points,duration);
+  }
+
+  function plotPaths(points,x,y,baseline){
+    const segments=[];
+    let segment=[];
+    for(const point of points){
+      if(point.v===null){if(segment.length)segments.push(segment);segment=[];}
+      else segment.push(point);
+    }
+    if(segment.length)segments.push(segment);
+    const line=segments.map(series=>series.map(({t,v},index)=>index
+      ?'H'+x(t)+'V'+y(v):'M'+x(t)+','+y(v)).join('')).join('');
+    const area=segments.map(series=>{
+      const [first]=series,last=series.at(-1);
+      return 'M'+x(first.t)+','+baseline+'V'+y(first.v)+
+        series.slice(1).map(p=>'H'+x(p.t)+'V'+y(p.v)).join('')+'V'+baseline+'Z';
+    }).join('');
+    const dots=segments.filter(series=>series.length===1).map(([p])=>[x(p.t),y(p.v)]);
+    return {line,area,dots};
+  }
+
+  // Use the same points as the SVG path. A step is supported only if its
+  // following point continues the segment, or the cursor is on the point itself.
+  function stepAt(points,time){
+    let low=0,high=points.length;
+    while(low<high){
+      const mid=Math.floor((low+high)/2);
+      if(points[mid].t<=time)low=mid+1;else high=mid;
+    }
+    const point=points[low-1];
+    if(point?.v==null)return null;
+    if(point.t===time||points[low]?.v!=null)return point;
+    return null;
+  }
+
+  const round=value=>Math.round(value*100)/100;
+  function chartAxes({left,right,top,bottom,maximum,minimum=0,unit,times=[]}){
+    const grid=Array.from({length:5},(_,i)=>{
+      const y=top+(bottom-top)*i/4;
+      const label=Number((minimum+(maximum-minimum)*(4-i)/4).toFixed(1));
+      return `<path class="chart-grid" d="M${left} ${y}H${right}"/><text class="chart-axis" x="${left-5}" y="${y+4}" text-anchor="end">${label}</text>`;
+    }).join('');
+    return grid+`<text class="axis-label" x="${left}" y="${top-7}">${esc(unit)}</text>`+
+      times.map(([x,label])=>`<text class="axis-label" x="${x}" y="${bottom+16}" text-anchor="middle">${esc(label)}</text>`).join('');
+  }
+
+  function renderIfChanged(element,html){
+    if(element.carlinkoMarkup!==html){element.carlinkoMarkup=html;element.innerHTML=html;}
+  }
+
+  function register(tag,title,description,Card,definition){
+    if(!customElements.get(tag))customElements.define(tag,Card);
+    if(!customElements.get(tag+'-editor')){
+      const boolean=(name,label)=>({name,label,selector:{boolean:{}}});
+      const text=(name,label)=>({name,label,selector:{text:{}}});
+      const number=(name,label,min,max,step=1)=>({name,label,selector:{number:{min,max,step,mode:'box'}}});
+      const select=(name,label,options)=>({name,label,selector:{select:{mode:'dropdown',options}}});
+      const schemas={
+        main:[],
+        sources:[{name:'device',label:'Vehicle Device (Optional)',selector:{device:{}}},number('battery_kwh','Usable Battery Capacity (kWh, optional)',1,1000,.1)],
+        settings:[number('history_days','History days',1,30),number('minimum_trip_km','Minimum trip distance (km)',.1,50,.1),number('refresh_minutes','Refresh interval (minutes)',1,60)],
+        advanced:tripCardEditor.advancedReconstruction,
+        charts:definition.options.map(([name,label])=>boolean('show_'+name,label)),
+        appearance:[boolean('show_title','Show Card Title'),text('name','Card Title'),select('units','Display Units',[{value:'metric',label:'Metric'},{value:'imperial',label:'Imperial'}]),
+          ...Object.entries(definition.metrics).flatMap(([key,[label]])=>[boolean('show_'+key,'Show '+label),text('label_'+key,label+' Label')])],
+        overrides:REQUIRED.map(name=>({name:'entity_'+name,label:fields[name],selector:{entity:{}}}))
+      };
+      if(definition.recent)schemas.charts.unshift(number('recent_trip_count','Number of recent trips',1,30));
+      class Editor extends tripCardEditor.Base{
+        get defaultTitle(){return definition.title;}
+        get editorSchema(){return schemas;}
+        fieldValue(key,config,resolved,read){
+          if(key.startsWith('label_')){
+            const metric=key.slice(6);
+            return config.labels?.[metric]||definition.metrics[metric][0];
+          }
+          return super.fieldValue(key,config,resolved,read);
+        }
+        get editorSections(){return [
+          ['sources','Vehicle and Data Sources',true],['settings','Trip Settings'],
+          ['advanced','Advanced Reconstruction Settings'],
+          ['charts','Chart Display'],['appearance','Appearance'],['overrides','Sensor Overrides']
+        ];}
+        mergeEditorValues(group,before,after){
+          const next={...this._c};
+          for(const {name} of schemas[group]){
+            const value=after[name];
+            if(before[name]===value)continue;
+            if(name==='device')delete next.device_id;
+            const bucket=name.startsWith('entity_')?'entities':name.startsWith('label_')?'labels':
+              name.startsWith('show_')&&name!=='show_title'?'display':null;
+            const empty=value===undefined||value===null||value==='';
+            if(bucket){
+              const key=name.slice(name.indexOf('_')+1);
+              next[bucket]={...next[bucket]};
+              if(empty)delete next[bucket][key];else next[bucket][key]=value;
+              if(!Object.keys(next[bucket]).length)delete next[bucket];
+            }else if(empty)delete next[name];else next[name]=value;
+          }
+          return next;
+        }
+      }
+      customElements.define(tag+'-editor',Editor);
+    }
+    const cards=window.customCards=window.customCards||[];
+    if(!cards.some(card=>card.type===tag))cards.push({type:tag,name:title,description,preview:true});
+  }
+
+  class GraphCard extends HTMLElement{
+    constructor(){
+      super();
+      this.attachShadow({mode:'open'});
+      this.generation=0;
+      this.nextFetch=0;
+      this.visible=true;
+    }
+    static getStubConfig(){return {};}
+    getCardSize(){return 6;}
+    getGridOptions(){return {columns:12,min_columns:6};}
+    setConfig(input){
+      if(!input||typeof input!=='object')throw Error('Invalid CarLinko trip graph configuration');
+      const config=cfg(input);
+      const reconstruction=Object.fromEntries(Object.entries(config).filter(([key])=>
+        !['name','show_title','labels','display','units','recent_trip_count','type'].includes(key)).sort());
+      const signature=JSON.stringify(reconstruction);
+      if(signature!==this.configSignature){
+        this.configSignature=signature;
+        this.reset();
+      }
+      this.config=config;
+      this.update();
+    }
+    connectedCallback(){
+      if(!this.elements)this.init();
+      if(typeof IntersectionObserver!=='undefined'){
+        this.observer=new IntersectionObserver(([entry])=>{
+          this.visible=entry.isIntersecting;
+          if(this.visible)this.refresh();
+        });
+        this.observer.observe(this);
+      }
+      this.timer=setInterval(()=>this.refresh(),30000);
+      this.update();
+    }
+    disconnectedCallback(){
+      this.observer?.disconnect();
+      clearInterval(this.timer);
+      this.generation++;
+      this.loading=false;
+      this.nextFetch=0;
+    }
+    set hass(hass){this._hass=hass;this.update();}
+    reset(){
+      this.generation++;
+      this.result=null;
+      this.nextFetch=0;
+      this.loading=false;
+      this.error='';
+    }
+    update(){
+      if(!this.config||!this._hass||!this.elements)return;
+      const resolved=choose(this.config,this._hass);
+      const identity=tripHistory.identity(resolved),connection=tripHistory.connection(this._hass);
+      if(identity!==this.identity||connection!==this.connection){
+        this.reset();
+        this.identity=identity;
+        this.connection=connection;
+        this.resetSelection?.();
+      }
+      this.entities=resolved.out;
+      this.missing=REQUIRED.filter(key=>!this.entities[key]);
+      this.render();
+      this.refresh();
+    }
+    init(){
+      this.shadowRoot.innerHTML=`<style>${css}</style>
+        <ha-card class="${this.cardClass}" part="card">
+          <header class="card-header" part="header"><h2 class="card-title" part="title"></h2>
+            <button class="history-refresh" aria-label="Refresh Recorder history" title="Refresh Recorder history">↻</button></header>
+          <p class="diagnostics" part="diagnostics" role="status" hidden></p>
+          <div class="card-content" part="content">${this.content}</div>
+        </ha-card>`;
+      const find=selector=>this.shadowRoot.querySelector(selector);
+      this.elements={title:find('.card-title'),refresh:find('.history-refresh'),status:find('.diagnostics'),body:find('.card-content')};
+      this.elements.refresh.addEventListener('click',()=>this.refresh(true));
+      this.bind(find);
+    }
+    render(){
+      const {title,refresh,status}=this.elements;
+      title.hidden=this.config.show_title===false;
+      if(title.textContent!==(this.config.name||this.defaultTitle))title.textContent=this.config.name||this.defaultTitle;
+      refresh.setAttribute('aria-disabled',String(Boolean(this.loading||this.missing?.length)));
+      const message=this.missing?.length?'Select '+this.missing.map(key=>fields[key]).join(', ')+' in the card editor.':
+        this.error||(this.loading&&!this.result?'Loading Recorder history…':'');
+      if(status.textContent!==message)status.textContent=message;
+      status.hidden=!message;
+      this.renderData();
+    }
+    async refresh(force=false){
+      if(!this.isConnected||!this.config||!this._hass||!this.entities||this.missing.length||this.loading||
+        (!force&&(!this.visible||document.hidden||Date.now()<this.nextFetch)))return;
+      const token=++this.generation;
+      const {config,entities,identity}=this;
+      this.nextFetch=Date.now()+config.refresh_minutes*60000;
+      this.loading=true;
+      this.error='';
+      this.render();
+      try{
+        const result=await tripHistory.load(this._hass,identity,entities,config,force);
+        if(token!==this.generation)return;
+        this.result=result;
+        if(REQUIRED.some(key=>!result.history[entities[key]]?.length))this.error='One or more selected sensors have no Recorder history.';
+      }catch(error){
+        if(token===this.generation)this.error='Unable to read Recorder history. '+(error?.message||'');
+      }finally{
+        if(token===this.generation){this.loading=false;this.render();}
+      }
+    }
+  }
+
+  return {GraphCard,register,metrics,dateLabel,measurement,elapsed,speedFactor,consumptionFactor,
+    consumeValid,comparison,samples,plotPaths,stepAt,round,chartAxes,renderIfChanged};
+})();
+
 // Card registrations
 /* Chery car card for Home Assistant. Version 2.9, 27 Dec 2026. Free to use and change.
  * One file, pictures included. It loads nothing from the internet and sends nothing anywhere.
@@ -459,7 +1334,7 @@ const vehiclePacks = (() => {
     set hass(h){
       this._hass=h;
       if(!this._all || this._ents!==h.entities){this._ents=h.entities;this.find();}
-      const sig=JSON.stringify([this._e,this._doors,this._windows,this._all.map(id=>{let s=h.states[id];return s?[s.state,s.attributes?.unit_of_measurement,s.attributes?.friendly_name,s.attributes?.hvac_action]:null;}),h.themes?.darkMode,Math.floor(Date.now()/60000)]);
+      const sig=JSON.stringify([this._e,this._doors,this._windows,this._all.map(id=>{let s=h.states[id];return s?[s.state,s.attributes?.unit_of_measurement,s.attributes?.friendly_name,s.attributes?.hvac_action]:null;}),Math.floor(Date.now()/60000)]);
       if(sig===this._sig)return;
       this._sig=sig;this.draw();
     }
@@ -625,7 +1500,7 @@ const vehiclePacks = (() => {
       const diag=C.show_diagnostics===true||stale;
       const status=diag?`<div class="soft diag">${stale?'Data May Be Stale · ':''}${age!==null?'Last Reading '+(age<60?Math.floor(age)+' s':Math.floor(age/60)+' min')+' Ago': 'Last Reading Unknown'}</div>`:'';
       const hex=img&&!safeLocal?paintHex(C):null;
-      const html=`<style>${CSS}</style><ha-card class="${this._hass.themes?.darkMode?'dark':''}">
+      const html=`<style>${CSS}</style><ha-card>
         ${cardHeading}
         <div class="hero ${img?'':'plain'}" data-e="${esc(E.battery)}" tabindex="0" role="button">${img?`<img data-paint="${hex||''}" src="${esc(img)}" alt="">`:''}<div class="st"><i class="${isCharging?'pulse':''}" style="background:${dot}"></i>${esc(head)}${locLabel}</div>${screen}</div>
         ${C.show_charging!==false&&cells.length?`<div class="fg tiles charging-tiles">${cells.map(x=>`<div class="tile" data-e="${esc(x.entity)}" tabindex="0" role="button" aria-label="${esc(x.label+' '+x.value+' '+x.unit)}"><span class="soft tile-label">${esc(x.label)}</span><b class="tile-value">${esc(x.value)}</b><span class="soft tile-unit">${esc(x.unit)}</span></div>`).join('')}</div>`:''}
@@ -641,9 +1516,12 @@ const vehiclePacks = (() => {
   }
   const CSS = `
     :host{display:block;container-type:inline-size;} .title{font-size:clamp(16px,4.8cqw,22px);line-height:1.25;font-weight:700;text-align:left;overflow-wrap:anywhere;min-width:0} .title{padding:16px 0 12px} ha-card{background:var(--ha-card-background,var(--card-background-color,#1c1c1c));display:flex;flex-direction:column;overflow:hidden;border-radius:20px;height:100%;box-sizing:border-box;padding:0 18px 16px;color:var(--primary-text-color,#eee);}
-    [data-e],[data-toggle]{cursor:pointer;} .soft{color:var(--secondary-text-color,#aaa);} button{font:inherit;}
-    .hero{position:relative;margin:0 -18px;aspect-ratio:1280/708;background:#1a2230;overflow:hidden;} .hero img,.hero canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
-    .dark .hero::after{content:"";position:absolute;inset:auto 0 0;height:22%;background:linear-gradient(transparent,var(--ha-card-background,var(--card-background-color,#1c1c1c)));}
+    [data-e],[data-toggle]{cursor:pointer;} :is([data-e],[data-toggle]):focus-visible{outline:2px solid #4eb3ff;outline-offset:2px;} .big:focus-visible,button:focus-visible{border-radius:4px;}
+    /* The card clips its edges, so the image draws its focus outline inside. */
+    .hero:focus-visible{outline:none;} .hero:focus-visible::before{content:"";position:absolute;inset:4px;z-index:2;border:2px solid #4eb3ff;border-radius:16px;pointer-events:none;}
+    .soft{color:var(--secondary-text-color,#aaa);} button{font:inherit;}
+    .hero{position:relative;margin:0 -18px;aspect-ratio:1280/708;background:#1a2230;} .hero img,.hero canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
+    .hero::after{content:"";position:absolute;inset:auto 0 -1px;height:7cqw;background:linear-gradient(transparent,var(--ha-card-background,var(--card-background-color,#1c1c1c)) calc(100% - 2px));}
     .st{position:absolute;left:12px;top:12px;font-size:12.5px;font-weight:600;color:#fff;display:flex;align-items:center;gap:8px;padding:5px 11px 5px 9px;border-radius:15px;background:rgba(10,16,26,.68);} .st i{width:10px;height:10px;border-radius:50%;} .pulse{animation:pu 1.8s ease-in-out infinite;} @keyframes pu{50%{box-shadow:0 0 0 7px rgba(34,180,85,.22);}}
     .mt{position:absolute;right:21%;top:3%;display:flex;flex-direction:column;align-items:flex-end;padding:4px 10px 5px;border-radius:12px;background:rgba(9,15,26,.82);color:#fff;font-size:11px;line-height:1.2;} .mt.far{right:12%;} .mt b{font-size:18px;line-height:1.1;} .mt small{font-size:12px;font-weight:600;} .mt span{color:#dbe3ee;white-space:nowrap;}
     .fg.charging-tiles{margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,86px),1fr));} .fg.charging-tiles .tile{background:color-mix(in srgb,#22b455 14%,var(--secondary-background-color,#80808020));}
@@ -887,6 +1765,7 @@ const vehiclePacks = (() => {
         .cons-buttons{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px;}
         .cons-editor button{font:inherit;color:var(--primary-text-color,#eee);background:var(--secondary-background-color,#80808020);border:1px solid var(--divider-color,#8886);border-radius:8px;padding:6px 10px;cursor:pointer;}
         .cons-editor button:disabled{opacity:.45;cursor:default}
+        ${editorLayout.css}
       </style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p>
       <ha-form data-section="vehicle"></ha-form>
       <details open><summary>Range Estimation</summary><ha-form data-section="range"></ha-form></details>
@@ -1009,7 +1888,7 @@ const vehiclePacks = (() => {
         for(const field of schema){const value=this.fieldValue(field.name,c,resolved,editorValue);if(value!==undefined&&value!==null)data[field.name]=value;}
         form.hass=this._hass;
         // Do not reset unchanged forms or recreate disclosure elements.
-        if(!same(form._cardSchema,schema)){form._cardSchema=schema;form.schema=schema;}
+        if(!same(form._cardSchema,schema)){form._cardSchema=schema;form.schema=editorLayout.schema(schema);}
         if(!same(form._cardData,data)){form._cardData={...data};form.data=data;}
       }
       const count=OVERRIDES.filter(f=>!cleared(editorValue(c,f.name))).length;
@@ -1035,7 +1914,7 @@ const vehiclePacks = (() => {
           const el=document.createElement('div');el.className='cons-row';
           el.innerHTML='<ha-form></ha-form><div class="cons-buttons"><button type="button" data-up>Move up</button><button type="button" data-down>Move down</button><button type="button" data-remove>Remove</button></div>';
           const f=el.querySelector('ha-form');f.computeLabel=x=>x.label||x.name;
-          f.schema=[entity('entity','Consumption sensor','sensor'),textField('name','Tile label'),number('decimals','Decimal places',0,6,1)];
+          f.schema=editorLayout.schema([entity('entity','Consumption sensor','sensor'),textField('name','Tile label'),number('decimals','Decimal places',0,6,1)]);
           f.addEventListener('value-changed',e=>{
             e.stopPropagation();const nextRows=this._config.consumption_tiles.map(t=>({...t})),d=e.detail.value||{};
             if(!nextRows[i])return;const row={...nextRows[i]};
@@ -1167,7 +2046,7 @@ const vehiclePacks = (() => {
   :host{display:block}ha-card{background:var(--ha-card-background,var(--card-background-color,#1c1c1c));color:var(--primary-text-color,#eee);border-radius:20px;overflow:hidden;box-sizing:border-box;padding:0;position:relative;container-type:inline-size}
   .scene{position:relative;isolation:isolate;color:#eee;background:#1c1c1c;padding:16px 16px 12px;min-height:98cqw;box-sizing:border-box;display:flex;flex-direction:column}
   .scene::before{content:"";position:absolute;inset:0;z-index:-2;background-image:var(--driveway);background-size:cover;background-position:center;opacity:.93}
-  .scene::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#1c1c1c 0%,transparent 18%,transparent 82%,var(--ha-card-background,var(--card-background-color,#1c1c1c)) 100%)}
+  .scene::after{content:"";position:absolute;inset:0 0 -1px;z-index:-1;background:linear-gradient(180deg,#1c1c1c 0%,transparent 18%,transparent calc(100% - 7cqw),var(--ha-card-background,var(--card-background-color,#1c1c1c)) calc(100% - 2px))}
   .scene.studio::before{background:radial-gradient(ellipse at 50% 46%,#424243 0%,#29292b 30%,#1c1c1c 75%)}
   .head{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:28px;position:relative;z-index:4}.title{font-size:clamp(16px,4.8cqw,22px);line-height:1.25;font-weight:700;text-align:left;overflow-wrap:anywhere;min-width:0}.locks{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}.head{flex-wrap:wrap}.head .title{flex:1 1 48%}
   .field{position:relative;flex:1;min-height:74cqw;margin-top:8px}.car{position:absolute;width:var(--vehicle-width,31%);height:var(--vehicle-height,90%);left:50%;top:50%;transform:translate(-50%,-50%);object-fit:contain;filter:drop-shadow(4px 8px 8px #0009);pointer-events:none}
@@ -1175,9 +2054,9 @@ const vehiclePacks = (() => {
   .scene.night .car{filter:var(--vehicle-night-light,) drop-shadow(1px 2px 2px #0007) drop-shadow(2.8cqw 1.8cqw 1.35cqw rgba(0,0,0,.58))}
   .tyre{position:absolute;width:29%;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.15;text-shadow:0 1px 5px #000;box-sizing:border-box}.tyre .label{font-size:clamp(10px,3.1cqw,15px);color:#d2d2d2}.value{font-size:clamp(17px,6cqw,30px);font-weight:700;white-space:nowrap}.value.status{font-size:clamp(11px,3.6cqw,18px)}.unit{font-size:clamp(9px,2.7cqw,13px);font-weight:400;color:#ddd;margin-left:3px}.temperature{font-size:clamp(11px,3.4cqw,17px)}.tyre hr{width:78%;margin:2px 0;border:0;border-bottom:1px solid #ffffff30}.tl,.bl{left:0}.tr,.br{right:0}.tl,.tr{top:var(--front-tyres,12%)}.bl,.br{bottom:var(--rear-tyres,12%)}
   .unknown{color:#a7a7a7}.warning{color:#ffab40}.critical{color:#ff6565}.normal{color:#f0f0f0}.ok{color:#45ca70}
-  .chips{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding:0 12px 8px}.chip{display:inline-flex;align-items:center;gap:5px;font-size:clamp(10px,3.05cqw,14px);line-height:1.15;font-weight:600;padding:7px 10px;border-radius:100px;background:#292929;white-space:nowrap;border:0;font-family:inherit}.chip.warning{background:#533b20}.chip.critical{background:#572c2c}.chip.ok{background:#24332a}.dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}.chip ha-icon{--mdc-icon-size:16px}.chip.unknown{background:#292929}.chips .chip{background:color-mix(in srgb,currentColor 14%,transparent);color:var(--primary-text-color,#eee)}.chips .ok{background:color-mix(in srgb,#22b455 18%,transparent)}.chips .ok .dot{color:#22b455}.chips .warning{background:color-mix(in srgb,#ffab40 20%,transparent)}.chips .warning :is(.dot,ha-icon){color:#ffab40}.chips .critical{background:#ac2323;color:white}
+  .chips{position:relative;display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding:0 12px 8px}.chip{display:inline-flex;align-items:center;gap:5px;font-size:clamp(10px,3.05cqw,14px);line-height:1.15;font-weight:600;padding:7px 10px;border-radius:100px;background:#292929;white-space:nowrap;border:0;font-family:inherit}.chip.warning{background:#533b20}.chip.critical{background:#572c2c}.chip.ok{background:#24332a}.dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}.chip ha-icon{--mdc-icon-size:16px}.chip.unknown{background:#292929}.chips .chip{background:color-mix(in srgb,currentColor 14%,transparent);color:var(--primary-text-color,#eee)}.chips .ok{background:color-mix(in srgb,#22b455 18%,transparent)}.chips .ok .dot{color:#22b455}.chips .warning{background:color-mix(in srgb,#ffab40 20%,transparent)}.chips .warning :is(.dot,ha-icon){color:#ffab40}.chips .critical{background:#ac2323;color:white}
   .marker{position:absolute;z-index:3;display:flex;align-items:center;gap:2px;max-width:32%;transform:translateY(-50%);color:#ffad38;font-size:clamp(8px,2.45cqw,12px);font-weight:700;text-shadow:0 1px 4px black}.marker.left{right:var(--marker-edge,64%);flex-direction:row-reverse}.marker.right{left:var(--marker-edge,64%)}.marker i{width:clamp(8px,3cqw,20px);height:1px;background:currentColor;flex-shrink:1}.marker button{border:1px solid #ff9b32;background:#49301ce8;color:inherit;border-radius:8px;padding:4px;display:grid;place-items:center;flex:none}.marker ha-icon{--mdc-icon-size:clamp(14px,4.1cqw,21px)}.marker .words{line-height:1.05}.boot-marker{position:absolute;z-index:4;left:50%;bottom:var(--boot-bottom,1%);transform:translateX(-50%);max-width:100%}
-  .diag{font-size:12px;color:var(--secondary-text-color,#aaa);padding:4px 16px 14px}.diag.warning{color:var(--primary-text-color,#eee);background:color-mix(in srgb,#ffab40 20%,transparent)}.empty{padding:14px;font-size:13px;color:var(--secondary-text-color,#aaa)}[data-e]{cursor:pointer} [data-e]:focus-visible{outline:2px solid #4eb3ff;outline-offset:2px;border-radius:4px} button{cursor:pointer}
+  .diag{font-size:12px;color:var(--secondary-text-color,#aaa);padding:4px 16px 14px}.diag.warning{color:var(--primary-text-color,#eee);background:color-mix(in srgb,#ffab40 20%,transparent)}.empty{padding:14px;font-size:13px;color:var(--secondary-text-color,#aaa)}[data-e]{cursor:pointer} [data-e]:focus-visible{outline:2px solid #4eb3ff;outline-offset:2px}:is(.value,.temperature):focus-visible{border-radius:4px}.diag:focus-visible{outline-offset:-2px;border-radius:0 0 20px 20px} button{cursor:pointer}
   @container (max-width:290px){.scene{padding:12px 8px 8px;min-height:104cqw}.marker .words{display:none}.chip{padding:6px 7px}.chips{gap:4px}}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   `;
@@ -1410,7 +2289,7 @@ const vehiclePacks = (() => {
     connectedCallback(){this.render();}
     init(){
       const sections=[['appearance','Vehicle Appearance'],['tyres','Tyre Sensors'],['doors','Door Sensors'],['windows','Window Sensors'],['security','Lock, Boot & Climate'],['battery','12 V Battery'],['thresholds','Warning Thresholds'],['display','Display Options'],['diagnostics','Diagnostics']];
-      this.shadowRoot.innerHTML='<style>:host{display:block}[data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px}summary{cursor:pointer;font-weight:600;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;color:var(--secondary-text-color,#aaa);line-height:1.4}[data-wheel] ha-hs-color-picker{display:block;width:min(100%,255px);aspect-ratio:1;margin:14px auto}[data-brightness]{width:100%;accent-color:var(--primary-color)}.paint-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}.paint-actions span{width:26px;height:26px;border:1px solid var(--divider-color,#8886);border-radius:50%}.paint-actions button{margin-left:auto;font:inherit;background:none;border:1px solid var(--divider-color,#8886);color:var(--primary-color);padding:10px;border-radius:10px;cursor:pointer}</style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p><ha-form data-section="vehicle"></ha-form>'+sections.map(([key,label])=>'<details '+(key==='appearance'?'open':'')+'><summary>'+label+'</summary>'+(key==='appearance'?'<ha-form data-section="model"></ha-form>':'')+(key==='thresholds'?'<p>Optional thresholds in bar, °C and volts regardless of display units. Leave blank to disable a limit; use your vehicle specifications.</p>':'')+'<ha-form data-section="'+key+'"></ha-form>'+(key==='appearance'?'<div data-paint-picker hidden><div data-wheel></div><p role="status" data-loading></p><label>Brightness <input data-brightness type="range" min="0" max="255" step="1"></label><div class="paint-actions"><span></span><code></code><button type="button">Clear Custom Colour</button></div></div><ha-form data-section="appearanceOptions"></ha-form>':'')+'</details>').join('');
+      this.shadowRoot.innerHTML='<style>:host{display:block}[data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px}summary{cursor:pointer;font-weight:600;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;color:var(--secondary-text-color,#aaa);line-height:1.4}[data-wheel] ha-hs-color-picker{display:block;width:min(100%,255px);aspect-ratio:1;margin:14px auto}[data-brightness]{width:100%;accent-color:var(--primary-color)}.paint-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px}.paint-actions span{width:26px;height:26px;border:1px solid var(--divider-color,#8886);border-radius:50%}.paint-actions button{margin-left:auto;font:inherit;background:none;border:1px solid var(--divider-color,#8886);color:var(--primary-color);padding:10px;border-radius:10px;cursor:pointer}'+editorLayout.css+'</style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p><ha-form data-section="vehicle"></ha-form>'+sections.map(([key,label])=>'<details '+(key==='appearance'?'open':'')+'><summary>'+label+'</summary>'+(key==='appearance'?'<ha-form data-section="model"></ha-form>':'')+(key==='thresholds'?'<p>Optional thresholds in bar, °C and volts regardless of display units. Leave blank to disable a limit; use your vehicle specifications.</p>':'')+'<ha-form data-section="'+key+'"></ha-form>'+(key==='appearance'?'<div data-paint-picker hidden><div data-wheel></div><p role="status" data-loading></p><label>Brightness <input data-brightness type="range" min="0" max="255" step="1"></label><div class="paint-actions"><span></span><code></code><button type="button">Clear Custom Colour</button></div></div><ha-form data-section="appearanceOptions"></ha-form>':'')+'</details>').join('');
       this._picker=this.shadowRoot.querySelector('[data-paint-picker]');this._brightness=this._picker.querySelector('[data-brightness]');
       this._picker.querySelector('button').addEventListener('click',()=>this.emitConfig(clearPaint(this._config)));
       this._brightness.addEventListener('input',()=>{if(!this._hsv)return;this._hsv[2]=Number(this._brightness.value);if(this._wheel)this._wheel.colorBrightness=this._hsv[2];this.paintPreview(this._hsv);});
@@ -1418,7 +2297,7 @@ const vehiclePacks = (() => {
       this._forms={};
       for(const f of this.shadowRoot.querySelectorAll('ha-form')){
         const key=f.dataset.section;this._forms[key]=f;f.computeLabel=s=>s.label||s.name;f.schema=schemas[key];
-        f.addEventListener('value-changed',e=>{e.stopPropagation();if(!e.detail?.value)return;const next=update(this._config,f.schema,f._cardData||{},e.detail.value);if(next!==this._config)this.emitConfig(next);});
+        f.addEventListener('value-changed',e=>{e.stopPropagation();if(!e.detail?.value)return;const next=update(this._config,f._cardSchema,f._cardData||{},e.detail.value);if(next!==this._config)this.emitConfig(next);});
       }
     }
         paintPreview(hsv){
@@ -1490,7 +2369,7 @@ const vehiclePacks = (() => {
           if(!cleared(v))data[field.name]=v;
         }
         form.hass=this._hass;
-        if(!same(form.schema,fields))form.schema=fields;
+        if(!same(form._cardSchema,fields)){form._cardSchema=fields;form.schema=editorLayout.schema(fields);}
         if(!same(form._cardData,data)){form._cardData={...data};form.data=data;}
       }
     }
@@ -1507,261 +2386,16 @@ const vehiclePacks = (() => {
  */
 (() => {
   'use strict';
-  const VERSION='0.1.5', DAY=86400000, MILE=1.609344;
-  const REQUIRED=['odometer','speed','soc','ignition','charging'];
-  const DEFAULTS={history_days:10,recent_trip_count:5,minimum_trip_km:2,refresh_minutes:2,units:'metric',speed_gap_minutes:5,late_update_minutes:6,
-    ignition_on:'on, true, 1, ready, hv ready, hv_ready, running, driving, active',
-    ignition_off:'off, false, 0, not ready, not_ready, parked, inactive, stopped',
-    charging_on:'on, true, 1, charging, active, ac charging, dc charging, ac_charging, dc_charging, charging_ac, charging_dc, charging ac, charging dc, hot_charging',
-    charging_off:'off, false, 0, not charging, not_charging, notcharging, idle, stopped, complete, completed, charged, plugged in, plugged_in, plugged, connected, disconnected, awaiting charge, waiting, paused, charge_complete, charge_canceled, stop_charging'};
+  const VERSION='0.1.5';
+  const { REQUIRED,cfg,cleanConfig,choose,findEntities,extractHistory,mergeHistory,reconstruct,summaries,convert,format,esc,nonnegative }=tripEngine;
   const TITLES={current:'Current / Last Trip',recent:'Recent Trips'};
   const METRICS={distance:['Distance','distance'],consumption:['Consumption','consumption'],duration:['Duration','duration'],avg_speed:['Average Speed','speed']};
-  const ALIASES={odometer:['odometer','total_mileage','total_distance','mileage'],speed:['speed','vehicle_speed','current_speed'],soc:['soc','battery_soc','state_of_charge','traction_battery_soc','battery_level','battery_percentage'],ignition:['ignition','ignition_state','ignition_status','hv_ready','vehicle_ready','ready','power_state'],charging:['charging_status','charging_state','is_charging','charging','charge_status','charge_state']};
-  // Exact translation keys only: as an entity ID suffix, 'battery' also matches a 12 V battery.
-  const TRANSLATION_KEYS={soc:['battery']};
-  const norm=v=>String(v??'').trim().toLowerCase(), key=v=>norm(v).replace(/[^a-z0-9]+/g,'_');
-  const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
-  const num=v=>v===null||v===undefined||typeof v==='boolean'||String(v).trim()===''||!Number.isFinite(Number(v))?null:Number(v);
-  const nonnegative=v=>v!==null&&v>=0;
-  const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-  const asList=v=>String(v??'').split(',').map(norm).filter(Boolean);
-  const bool=(v,on,off)=>{const s=norm(v);const a=asList(on).includes(s),b=asList(off).includes(s);return a===b?null:a};
-  const ts=v=>{if(v===null||v===undefined||v==='')return null;if(typeof v==='number')return Number.isFinite(v)?(v<1e12?v*1000:v):null;const t=Date.parse(v);return Number.isFinite(t)?t:null};
-  // Accept older YAML, but strip obsolete trip-source fields from the runtime
-  // configuration and from the next saved visual-editor change.
-  function cleanConfig(c){
-    const next={...c};delete next.source;
-    for(const k of Object.keys(next))if(k.startsWith('external_')||/^history_(attribute|order|distance_unit|speed_unit|consumption_unit|.*_field)$/.test(k))delete next[k];
-    if(next.entities)next.entities=Object.fromEntries(Object.entries(next.entities).filter(([k])=>REQUIRED.includes(k)));
-    return next;
-  }
-  const cfg=c=>({...DEFAULTS,...cleanConfig(c),history_days:clamp(Math.floor(num(c.history_days)??10),1,30),recent_trip_count:clamp(Math.floor(num(c.recent_trip_count)??5),1,30),minimum_trip_km:Math.max(0.1,num(c.minimum_trip_km)??2),refresh_minutes:clamp(num(c.refresh_minutes)??2,1,60),speed_gap_minutes:clamp(num(c.speed_gap_minutes)??5,1,30),late_update_minutes:clamp(num(c.late_update_minutes)??6,0,10)});
-  const unitKey=u=>norm(u).replace(/\s+/g,'').replace(/kilometers?/g,'km').replace(/kilometres?/g,'km').replace(/miles?/g,'mi').replace(/hours?/g,'h').replace(/minutes?/g,'min').replace(/seconds?/g,'s');
-  function convert(v,unit,type,fallback){
-    v=num(v);if(v===null)return null;const u=unitKey(unit||fallback);
-    const f={distance:{km:1,mi:MILE,m:.001},speed:{'km/h':1,kmh:1,kph:1,mph:MILE,'mi/h':MILE,'m/s':3.6},energy:{kwh:1,wh:.001,mwh:1000},duration:{s:1,min:60,h:3600,sec:1,hr:3600},soc:{'%':1,percent:1},consumption:{'kwh/100km':1,'wh/km':.1,'kwh/km':100,'kwh/100mi':1/MILE,'wh/mi':.1/MILE,'kwh/mi':100/MILE}};
-    if(type==='consumption'&&['km/kwh','mi/kwh'].includes(u))return v>0?100/(v*(u==='mi/kwh'?MILE:1)):null;
-    return Object.hasOwn(f[type]||{},u)?v*f[type][u]:null;
-  }
-  function stateValue(k,row,c,unit){
-    const s=row?.state??row?.s;if(k==='ignition')return bool(s,c.ignition_on,c.ignition_off);
-    if(k==='charging')return bool(s,c.charging_on,c.charging_off);
-    const type=k==='odometer'?'distance':k==='speed'?'speed':'soc';
-    const v=convert(s,row?.attributes?.unit_of_measurement||row?.a?.unit_of_measurement||unit,type,k==='soc'?'%':c[k+'_unit']);
-    return nonnegative(v)&&(k!=='soc'||v<=100)?v:null;
-  }
-  function choose(c,h){
-    const registry=Object.entries(h.entities||{}).map(([id,e])=>({...e,id:e.entity_id||id})).filter(e=>!e.disabled_by);
-    const compatible=e=>{
-      const name=key(e.id.split('.')[1]);
-      return /^(sensor|binary_sensor|switch)\./.test(e.id)&&(Object.values(TRANSLATION_KEYS).flat().includes(e.translation_key)||Object.values(ALIASES).some(list=>
-        list.some(a=>key(e.translation_key)===a||name===a||name.endsWith('_'+a))));
-    };
-    const ids=[...new Set(registry.filter(e=>/car[_-]?linko/i.test(e.platform||'')&&e.device_id&&compatible(e)).map(e=>e.device_id))];
-    const device=c.device||c.device_id||(ids.length===1?ids[0]:null);
-    const pool=device?registry.filter(e=>e.device_id===device&&compatible(e)):[];
-    const out={};
-    for(const k of REQUIRED){
-      if(Object.hasOwn(c.entities||{},k)){out[k]=c.entities[k];continue;}
-      const exact=pool.find(e=>TRANSLATION_KEYS[k]?.includes(e.translation_key)&&e.id.startsWith('sensor.'));
-      if(exact){out[k]=exact.id;continue;}
-      for(const a of ALIASES[k]){
-        const e=pool.find(e=>key(e.translation_key)===a)||pool.find(e=>key(e.id.split('.')[1])===a||key(e.id.split('.')[1]).endsWith('_'+a));
-        if(e&&/^(sensor|binary_sensor|switch)\./.test(e.id)){out[k]=e.id;break;}
-      }
-    }
-    return {out, device, multiple:!device && ids.length>1};
-  }
-  function findEntities(c,h){return choose(c,h).out;}
-  // REST history returns an array of arrays. Keep original units and timestamps.
-  function extractHistory(raw,ids){
-    if(!Array.isArray(raw))throw Error('Unexpected history response');
-    const result={};for(const id of ids)result[id]=[];
-    for(const rows of raw){
-      if(!Array.isArray(rows)||!rows.length)continue;
-      let id=rows.find(r=>r.entity_id)?.entity_id;if(!Object.hasOwn(result,id))continue;
-      let unit;
-      for(const r of rows){unit=r.attributes?.unit_of_measurement??unit;const t=ts(r.last_changed??r.last_updated??r.lu);if(t===null)continue;
-        result[id].push({t,state:r.state??r.s,attributes:{unit_of_measurement:unit}});}
-    }return result;
-  }
-  function mergeHistory(old,fresh,cutoff){
-    const out={};for(const id of new Set([...Object.keys(old),...Object.keys(fresh)])){
-      const byTime=new Map();for(const r of [...(old[id]||[]),...(fresh[id]||[])])byTime.set(r.t,r);
-      const rows=[...byTime.values()].sort((a,b)=>a.t-b.t);
-      let before=null;const retained=[];for(const r of rows){if(r.t<cutoff)before=r;else retained.push(r);}
-      if(before)retained.unshift(before);out[id]=retained;
-    }return out;
-  }
-  function reconstruct(history,entities,c0,from,now){
-    const c=cfg(c0),capacity=num(c.battery_kwh),ev=[],seen={},last={};
-    for(const k of REQUIRED){
-      const id=entities[k],rows=[...(history[id]||[])].sort((a,b)=>a.t-b.t);
-      for(const r of rows){
-        if(r.t>now)continue;
-        const v=stateValue(k,r,c,r.attributes?.unit_of_measurement);
-        if(last[k]===v)continue;last[k]=v;
-        ev.push({t:Math.max(from,r.t),rawTime:r.t,k,v});
-        if(v!==null&&seen[k]===undefined)seen[k]=Math.max(from,r.t);
-      }
-    }
-    ev.sort((a,b)=>a.t-b.t||a.rawTime-b.rawTime);
-    const coverageStart=REQUIRED.every(k=>seen[k]!==undefined)?Math.max(...Object.values(seen)):null;
-    const state={odometer:null,speed:null,soc:null,ignition:null,charging:null};
-    let trip=null,staged=null,preMove=null,prev=from,seenParked=false,skipped=0;
-    const lateWindow=c.late_update_minutes*60000;
-    // Individual HA entities from one vehicle update can be timestamped milliseconds apart.
-    const sampleWindow=250;
-    const trips=[];
-    const snapshot=()=>({...state});
-    // Use recorded speed as a consistency check, never as a replacement odometer.
-    function trackSpeed(target,speed,elapsed,t){
-      if(speed===null){target.movingKnown=false;return;}
-      if(speed>1){
-        if(t-target.lastSpeed>c.speed_gap_minutes*60000)target.movingKnown=false;
-        else {target.moving+=elapsed/1000;target.speedDistance+=speed*elapsed/3600000;}
-      }
-    }
-    function start(t,before){
-      if(!seenParked||state.ignition!==true||state.charging!==false)return;
-      // Speed can report before ignition. Accept only a short, continuously moving,
-      // otherwise parked/noncharging lead-in with a known baseline.
-      const lead=preMove&&t-preMove.time<=120000&&state.speed>1?preMove:null;
-      const baseline=lead?.baseline||before;
-      const delayedStart=state.speed>1&&baseline.odometer!==null&&state.odometer!==null&&state.odometer>baseline.odometer;
-      trip={start:lead?.time??t,odo0:baseline.odometer??state.odometer,soc0:lead?baseline.soc:(baseline.soc??state.soc),odo1:state.odometer,soc1:state.soc,moved:!!lead,moving:lead?.moving??0,movingKnown:lead?.movingKnown??true,speedDistance:lead?.speedDistance??0,maxSpeed:Math.max(lead?.maxSpeed??0,state.speed??0),delayedStart,uncertainEnd:false,distanceValid:true,energyValid:lead?lead.energyValid:true,lastSpeed:t,lastOdo:state.odometer};
-      preMove=null;
-    }
-    function finish(t,endState,active=false){
-      if(!trip)return null;
-      const d=trip.odo0!==null&&endState.odometer!==null?endState.odometer-trip.odo0:null,duration=Math.max(0,(t-trip.start)/1000);
-      if(!trip.moved||!trip.distanceValid||d===null||d<c.minimum_trip_km||duration<=0||(!trip.delayedStart&&d/(duration/3600)>250)){if(trip.moved&&!active)skipped++;return null;}
-      const drop=trip.soc0!==null&&endState.soc!==null?trip.soc0-endState.soc:null;
-      const energy=trip.energyValid&&capacity>0&&drop!==null&&drop>0?capacity*drop/100:null;
-      const mismatch=trip.movingKnown&&Math.abs(trip.speedDistance-d)>Math.max(1,d*.25);
-      const uncertainTime=trip.delayedStart||trip.uncertainEnd;
-      const avg=d/(duration/3600),moving=trip.moving>0?d/(trip.moving/3600):null;
-      // Quantised odometers and sparse state changes warrant tolerance. Never
-      // interpret the comparison as proof of actual speed or departure time.
-      const plausibleMax=trip.maxSpeed+Math.max(10,trip.maxSpeed*.15);
-      const avgOK=avg<=250&&(!trip.maxSpeed||avg<=plausibleMax);
-      const movingOK=trip.movingKnown&&moving!==null&&moving<=250&&trip.maxSpeed>1&&moving<=plausibleMax;
-      const timingConfidence=uncertainTime?'reduced':'high';
-      const speedConfidence=uncertainTime||mismatch||!trip.movingKnown?'reduced':'high';
-      return {start:trip.start,end:t,active,distance:d,energy,consumption:energy===null?null:energy/d*100,duration,avg_speed:avgOK?avg:null,moving_speed:movingOK?moving:null,estimated:true,
-        confidence:{duration:timingConfidence,avg_speed:avgOK?speedConfidence:'insufficient',moving_speed:movingOK?speedConfidence:'insufficient'},
-        reliability:{delayedStart:trip.delayedStart,uncertainEnd:trip.uncertainEnd,speedDistance:trip.speedDistance,speedDistanceMismatch:mismatch,movingCoverage:trip.movingKnown,maxSpeed:trip.maxSpeed}};
-    }
-    function commitStaged(){
-      if(!staged)return;
-      const held=trip;trip=staged.trip;const x=finish(staged.time,staged.end);if(x)trips.push(x);trip=held;staged=null;
-    }
-    for(let i=0;i<ev.length;){
-      const t=ev[i].t, before=snapshot(),delta=Math.max(0,t-prev);
-      if(trip)trackSpeed(trip,before.speed,delta,t);
-      else if(preMove)trackSpeed(preMove,before.speed,delta,t);
-      const changed=new Set();
-      // Apply different fields from a near-simultaneous acquisition as one batch.
-      // A second transition of the same entity is a separate acquisition unless
-      // its timestamp is exactly identical (e.g. an initial history boundary).
-      while(i<ev.length&&ev[i].t-t<=sampleWindow){
-        if(ev[i].t!==t&&changed.has(ev[i].k))break;
-        const e=ev[i++];state[e.k]=e.v;changed.add(e.k);
-      }
-      prev=t;
-      // A following active charge is never counted as part of a drive.
-      if(state.charging===true){
-        if(trip){trip.uncertainEnd=true;const x=finish(t,before);if(x)trips.push(x);trip=null;}
-        // Unplugging and ignition-on can arrive together, so keep a parked state seen while charging.
-        commitStaged();preMove=null;seenParked=state.ignition===false;continue;
-      }
-      if(state.charging===null){
-        if(trip?.moved)skipped++;trip=null;commitStaged();preMove=null;seenParked=false;continue;
-      }
-      if(state.ignition===null){
-        if(trip?.moved)skipped++;trip=null;commitStaged();preMove=null;seenParked=false;continue;
-      }
-      // Wait for a known parked state before accepting a new ignition session.
-      if(state.ignition===false){
-        if(trip){
-          // Accept same-timestamp final readings, then allow a short late odometer/SOC update.
-          if(state.odometer===null||state.odometer<trip.lastOdo)trip.distanceValid=false;
-          if(state.soc===null)trip.energyValid=false;
-          trip.uncertainEnd=state.speed===null||state.speed>1;
-          const end={...state};if(state.speed>1||((end.odometer??-1)>(trip.odo0??Infinity)))trip.moved=true;
-          staged={trip,end,time:t,initialOdo:end.odometer,lateOdoAt:null,lateSoc:null,lateBlocked:false};trip=null;preMove=null;
-        }else{
-          // A genuine new zero-to-moving speed transition is a possible next trip.
-          // Do not assign its distance to the staged, ignition-off trip.
-          const newMovement=changed.has('speed')&&before.speed!==null&&before.speed<=1&&state.speed>1;
-          if(staged&&(t-staged.time>lateWindow||newMovement))commitStaged();
-          if(newMovement&&seenParked&&before.odometer!==null){
-            preMove={time:t,baseline:before,energyValid:before.soc!==null&&state.soc!==null,moving:0,movingKnown:true,speedDistance:0,maxSpeed:state.speed,lastSpeed:t};
-          }else if(preMove&&(state.speed===null||state.speed<=1||t-preMove.time>120000||state.odometer===null||state.odometer<preMove.baseline.odometer))preMove=null;
-          if(preMove&&state.soc===null)preMove.energyValid=false;
-          if(preMove&&changed.has('speed')){preMove.lastSpeed=t;preMove.maxSpeed=Math.max(preMove.maxSpeed,state.speed??0);}
-          if(staged&&lateWindow>0&&t-staged.time<=lateWindow){
-            // Adaptive parked polling can deliver the final odometer several minutes late.
-            // Limit the total correction, never cross ignition/charging/unknown boundaries.
-            if(changed.has('odometer')){
-              if(state.odometer===null||staged.initialOdo===null||state.odometer<staged.end.odometer||state.odometer-staged.initialOdo>5)staged.lateBlocked=true;
-              if(!staged.lateBlocked&&staged.trip.moved&&state.odometer>staged.end.odometer){
-                staged.end.odometer=state.odometer;staged.lateOdoAt=t;
-              }
-            }
-            if(changed.has('soc')){
-              // A standalone parked SOC decline is not driving consumption.
-              staged.lateSoc=state.soc!==null&&staged.end.soc!==null&&state.soc<=staged.end.soc?{value:state.soc,time:t}:null;
-            }
-            if(!staged.lateBlocked&&staged.lateOdoAt!==null&&staged.lateSoc&&Math.abs(staged.lateOdoAt-staged.lateSoc.time)<=60000){
-              staged.end.soc=staged.lateSoc.value;
-            }
-          }
-        }
-        seenParked=true;continue;
-      }
-      if(staged)commitStaged();
-      if(!trip&&before.ignition===false)start(t,before);
-      if(trip){
-        if(changed.has('speed')){trip.lastSpeed=t;trip.maxSpeed=Math.max(trip.maxSpeed,state.speed??0);}
-        if(state.speed>1||(state.odometer!==null&&trip.odo0!==null&&state.odometer>trip.odo0))trip.moved=true;
-        if(changed.has('odometer')){
-          if(state.odometer===null||(trip.lastOdo!==null&&state.odometer<trip.lastOdo))trip.distanceValid=false;
-          if(state.odometer!==null)trip.lastOdo=state.odometer;
-        }
-        if(state.soc===null)trip.energyValid=false;
-        trip.odo1=state.odometer;trip.soc1=state.soc;
-      }
-    }
-    if(staged)commitStaged();
-    let active=null;
-    if(trip){
-      trackSpeed(trip,state.speed,Math.max(0,now-prev),now);
-      active=finish(now,state,true);
-      if(!active&&trip.moved)active={start:trip.start,end:now,active:true,distance:trip.distanceValid&&trip.odo0!==null&&state.odometer!==null?Math.max(0,state.odometer-trip.odo0):null,energy:null,consumption:null,duration:(now-trip.start)/1000,avg_speed:null,moving_speed:null,estimated:true,confidence:{duration:trip.delayedStart?'reduced':'high',avg_speed:'insufficient',moving_speed:'insufficient'}};
-    }
-    trips.sort((a,b)=>a.end-b.end);
-    return {trips,active,coverageStart,skipped};
-  }
-  function summaries(data,count=5){
-    const rows=data.trips;
-    return {trip:data.active||rows.at(-1)||{},recent:[...rows].reverse().slice(0,clamp(Math.floor(num(count)??5),1,30))};
-  }
   function formatDate(t,zone){
     if(!Number.isFinite(t))return ['–',''];
     try{
       const date=new Date(t),opts=zone?{timeZone:zone}:{};
       return [new Intl.DateTimeFormat('en-GB',{...opts,day:'2-digit',month:'short',year:'2-digit'}).format(date),new Intl.DateTimeFormat('en-GB',{...opts,hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date)];
     }catch{return [new Date(t).toISOString().slice(0,10),new Date(t).toISOString().slice(11,16)]}
-  }
-  function format(v,type,c){
-    const imperial=c.units==='imperial';if(!nonnegative(v))return ['–',''];
-    if(type==='duration')return [String(Math.round(v/60)),'min'];
-    if(type==='distance')return [(imperial?v/MILE:v).toFixed(1),imperial?'mi':'km'];
-    if(type==='speed')return [(imperial?v/MILE:v).toFixed(0),imperial?'mph':'km/h'];
-    if(type==='energy')return [v.toFixed(1),'kWh'];
-    if(type==='consumption')return [(imperial?v*MILE:v).toFixed(1),imperial?'kWh/100 mi':'kWh/100 km'];
-    return [String(v),''];
   }
   const CSS=`
   :host{display:block}ha-card{display:block;background:var(--ha-card-background,var(--card-background-color,#1c1c1c));color:var(--primary-text-color,#eee);border-radius:20px;overflow:hidden;padding:17px;box-sizing:border-box;container-type:inline-size}
@@ -1802,7 +2436,7 @@ const vehiclePacks = (() => {
     }).join('')+'</tbody></table>';
   }
   class TripsCard extends HTMLElement{
-    constructor(){super();this.attachShadow({mode:'open'});this._history={};this._generation=0;this._lastFetch=0;this._nextFetch=0;this._historyEnd=0;}
+    constructor(){super();this.attachShadow({mode:'open'});this._generation=0;this._nextFetch=0;}
     static getStubConfig(){return {}}
     static getConfigElement(){return document.createElement('chery-trips-card-editor')}
     getCardSize(){return 7}getGridOptions(){return {columns:12,min_columns:6}}
@@ -1812,7 +2446,7 @@ const vehiclePacks = (() => {
       // Cosmetic changes must not restart a multi-day history scan in the editor.
       const signature=x=>JSON.stringify(Object.fromEntries(Object.entries(x||{}).filter(([k])=>!['name','show_title','labels','display','units','recent_trip_count'].includes(k))));
       const changed=signature(c)!==signature(this._c);
-      this._c=c;if(changed){this._generation++;this._history={};this._nextFetch=0;this._historyEnd=0;this._data=null;this._meta=null;this._error=null;this._loading=false;this._identity=null;}
+      this._c=c;if(changed){this._generation++;this._nextFetch=0;this._data=null;this._meta=null;this._error=null;this._loading=false;this._identity=null;}
       else if(this._meta)this._data=summaries(this._meta,c.recent_trip_count);
       if(this._hass)this.hass=this._hass;
     }
@@ -1826,32 +2460,24 @@ const vehiclePacks = (() => {
     disconnectedCallback(){clearInterval(this._timer);this._generation++;this._loading=false;this._nextFetch=0;}
     set hass(h){
       this._hass=h;if(!this._c)return;
-      this._e=findEntities(this._c,h);
-      const identity=JSON.stringify(REQUIRED.map(k=>this._e[k]));
-      if(this._identity!==identity){this._generation++;this._identity=identity;this._history={};this._historyEnd=0;this._nextFetch=0;this._data=null;this._meta=null;this._error=null;this._loading=false;}
+      const resolved=choose(this._c,h);
+      this._e=resolved.out;
+      const identity=tripHistory.identity(resolved);
+      const connection=tripHistory.connection(h);
+      if(this._identity!==identity||this._connection!==connection){this._connection=connection;this._generation++;this._identity=identity;this._nextFetch=0;this._data=null;this._meta=null;this._error=null;this._loading=false;}
       this.refresh();
     }
-    missing(){return REQUIRED.filter(k=>!this._e?.[k]).concat(num(this._c.battery_kwh)>0?[]:['battery capacity']);}
+    missing(){return REQUIRED.filter(k=>!this._e?.[k]);}
     async refresh(force=false){
       if(!this._c||!this._hass)return;
       const missing=this.missing();if(missing.length){this.render();return;}
       if(this._loading||(!force&&Date.now()<this._nextFetch)){this.render();return;}
-      const token=++this._generation,c=this._c,e={...this._e},h=this._hass,now=Date.now(),cutoff=now-c.history_days*DAY,ids=[...new Set(REQUIRED.map(k=>e[k]))];
+      const token=++this._generation,c=this._c,e=this._e,h=this._hass,now=Date.now();
       this._loading=true;this._error=null;this._nextFetch=now+c.refresh_minutes*60000;this.render();
       try{
-        // Small bounded batches for first load, incremental requests thereafter.
-        const from=Math.max(cutoff,this._historyEnd?this._historyEnd-120000:cutoff);
-        let combined=this._history;
-        for(let start=from;start<now;){
-          const end=Math.min(start+3*DAY,now);
-          const url='history/period/'+encodeURIComponent(new Date(start).toISOString())+'?filter_entity_id='+encodeURIComponent(ids.join(','))+'&end_time='+encodeURIComponent(new Date(end).toISOString())+'&significant_changes_only=0';
-          const raw=await h.callApi('GET',url);
-          if(token!==this._generation)return;
-          combined=mergeHistory(combined,extractHistory(raw,ids),cutoff);start=end;
-        }
+        const result=await tripHistory.load(h,this._identity,e,c,force);
         if(token!==this._generation)return;
-        this._history=combined;this._historyEnd=now;this._lastFetch=now;
-        const computed=reconstruct(combined,e,c,cutoff,now);
+        const { history:combined, computed }=result;
         this._data=summaries(computed,this._c.recent_trip_count);this._meta=computed;
         this._error=REQUIRED.filter(k=>!(combined[e[k]]||[]).length).length?'One or more required sensors have no Recorder history.':null;
       }catch(err){if(token===this._generation)this._error='Unable to read Recorder history. Check entity recording and access permissions. '+(err?.message||'');}
@@ -1880,10 +2506,11 @@ const vehiclePacks = (() => {
     {name:'show_title',label:'Show Card Title',selector:{boolean:{}}},
     {name:'name',label:'Card Title',selector:{text:{}}}
   ];
+  const advancedReconstruction=[number('speed_gap_minutes','Maximum speed interval for moving-time estimate (minutes)',1,30,1),number('late_update_minutes','Late odometer update allowance (minutes; 0 disables)',0,10,1),select('odometer_unit','Odometer fallback unit (if missing)',[['km','km'],['mi','miles']]),select('speed_unit','Speed fallback unit (if missing)',[['km/h','km/h'],['mph','mph']]),text('ignition_on','Ignition active values (comma separated)'),text('ignition_off','Ignition inactive values'),text('charging_on','Actively charging values'),text('charging_off','Charging inactive values')];
   const schema={
     main:[...titleFields,select('units','Display Units',[['metric','Metric'],['imperial','Imperial']])],
     inputs:[field('device','Vehicle Device (Optional)',{device:{}}),...REQUIRED.map(k=>entity(k,({odometer:'Odometer',speed:'Vehicle speed',soc:'Battery SOC',ignition:'Ignition / HV Ready',charging:'Charging Status Sensor'})[k])),number('battery_kwh','Usable Battery Capacity (kWh)',1,1000,.1)],
-    reconstruction:[number('history_days','History days (1–30)',1,30,1),number('minimum_trip_km','Minimum completed trip distance (km)',.1,50,.1),number('refresh_minutes','History refresh (minutes)',1,60,1),number('speed_gap_minutes','Maximum speed interval for moving-time estimate (minutes)',1,30,1),number('late_update_minutes','Late odometer update allowance (minutes; 0 disables)',0,10,1),select('odometer_unit','Odometer fallback unit (if missing)',[['km','km'],['mi','miles']]),select('speed_unit','Speed fallback unit (if missing)',[['km/h','km/h'],['mph','mph']]),text('ignition_on','Ignition active values (comma separated)'),text('ignition_off','Ignition inactive values'),text('charging_on','Actively charging values'),text('charging_off','Charging inactive values')],
+    reconstruction:[number('history_days','History days (1–30)',1,30,1),number('minimum_trip_km','Minimum completed trip distance (km)',.1,50,.1),number('refresh_minutes','History refresh (minutes)',1,60,1),...advancedReconstruction],
     display:[...Object.entries(TITLES).map(([k,v])=>field('show_'+k,'Show '+v,{boolean:{}})),number('recent_trip_count','Number of recent trips',1,30,1)],
     labels:[...Object.entries(TITLES).map(([k,v])=>text('label_'+k,v+' heading')), ...Object.entries(METRICS).map(([k,v])=>text('label_'+k,v[0]+' label')),text('label_date','Date column label')]
   };
@@ -1909,13 +2536,17 @@ const vehiclePacks = (() => {
     return changed?next:c;
   }
   class TripsEditor extends HTMLElement{
+    get editorSchema(){return schema;}
+    get editorSections(){return sections;}
+    get defaultTitle(){return 'Vehicle Trips';}
+    mergeEditorValues(group,before,after){return mergeForm(this._c,group,before,after);}
     constructor(){super();this.attachShadow({mode:'open'});}
     setConfig(c){this._c=c||{};this.render()}
     set hass(h){this._h=h;this.render()}
     fieldValue(key,c,resolved,read){
       if(key==='device')return resolved.device;
       if(key==='show_title')return c.show_title??true;
-      if(key==='name')return c.name??'Vehicle Trips';
+      if(key==='name')return c.name??this.defaultTitle;
       if(key.startsWith('entity_'))return resolved.out[key.slice(7)];
       return read(c,key);
     }
@@ -1959,11 +2590,11 @@ const vehiclePacks = (() => {
     }
     connectedCallback(){this.render();}
     init(){
-      this.shadowRoot.innerHTML='<style>:host{display:block}[data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px}summary{font-weight:600;cursor:pointer;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;line-height:1.4;color:var(--secondary-text-color,#aaa)}</style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p><ha-form data-section="main"></ha-form>'+sections.map(([k,title,open])=>'<details '+(open?'open':'')+'><summary>'+title+'</summary>'+(k==='inputs'?'<p>All five sensors and battery capacity are required. Select active charging status separately from cable connection.</p>':k==='reconstruction'?'<p>Recorder retention limits available data. Adjust active/inactive value lists if your integration uses different states.</p>':'')+'<ha-form data-section="'+k+'"></ha-form></details>').join('');
+      this.shadowRoot.innerHTML='<style>:host{display:block}[data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px}summary{font-weight:600;cursor:pointer;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;line-height:1.4;color:var(--secondary-text-color,#aaa)}'+editorLayout.css+'</style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p><ha-form data-section="main"></ha-form>'+this.editorSections.map(([k,title,open])=>'<details '+(open?'open':'')+'><summary>'+title+'</summary>'+(k==='inputs'?'<p>All five sensors are required. Battery capacity is optional and enables estimated consumption. Select active charging status separately from cable connection.</p>':k==='reconstruction'?'<p>Recorder retention limits available data. Adjust active/inactive value lists if your integration uses different states.</p>':'')+'<ha-form data-section="'+k+'"></ha-form></details>').join('');
       this._forms={};
       for(const f of this.shadowRoot.querySelectorAll('ha-form')){
-        const k=f.dataset.section;this._forms[k]=f;f.schema=schema[k];f.computeLabel=x=>x.label||x.name;
-        f.addEventListener('value-changed',ev=>{ev.stopPropagation();if(!ev.detail?.value)return;const next=mergeForm(this._c,k,f._cardData||{},ev.detail.value);if(next!==this._c)this.emitConfig(next);});
+        const k=f.dataset.section;this._forms[k]=f;f.computeLabel=x=>x.label||x.name;
+        f.addEventListener('value-changed',ev=>{ev.stopPropagation();if(!ev.detail?.value)return;const next=this.mergeEditorValues(k,f._cardData||{},ev.detail.value);if(!compare(next,this._c))this.emitConfig(next);else if(!compare(ev.detail.value,f._cardData))f.data={...f._cardData};});
       }
     }
     emitConfig(next){
@@ -1977,23 +2608,393 @@ const vehiclePacks = (() => {
       const c=this._c, resolved=choose(c,this._h);
       this.updateDiscovery(c,resolved);
       for(const [key,form] of Object.entries(this._forms)){
-        const fields=this.describeFields(schema[key],c,resolved);
+        const fields=this.describeFields(this.editorSchema[key],c,resolved);
         const data={};
         for(const field of fields){
           const v=this.fieldValue(field.name,c,resolved,formValue);
           if(!absent(v))data[field.name]=v;
         }
         form.hass=this._h;
-        if(!compare(form.schema,fields))form.schema=fields;
+        if(!compare(form._cardSchema,fields)){form._cardSchema=fields;form.schema=editorLayout.schema(fields);}
         if(!compare(form._cardData,data)){form._cardData={...data};form.data=data;}
       }
     }
   }
+  tripCardEditor.Base=TripsEditor;
+  tripCardEditor.advancedReconstruction=advancedReconstruction;
   if(!customElements.get('chery-trips-card'))customElements.define('chery-trips-card',TripsCard);
   if(!customElements.get('chery-trips-card-editor'))customElements.define('chery-trips-card-editor',TripsEditor);
   if(!(window.customCards||[]).some(x=>x.type==='chery-trips-card'))(window.customCards=window.customCards||[]).push({type:'chery-trips-card',name:'CarLinko Trips Card',description:'Vehicle trip statistics from recorded sensor history',preview:true});
   // Test-only CommonJS export. The browser has no module global.
   if(typeof module!=='undefined'&&module.exports)module.exports={VERSION,cfg,findEntities,extractHistory,mergeHistory,reconstruct,summaries,convert,format,formatMetric,formatDate,mergeForm};
+})();
+
+;
+(() => {
+  const {GraphCard,register,metrics,dateLabel,elapsed,speedFactor,samples,plotPaths,stepAt,round,chartAxes,renderIfChanged}=tripGraphs;
+  const tag='carlinko-trip-analysis-card', title='Trip Analysis';
+  const definitions={distance:['Distance','distance'],consumption:['Consumption','consumption'],
+    duration:['Duration','duration'],avg_speed:['Average Speed','speed']};
+  const geometry={left:42,right:450,top:22,bottom:125};
+  const plotX=(seconds,duration)=>round(geometry.left+(geometry.right-geometry.left)*seconds/duration);
+
+  const plotY=(value,min,max)=>round(geometry.bottom-(geometry.bottom-geometry.top)*(value-min)/(max-min));
+
+  function chart(points,duration,type,unit,maximum,average,minimum=0){
+    const {left,right,top,bottom}=geometry;
+    const y=value=>plotY(value,minimum,maximum);
+    const x=value=>plotX(value,duration);
+    const {line,area,dots}=plotPaths(points,x,y,bottom);
+    const margin=(right-left)*.035;
+    const axes=chartAxes({...geometry,maximum,minimum,unit,
+      times:[[left+margin,'0:00'],[x(duration/2),elapsed(duration/2)],[right-margin,elapsed(duration)]]});
+    const guide=average==null?'':`<path class="average-line" d="M${left} ${y(average)}H${right}"><title>Average speed</title></path>`;
+    return `<svg class="${type}-chart" part="${type}-chart" viewBox="0 0 470 150" preserveAspectRatio="none" aria-hidden="true">
+      ${axes}${type==='speed'?`<path class="speed-area" d="${area}"/>`:''}${guide}
+      <path class="${type}-line" d="${line}"/>${dots.map(([px,py])=>`<circle class="${type}-point" cx="${px}" cy="${py}" r="2.2"/>`).join('')}
+      <path class="chart-cursor" visibility="hidden"/>
+      <circle class="${type}-point ${type}-cursor-marker" part="${type}-cursor-marker" r="3.2" visibility="hidden"/></svg>`;
+  }
+
+  class AnalysisCard extends GraphCard{
+    static getConfigElement(){return document.createElement(tag+'-editor');}
+    get defaultTitle(){return title;}
+    get cardClass(){return 'trip-analysis-card';}
+    get content(){return `
+      <nav class="trip-selector trip-navigation" part="trip-selector" aria-label="Completed trips">
+        <button class="previous-trip" part="previous-trip" aria-label="Older trip">‹</button>
+        <select class="trip-list" part="trip-list" aria-label="Select a completed trip"></select>
+        <button class="next-trip" part="next-trip" aria-label="Newer trip">›</button>
+      </nav>
+      <p class="empty-state" hidden>No completed trips in the selected period.</p>
+      <div class="trip-details" hidden>
+        <section class="metrics-grid trip-analysis-metrics" part="metrics trip-analysis-metrics" aria-label="Trip summary"></section>
+        <section class="chart-container speed-section" part="speed-section" aria-label="Speed chart. Use arrow keys to inspect readings." tabindex="0">
+          <h3 class="chart-title">Speed</h3><div class="svg-host"></div>
+        </section>
+        <section class="chart-container soc-section" part="soc-section" aria-label="Battery charge chart. Use arrow keys to inspect readings." tabindex="0">
+          <h3 class="chart-title">Battery SOC</h3><div class="svg-host"></div><p class="chart-legend"></p>
+        </section>
+        <p class="chart-tooltip" part="chart-tooltip" aria-live="polite" hidden></p>
+      </div>`;}
+    bind(find){
+      this.controls={
+        nav:find('.trip-selector'),older:find('.previous-trip'),newer:find('.next-trip'),select:find('.trip-list'),
+        empty:find('.empty-state'),details:find('.trip-details'),metrics:find('.metrics-grid'),
+        speed:find('.speed-section'),soc:find('.soc-section'),legend:find('.chart-legend'),tooltip:find('.chart-tooltip')
+      };
+      this.controls.older.addEventListener('click',()=>this.select(this.index-1));
+      this.controls.newer.addEventListener('click',()=>this.select(this.index+1));
+      this.controls.select.addEventListener('change',event=>this.select(Number(event.target.value)));
+      for(const section of [this.controls.speed,this.controls.soc]){
+        const host=section.querySelector('.svg-host');
+        host.addEventListener('pointermove',event=>{if(event.pointerType!=='touch'||event.buttons)this.pointAt(event,host);});
+        host.addEventListener('pointerdown',event=>this.pointAt(event,host));
+        section.addEventListener('keydown',event=>{
+          if(event.key==='Escape'){this.cursorTime=null;this.showCursor();return;}
+          if(!this.times?.length||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+          event.preventDefault();
+          const next=event.key==='Home'?0:event.key==='End'?this.times.length-1:
+            this.cursorTime==null?0:event.key==='ArrowRight'
+              ?this.times.findIndex(time=>time>this.cursorTime)
+              :this.times.findLastIndex(time=>time<this.cursorTime);
+          if(next<0&&event.key==='ArrowRight')return;
+          this.cursorTime=this.times[Math.max(0,Math.min(next,this.times.length-1))];
+          this.showCursor();
+        });
+      }
+    }
+    resetSelection(){this.selectedStart=null;this.activeStart=null;this.cursorTime=null;this.signature=null;}
+    select(index){
+      const trip=this.rows[index];
+      if(!trip)return;
+      this.selectedStart=index===this.rows.length-1?null:trip.start;
+      this.cursorTime=null;
+      this.renderData();
+    }
+    renderData(){
+      const c=this.config,e=this.controls;
+      this.rows=this.result?.computed.trips||[];
+      const found=this.rows.findIndex(row=>row.start===this.selectedStart);
+      this.index=found<0?this.rows.length-1:found;
+      const trip=this.rows[this.index];
+      e.nav.hidden=!trip;
+      e.details.hidden=!trip;
+      e.empty.hidden=Boolean(trip||this.missing?.length||!this.result);
+      if(!trip)return;
+      if(this.activeStart!==trip.start)this.cursorTime=null;
+      this.activeStart=trip.start;
+      if(found<0)this.selectedStart=null;
+      const optionSignature=[this.rows,this._hass.locale?.language,this._hass.language,this._hass.config?.time_zone];
+      if(!this.optionSignature||optionSignature.some((value,i)=>value!==this.optionSignature[i])){
+        this.optionSignature=optionSignature;
+        const options=this.rows.map((row,i)=>`<option value="${i}">${tripEngine.esc(dateLabel(row.start,this._hass))}</option>`).join('');
+        renderIfChanged(e.select,options);
+      }
+      if(e.select.value!==String(this.index))e.select.value=String(this.index);
+      e.older.disabled=this.index===0;
+      e.newer.disabled=this.index===this.rows.length-1;
+      renderIfChanged(e.metrics,metrics(c,definitions,trip,trip.confidence));
+      e.metrics.hidden=Object.keys(definitions).every(key=>c.display?.[key]===false);
+      const showSpeed=c.display?.speed_graph!==false, showSoc=c.display?.battery_graph!==false;
+      e.speed.hidden=!showSpeed;
+      e.soc.hidden=!showSoc;
+      const signature=[this.result,trip,c.units,showSpeed,showSoc,c.display?.average_speed_line];
+      if(!this.signature||signature.some((value,index)=>value!==this.signature[index])){
+        this.signature=signature;
+        this.duration=trip.duration;
+        const history=this.result.history;
+        this.speed=showSpeed?samples(history[this.entities.speed],'speed',trip,c).map(p=>
+          p.v===null?p:{...p,v:p.v*speedFactor(c)}):[];
+        this.soc=showSoc?samples(history[this.entities.soc],'soc',trip,c):[];
+        const avg=c.display?.average_speed_line!==false&&trip.avg_speed!=null?trip.avg_speed*speedFactor(c):null;
+        const yMax=Math.max(20,Math.ceil(Math.max(avg??0,...this.speed.map(p=>p.v??0))/20)*20);
+        this.times=[...new Set([...this.speed,...this.soc].map(p=>p.t))].sort((a,b)=>a-b);
+        if(this.times.length)this.times=[...new Set([0,...this.times,trip.duration])];
+        this.speedDomain=[0,yMax];
+        if(showSpeed)renderIfChanged(e.speed.querySelector('.svg-host'),chart(this.speed,trip.duration,'speed',
+          c.units==='imperial'?'mph':'km/h',yMax,avg));
+        if(showSoc){
+          const levels=[trip.soc_start,trip.soc_end,...this.soc.map(point=>point.v)].filter(Number.isFinite);
+          const minimum=levels.length?Math.max(0,Math.floor((Math.min(...levels)-2)/4)*4):0;
+          const maximum=levels.length?Math.min(100,Math.ceil((Math.max(...levels)+2)/4)*4):100;
+          this.socDomain=[minimum,maximum];
+          renderIfChanged(e.soc.querySelector('.svg-host'),chart(this.soc,trip.duration,'soc','%',maximum,null,minimum));
+        }
+      }
+      const socText=value=>value==null?'—':value+'%';
+      const startReading=trip.start_acquisition?.soc;
+      const startNote=startReading&&startReading.value!==trip.soc_start?' (baseline)':'';
+      const endNote=trip.soc_end_reported_at>trip.end
+        ?trip.soc_end_reported_at===trip.end_acquisition?.soc?.at?' (end acquisition)':' (reported after trip)':'';
+      const legend='Start '+socText(trip.soc_start)+startNote+' · End '+socText(trip.soc_end)+endNote;
+      if(e.legend.textContent!==legend)e.legend.textContent=legend;
+      this.showCursor();
+    }
+    pointAt(event,host){
+      const svg=host.querySelector('svg');
+      if(!svg||!this.times?.length)return;
+      const matrix=svg.getScreenCTM();
+      if(!matrix)return;
+      const point=svg.createSVGPoint();
+      point.x=event.clientX;point.y=event.clientY;
+      const x=point.matrixTransform(matrix.inverse()).x;
+      const fraction=(x-geometry.left)/(geometry.right-geometry.left);
+      this.cursorTime=this.duration*Math.max(0,Math.min(fraction,1));
+      this.showCursor();
+    }
+    showCursor(){
+      const active=this.cursorTime!=null&&this.times?.length>0;
+      const time=active?Math.min(this.cursorTime,this.duration):null;
+      const speed=active?stepAt(this.speed,time):null,soc=active?stepAt(this.soc,time):null;
+      for(const [kind,section,value,domain] of [
+        ['speed',this.controls.speed,speed,this.speedDomain],['soc',this.controls.soc,soc,this.socDomain]
+      ]){
+        const cursor=section.querySelector('.chart-cursor');
+        const marker=section.querySelector('.'+kind+'-cursor-marker');
+        if(!cursor||!marker)continue;
+        cursor.setAttribute('visibility',active&&!section.hidden?'visible':'hidden');
+        marker.setAttribute('visibility',value&&!section.hidden?'visible':'hidden');
+        if(active){
+          const x=plotX(time,this.duration);
+          cursor.setAttribute('d',`M${x} ${geometry.top}V${geometry.bottom}`);
+          if(value){
+            marker.setAttribute('cx',x);
+            marker.setAttribute('cy',plotY(value.v,...domain));
+          }
+        }
+      }
+      const tooltip=this.controls.tooltip;
+      tooltip.hidden=!active;
+      if(!active)return;
+      const unit=this.config.units==='imperial'?'mph':'km/h';
+      const read=(point,units,value)=>point?.v==null?'—':
+        value(point.v)+units+(point.afterEndMs?' (+'+point.afterEndMs+' ms after end)':'');
+      const message=[elapsed(time),!this.controls.speed.hidden?'Speed '+read(speed,' '+unit,value=>Number(value.toFixed(1))):null,
+        !this.controls.soc.hidden?'SOC '+read(soc,'%',String):null].filter(Boolean).join(' · ');
+      if(tooltip.textContent!==message)tooltip.textContent=message;
+    }
+  }
+
+  register(tag,'CarLinko Trip Analysis Card','Inspect speed and battery readings for a completed drive',AnalysisCard,{
+    title,metrics:definitions,options:[['speed_graph','Show speed graph'],['battery_graph','Show battery graph'],
+      ['average_speed_line','Show average speed reference line']]
+  });
+})();
+
+;
+(() => {
+  const {GraphCard,register,metrics,dateLabel,measurement,consumptionFactor,comparison,consumeValid,chartAxes,renderIfChanged}=tripGraphs;
+  const {esc}=tripEngine;
+  const tag='carlinko-trip-consumption-card', title='Trip Consumption';
+  const definitions={average:['Average','consumption'],best:['Best Trip','consumption'],
+    total_distance:['Total Distance','distance']};
+
+  class ConsumptionCard extends GraphCard{
+    static getConfigElement(){return document.createElement(tag+'-editor');}
+    get defaultTitle(){return title;}
+    get cardClass(){return 'trip-consumption-card';}
+    get content(){return `
+      <p class="empty-state" hidden>No completed trips in the selected period.</p>
+      <div class="trip-details" hidden>
+        <section class="metrics-grid trip-consumption-metrics" part="metrics trip-consumption-metrics" aria-label="Trip comparison summary"></section>
+        <section class="chart-container consumption-section" part="consumption-section" aria-label="Completed trip comparison">
+          <h3 class="chart-title">Consumption by trip</h3>
+          <div class="chart-scroll"><div class="bar-plot"></div></div>
+          <p class="chart-legend weighted-average-legend" part="chart-legend weighted-average-legend" hidden>
+            <span class="weighted-average-sample" part="weighted-average-sample" aria-hidden="true"></span>Weighted Average
+          </p>
+          <p class="chart-tooltip" part="chart-tooltip" aria-live="polite" hidden></p>
+        </section>
+      </div>`;}
+    bind(find){
+      this.controls={empty:find('.empty-state'),details:find('.trip-details'),metrics:find('.metrics-grid'),
+        plot:find('.bar-plot'),legend:find('.chart-legend'),tooltip:find('.chart-tooltip')};
+      const plot=this.controls.plot;
+      plot.addEventListener('click',event=>{
+        const target=event.target.closest('[data-trip]');
+        if(target)this.activate(Number(target.dataset.trip));
+        else this.clearSelection();
+      });
+      plot.addEventListener('keydown',event=>{
+        const target=event.target.closest('[data-trip]');
+        if(!target)return;
+        const index=Number(target.dataset.trip);
+        if(event.key==='Enter'||event.key===' '){event.preventDefault();this.activate(index);}
+        if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+          event.preventDefault();
+          plot.querySelector(`[data-trip="${index+(event.key==='ArrowLeft'?-1:1)}"]`)?.focus();
+        }
+      });
+    }
+    connectedCallback(){
+      super.connectedCallback();
+      this.dismissOutside=event=>{
+        if(this.selectedStart!=null&&!event.composedPath().includes(this.controls.plot))this.clearSelection();
+      };
+      this.dismissWithEscape=event=>{if(event.key==='Escape')this.clearSelection();};
+      this.ownerDocument.addEventListener('click',this.dismissOutside,true);
+      this.ownerDocument.addEventListener('keydown',this.dismissWithEscape);
+      this.chartObserver=new ResizeObserver(()=>{
+        if(this.config&&this._hass)this.renderData();
+      });
+      this.chartObserver.observe(this.controls.plot.parentElement);
+    }
+    disconnectedCallback(){
+      this.chartObserver?.disconnect();
+      this.ownerDocument.removeEventListener('click',this.dismissOutside,true);
+      this.ownerDocument.removeEventListener('keydown',this.dismissWithEscape);
+      this.clearSelection();
+      super.disconnectedCallback();
+    }
+    clearSelection(){
+      clearTimeout(this.selectionTimer);
+      this.selectionTimer=null;
+      this.selectedStart=null;
+      const e=this.controls;
+      if(e){
+        e.plot.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
+        e.tooltip.hidden=true;
+      }
+    }
+    activate(index){
+      const row=this.comparison?.rows[index];
+      if(!row)return;
+      if(this.selectedStart===row.start){this.clearSelection();return;}
+      this.clearSelection();
+      this.selectedStart=row.start;
+      this.inspect(index);
+      this.selectionTimer=setTimeout(()=>this.clearSelection(),10000);
+    }
+    resetSelection(){this.clearSelection();this.source=null;this.chartSignature=null;}
+    renderData(){
+      const c=this.config,e=this.controls;
+      const trips=this.result?.computed.trips;
+      if(this.source!==trips||this.count!==c.recent_trip_count||!this.comparison){
+        this.source=trips;
+        this.count=c.recent_trip_count;
+        this.comparison=comparison(trips||[],this.count);
+      }
+      const figures=this.comparison;
+      const rows=figures.rows;
+      e.details.hidden=!rows.length;
+      e.empty.hidden=Boolean(rows.length||!this.result||this.missing?.length);
+      if(!rows.length){this.clearSelection();return;}
+      renderIfChanged(e.metrics,metrics(c,definitions,figures));
+      e.metrics.hidden=Object.keys(definitions).every(key=>c.display?.[key]===false);
+      const plotWidth=e.plot.parentElement.clientWidth-6;
+      const signature=[plotWidth,figures,c.units,c.display?.bar_value_labels,c.display?.average_line,this._hass.locale?.language,this._hass.language,this._hass.config?.time_zone];
+      if(!this.chartSignature||signature.some((value,index)=>value!==this.chartSignature[index])){
+        this.chartSignature=signature;
+        const focused=this.shadowRoot.activeElement?.closest('[data-trip]')?.dataset.start;
+        this.drawChart(figures,plotWidth);
+        if(focused)e.plot.querySelector(`[data-start="${focused}"]`)?.focus({preventScroll:true});
+      }
+      const selected=rows.findIndex(row=>row.start===this.selectedStart);
+      if(selected>=0)this.inspect(selected);else if(this.selectedStart!=null)this.clearSelection();
+    }
+    drawChart({rows,average},plotWidth){
+      const {plot,legend}=this.controls,c=this.config;
+      const scale=consumptionFactor(c), unit=c.units==='imperial'?'kWh/100 mi':'kWh/100 km';
+      const dates=rows.map(row=>dateLabel(row.start,this._hass,false));
+      const context=document.createElement('canvas').getContext('2d');
+      const font=getComputedStyle(this).fontFamily;
+      const measure=(value,size)=>{
+        context.font=size+'px '+font;
+        return context.measureText(value).width;
+      };
+      const column=Math.ceil(Math.max(65,...dates.map(date=>measure(date,11)+16),
+        ...rows.map(row=>measure(measurement(row.distance,'distance',c),12)+16)));
+      const width=Math.max(plotWidth,rows.length*column+50),left=40,right=width-6,top=30,bottom=139;
+      const step=(right-left)/rows.length;
+      const highest=Math.max(0,...rows.map(row=>consumeValid(row)?row.consumption*scale:0));
+      const maximum=Math.max(4,Math.ceil(highest/4)*4);
+      const y=value=>bottom-(bottom-top)*value/maximum;
+      const guide=average!==null&&c.display?.average_line!==false
+        ?`<path class="average-line" d="M${left} ${y(average*scale)}H${right}"><title>Distance-weighted average</title></path>`:'';
+      const bars=rows.map((row,i)=>{
+        const valid=consumeValid(row), x=left+step*(i+.5), w=Math.min(28,step*.56);
+        const yBar=valid?Math.min(bottom-1,y(row.consumption*scale)):bottom-10;
+        const high=valid&&average!==null&&row.consumption>average;
+        const date=dates[i];
+        const distance=measurement(row.distance,'distance',c);
+        const value=valid?measurement(row.consumption,'consumption',c):'Unavailable consumption';
+        return `<g class="trip-bar" data-trip="${i}" data-start="${row.start}" tabindex="0" role="button"
+          aria-pressed="false" aria-label="${esc(date+', '+distance+', '+value)}">
+          <rect class="bar-hit" x="${x-step/2+2}" y="${top-3}" width="${step-4}" height="${bottom-top+37}" rx="3"/>
+          <rect class="consumption-bar ${valid?(high?'high':'good'):'unavailable'}" x="${x-w/2}" y="${yBar}"
+            width="${w}" height="${bottom-yBar}" rx="2"/>
+          ${valid&&c.display?.bar_value_labels? `<text class="bar-value" x="${x}" y="${yBar-4}" text-anchor="middle">${(row.consumption*scale).toFixed(1)}</text>` : ''}
+          <text class="axis-label trip-date-label" x="${x}" y="${bottom+16}" text-anchor="middle">${esc(date)}</text>
+          <text class="axis-label trip-distance-label" x="${x}" y="${bottom+33}" text-anchor="middle">${esc(distance)}</text>
+        </g>`;
+      }).join('');
+      plot.style.minWidth=width+'px';
+      renderIfChanged(plot,`<svg class="consumption-chart" part="consumption-chart" viewBox="0 0 ${width} 180"
+        preserveAspectRatio="xMinYMin meet" role="group" aria-label="Estimated trip consumption in ${unit}">
+        ${chartAxes({left,right,top,bottom,maximum,unit})}${bars}${guide}</svg>`);
+      legend.hidden=!guide;
+    }
+    inspect(index){
+      const row=this.comparison?.rows[index];
+      if(!row)return;
+      const {plot,tooltip}=this.controls,c=this.config;
+      if(this.selectedStart!==row.start||!plot.querySelector('[aria-pressed="true"]')){
+        plot.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
+        plot.querySelector(`[data-trip="${index}"]`)?.setAttribute('aria-pressed','true');
+      }
+      this.selectedStart=row.start;
+      const text=[dateLabel(row.start,this._hass),measurement(row.distance,'distance',c),
+        consumeValid(row)?measurement(row.consumption,'consumption',c):'Consumption —',
+        measurement(row.duration,'duration',c),measurement(row.avg_speed,'speed',c)].join(' · ');
+      if(tooltip.textContent!==text)tooltip.textContent=text;
+      tooltip.hidden=false;
+    }
+  }
+
+  register(tag,'CarLinko Trip Consumption Comparison Card','Compare estimated consumption across completed drives',ConsumptionCard,{
+    title,metrics:definitions,recent:true,options:[['average_line','Show weighted average line'],['bar_value_labels','Show bar value labels']]
+  });
 })();
 
 }

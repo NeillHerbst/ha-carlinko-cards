@@ -30,9 +30,10 @@ test('individual card registrations and repeated bundle loads register each card
     if (legacyFirst) for (const name of names) runInContext(withPacks(read('src/' + name + '.js')), context);
     runInContext(bundle, context);
     runInContext(bundle, context);
-    assert.equal(elements.size, 6);
-    assert.deepEqual(Array.from(context.window.customCards, row => row.type), names);
-    for (const name of names) assert.equal(elements.get(name).getConfigElement().tag, name + '-editor');
+    const allCards = [...names, 'carlinko-trip-analysis-card', 'carlinko-trip-consumption-card'];
+    assert.equal(elements.size, 10);
+    assert.deepEqual(Array.from(context.window.customCards, row => row.type), allCards);
+    for (const name of allCards) assert.equal(elements.get(name).getConfigElement().tag, name + '-editor');
   }
 });
 test('HACS manifest names the only distribution file and original embedded WebPs survive', () => {
@@ -164,6 +165,8 @@ function editorFixture(name, config, hass) {
     editor.shadowRoot.innerHTML.matchAll(/<ha-form data-section="(\w+)"/g),
     ([, section]) => ({
       dataset: { section },
+      set schema(value) { this.nativeSchema=value; },
+      get schema() { return this.nativeSchema?.[0]?.type==='grid'?this.nativeSchema[0].schema:this.nativeSchema; },
       addEventListener(type, fn) { this[type] = fn; }
     })
   );
@@ -260,7 +263,7 @@ test('picker names and Vehicle Card external range, image priority and consumpti
   const { elements, context } = runtime();
   runInContext(bundle, context);
   assert.deepEqual(Array.from(context.window.customCards, x => x.name),
-    ['CarLinko Vehicle Card','CarLinko Vehicle Condition Card','CarLinko Trips Card']);
+    ['CarLinko Vehicle Card','CarLinko Vehicle Condition Card','CarLinko Trips Card', 'CarLinko Trip Analysis Card', 'CarLinko Trip Consumption Comparison Card']);
   const card = new (elements.get(names[0]))();
   const states = {
     'sensor.alt': { state:'183', attributes:{unit_of_measurement:'km'} },
@@ -584,3 +587,54 @@ test('OMODA E5 selects all four location scenes across driving, charging and par
     }
   }
 });
+
+for (const [name,title] of [['carlinko-trip-analysis-card','Trip Analysis'],
+  ['carlinko-trip-consumption-card','Trip Consumption']]) {
+  test(name+' editor persists a discovered device, manual overrides and graph options', async () => {
+    const hass=vehicleRegistry('one');
+    const { editor, events, field, edit, controls }=editorFixture(name,{},hass);
+    await Promise.resolve();
+    assert.equal(events[0].device,'one');
+    assert.equal(field('entity_soc').data.entity_soc,'sensor.one_soc');
+    assert.match(field('entity_soc').schema.find(field=>field.name==='entity_soc').label,/Auto/);
+    assert.equal(field('name').data.name,title);
+    edit('entity_soc','sensor.manual_soc');
+    assert.equal(events.at(-1).entities.soc,'sensor.manual_soc');
+    assert.match(field('entity_soc').schema.find(field=>field.name==='entity_soc').label,/Manual/);
+    const metric=name.includes('consumption')?'total_distance':'distance';
+    const label='label_'+metric, fallback=metric==='total_distance'?'Total Distance':'Distance';
+    assert.equal(field(label).data[label],fallback);
+    assert.equal(field(label).nativeSchema[0].type,'grid');
+    assert.equal(field(label).nativeSchema[0].flatten,true);
+    edit('name','Family journeys');
+    assert.equal(events.at(-1).labels,undefined);
+    edit(label,'  My Custom Label  ');
+    assert.equal(events.at(-1).labels[metric],'  My Custom Label  ');
+    edit(label,'');
+    assert.equal(events.at(-1).labels,undefined);
+    assert.equal(field(label).data[label],fallback);
+    const advanced=['speed_gap_minutes','late_update_minutes','odometer_unit','speed_unit',
+      'ignition_on','ignition_off','charging_on','charging_off'];
+    const values=[10,0,'mi','mph','go','stop','plugged','idle'];
+    assert.match(editor.shadowRoot.innerHTML,/Advanced Reconstruction Settings/);
+    const defaultSpeed=field(advanced[0]).data[advanced[0]];
+    assert.equal(defaultSpeed,5);
+    for(const [index,key] of advanced.entries()){
+      edit(key,values[index]);
+      assert.equal(events.at(-1)[key],values[index]);
+    }
+    if(name.includes('consumption')){
+      edit('label_total_distance','All kilometres');
+      assert.equal(events.at(-1).labels.total_distance,'All kilometres');
+    }
+    const chart=name.includes('analysis')?'show_battery_graph':'show_average_line';
+    edit(chart,false);
+    assert.equal(events.at(-1).display[chart.slice(5)],false);
+    controls.get('[data-restore]').onclick();
+    assert.equal(events.at(-1).entities,undefined);
+    assert.equal(events.at(-1).device,'one');
+    assert.equal(events.at(-1).name,'Family journeys');
+    editor.setConfig(events.at(-1));
+    assert.equal(field(chart).data[chart],false);
+  });
+}

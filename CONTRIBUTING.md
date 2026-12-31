@@ -24,3 +24,8 @@ Exercise both single-device and multiple-device configurations. Confirm that cle
 Maintainers update the package version and changelog, rebuild and validate, then push the validated commit and matching semantic version tag once redistribution is cleared. Tags such as `v0.2.0-rc1` publish a GitHub pre-release using the matching changelog section. Stable tags create a draft for review. Keep the `hacs.json` manifest, validation workflow and `ha-carlinko-cards.js` asset name for Home Assistant Marketplace and legacy HACS compatibility. Check the published asset against the tagged build and test installation as a custom Dashboard repository before considering catalogue submission. Use the [Marketplace installation and pre-release steps](README.md#home-assistant-marketplace) to verify the default stable install and opt-in pre-release updates.
 
 See the [vehicle pack guide](docs/vehicle-packs.md) for adding model assets, paint masks and fallbacks.
+
+
+## Recorder and trip graphs
+
+Keep trip boundaries in `src/trip-engine.js`. All trip cards share entity resolution and the connection-scoped Recorder cache in `src/trip-history.js`. Use matching reconstruction settings when checking the table and graph cards. Keep any future delayed-charging or trip finalisation fix in the shared engine. Keep the graph cursor tied to recorded timestamps when exposing estimated boundary values. Test missing telemetry with synthetic fixtures and run `node scripts/check-trip-graphs.cjs` with Playwright and Chromium available. The [styling guide](docs/trip-graph-styling.md) documents the public theme variables and selectors.
