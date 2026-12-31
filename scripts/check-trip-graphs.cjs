@@ -243,8 +243,10 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
           const bars=comparison.shadowRoot.querySelectorAll('.trip-bar');
           let lastRight=-Infinity;
           for(const bar of bars){
-            const date=bar.querySelector('.trip-date-label').getBBox();
-            const distance=bar.querySelector('.trip-distance-label').getBBox();
+            const date=bar.querySelector('.trip-date-label')?.getBBox();
+            const distance=bar.querySelector('.trip-distance-label')?.getBBox();
+            if(!date&&!distance)continue;
+            if(!date||!distance)throw Error('Incomplete comparison labels');
             if(date.y+date.height>distance.y)throw Error('Comparison date and distance overlap');
             const left=Math.min(date.x,distance.x);
             if(left<lastRight)throw Error('Adjacent comparison labels overlap');

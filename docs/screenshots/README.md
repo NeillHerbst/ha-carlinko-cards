@@ -22,3 +22,15 @@ Use `MDI_DIR=/path/to/svg node scripts/capture-docs.cjs --omoda` to capture the 
 ## Trip graphs
 
 Run `TRIP_GRAPH_SCREENSHOTS=docs/screenshots node scripts/check-trip-graphs.cjs` to capture the graph cards with synthetic data. The script also checks shared requests, trip navigation, focus, styling and layout in Chromium. The editor screenshots use the genuine Home Assistant 20261223.0 components and dark-theme styles with synthetic device data. All graph and editor previews use a 420 CSS pixel card width at 2× resolution. The three Analysis captures share a canvas. The comparison captures show the default and temporarily selected states. Editor crops show native Appearance controls with their effective labels. Frames follow the content height. The README top-aligns the images.
+
+## Trip Comparison mobile regression
+
+The [before](trip-consumption-mobile-before.png) and [after](trip-consumption-mobile-after.png) captures use the same five synthetic trips, dark theme and 320 CSS pixel card width at 2× device scale. The before capture uses the original RC3 bundle.
+
+```sh
+git show a25e260:dist/ha-carlinko-cards.js > /tmp/carlinko-mobile-before.js
+npm run build
+CONSUMPTION_BASELINE=/tmp/carlinko-mobile-before.js CONSUMPTION_SCREENSHOTS=docs/screenshots node scripts/check-consumption-mobile.cjs
+```
+
+Run the script without the environment variables to check responsive layouts and interactions without writing images.

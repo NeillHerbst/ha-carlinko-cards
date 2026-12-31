@@ -96,7 +96,7 @@
       const optionSignature=[this.rows,this._hass.locale?.language,this._hass.language,this._hass.config?.time_zone];
       if(!this.optionSignature||optionSignature.some((value,i)=>value!==this.optionSignature[i])){
         this.optionSignature=optionSignature;
-        const options=this.rows.map((row,i)=>`<option value="${i}">${tripEngine.esc(dateLabel(row.start,this._hass))}</option>`).join('');
+        const options=this.rows.map((row,i)=>`<option value="${i}">${tripEngine.esc(dateLabel(row.start,this._hass))}</option>`).reverse().join('');
         renderIfChanged(e.select,options);
       }
       if(e.select.value!==String(this.index))e.select.value=String(this.index);

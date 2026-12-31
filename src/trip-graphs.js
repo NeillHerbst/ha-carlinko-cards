@@ -36,7 +36,9 @@ const tripGraphs = (() => {
     .chart-tooltip{padding:7px 9px;margin-top:8px;background:var(--carlinko-chart-tooltip-background,var(--secondary-background-color,#80808020));border-radius:8px;font-size:12px;overflow-wrap:anywhere}
     .chart-legend,.diagnostics,.empty-state{color:var(--secondary-text-color,#aaa);font-size:12px;margin:8px 0 0}
     .diagnostics[hidden],.empty-state[hidden],[hidden]{display:none}
-    .chart-scroll{overflow-x:auto;padding:3px}
+    /* Keep chronological SVG coordinates and scrolling aligned in RTL dashboards. */
+    .chart-scroll{overflow-x:auto;padding:3px;min-width:0;direction:ltr}
+    .chart-scroll-hint{color:var(--secondary-text-color,#aaa);font-size:12px;margin:4px 3px 0}
     .consumption-section .chart-title{font-size:14px;font-weight:650;margin-bottom:7px}
     .consumption-chart{height:var(--carlinko-chart-height,180px);font-variant-numeric:tabular-nums}
     .consumption-chart .chart-axis{font-size:11px}
@@ -58,12 +60,12 @@ const tripGraphs = (() => {
     ignition:'Ignition / HV Ready',charging:'Active charging status'
   };
   const formatValue=(value,type,config)=>value==null?['—','']:format(value,type,config);
-  const dateLabel=(time,hass,withTime=true)=>{
+  const dateLabel=(time,hass,withTime=true,compact=false)=>{
     const language=hass.locale?.language||hass.language;
     const timeZone=hass.config?.time_zone||undefined;
-    const options={timeZone,day:'numeric',month:'short',...(withTime?{year:'numeric',hour:'numeric',minute:'2-digit'}:{})};
+    const options={timeZone,day:'numeric',month:compact?'numeric':'short',...(withTime?{year:'numeric',hour:'numeric',minute:'2-digit'}:{})};
     try{return new Intl.DateTimeFormat(language,options).format(time);}
-    catch{return new Date(time).toISOString().slice(0,withTime?16:10).replace('T',' ');}
+    catch{return new Date(time).toISOString().slice(compact?5:0,withTime?16:10).replace('T',' ');}
   };
   const measurement=(value,type,config)=>formatValue(value,type,config).filter(Boolean).join(' ');
   const speedFactor=config=>config.units==='imperial'?1/MILE:1;

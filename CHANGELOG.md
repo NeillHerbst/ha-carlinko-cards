@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- The Trip Consumption Comparison chart fits five trips and their labels on narrow dashboards. Denser charts show fewer labels while keeping every trip selectable. The vertical axis stays visible in right-to-left dashboards.
+
 ## v0.2.0-rc3
 
 This pre-release brings all five dashboard cards together in one module. **v0.1.1** remains the stable release.
