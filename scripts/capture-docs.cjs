@@ -5,7 +5,7 @@ const { readFileSync } = require('node:fs');
 const { chromium } = require('playwright');
 
 const icons = {};
-for (const name of ['refresh', 'car-door', 'car-door-lock', 'car-back', 'lock-open-variant', 'fan', 'lock', 'map-marker']) {
+for (const name of ['refresh', 'car-door', 'car-door-lock', 'car-back', 'window-open-variant', 'lock-open-variant', 'fan', 'lock', 'map-marker']) {
   icons[name] = readFileSync(process.env.MDI_DIR + '/' + name + '.svg', 'utf8');
 }
 const pack = process.argv.includes('--omoda')

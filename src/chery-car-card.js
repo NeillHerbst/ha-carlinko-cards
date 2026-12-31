@@ -24,7 +24,7 @@
     at_home:['binary_sensor:at_home'],
     speed:['sensor:speed'],moving:['binary_sensor:moving'],ignition:['binary_sensor:ignition'],
     hv_state:['sensor:hv_state'],odometer:['sensor:odometer'],last_reading:['sensor:last_reading'],
-    lock:['lock:lock','binary_sensor:lock'],boot:['cover:liftgate','binary_sensor:liftgate'],
+    lock:['lock:lock','binary_sensor:lock'],boot:['cover:liftgate','binary_sensor:liftgate'],sunroof:['cover:sunroof','binary_sensor:sunroof'],
     air_con:['climate:climate','climate:ac','binary_sensor:ac_compressor']
   };
   const DOORS=['binary_sensor:door','binary_sensor:door_driver','binary_sensor:door_passenger',...['front_left','front_right','rear_left','rear_right'].map(w=>'binary_sensor:door_'+w)];
@@ -267,6 +267,7 @@
       const chips=[],door=this._doors.find(x=>this.isOpen(x)),win=this._windows.find(x=>this.isOpen(x));
       if(door)chips.push(chip('door',door,'Door Open','mdi:car-door'));
       if(win)chips.push(chip('window',win,'Window Open','mdi:car-door'));
+      if(vehicleOpenState(this.s(E.sunroof)))chips.push(chip('sunroof',E.sunroof,'Sunroof Open','mdi:window-open-variant'));
       if(this.isOpen(E.boot))chips.push(chip('boot',E.boot,'Boot Open','mdi:car-back'));
       if(this.isOpen(E.lock))chips.push(chip('lock',E.lock,'Unlocked','mdi:lock-open-variant'));
       if(this.ok('air_con')&&!['off','idle','on_hold'].includes(norm(this.value('air_con')))&&norm(this.state(E.air_con)?.attributes?.hvac_action)!=='idle')chips.push(chip('climate',E.air_con,'Climate On','mdi:fan'));
@@ -446,6 +447,7 @@
     entity('entity_hv_state','HV State'),
     entity('entity_lock','Lock Status'),
     entity('entity_boot','Boot Status'),
+    entity('entity_sunroof','Sunroof'),
     entity('entity_air_con','Climate'),
     ...['doors','windows'].map(key=>({name:'entity_'+key,label:key==='doors'?'Doors':'Windows',selector:{entity:{multiple:true}}})),
     entity('entity_last_reading','Last Reading Timestamp','sensor')

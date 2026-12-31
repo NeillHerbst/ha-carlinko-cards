@@ -30,6 +30,7 @@
 
   const aliases={
     lock:['lock','door_lock','central_lock','vehicle_lock','lock_status'],
+    sunroof:['sunroof','sun_roof','moonroof','sunroof_open'],
     boot:['liftgate','boot','trunk','tailgate','boot_open','trunk_open'],
     climate:['climate','ac','air_con','air_conditioning','ac_compressor'],
     voltage:['volt12','12v_battery','battery_12v_voltage','12v_battery_voltage','auxiliary_battery_voltage','battery_voltage','12v_voltage','aux_battery_voltage','low_voltage_battery','low_voltage_battery_voltage','battery_12v'],
@@ -45,7 +46,7 @@
     aliases['door_'+p]=['door_'+p,p+'_door','door_'+q,'door_'+rev,p+'_door_open',...(i===0?['door_driver_left']:i===1?['door_driver_right']:[])];
     aliases['window_'+p]=['window_'+p,p+'_window','window_'+q,'window_'+rev,p+'_window_open'];
   });
-  const domainFor=k=>k==='lock'?['lock','binary_sensor','sensor']:k==='climate'?['climate','binary_sensor','switch','sensor']:k==='location'?['binary_sensor','device_tracker','sensor']:k.startsWith('door')||k.startsWith('window')||k==='boot'?['binary_sensor','cover','sensor']:['sensor'];
+  const domainFor=k=>k==='lock'?['lock','binary_sensor','sensor']:k==='climate'?['climate','binary_sensor','switch','sensor']:k==='location'?['binary_sensor','device_tracker','sensor']:k.startsWith('door')||k.startsWith('window')||k==='boot'||k==='sunroof'?['binary_sensor','cover','sensor']:['sensor'];
   const keyname=s=>norm(s).replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
   const choose=(cfg,h)=>{
     const es=Object.entries(h.entities||{}).map(([id,e])=>({...e,entity_id:e.entity_id||id})).filter(e=>!e.disabled_by);
@@ -74,7 +75,6 @@
     }
     return {out,device:dev,multiple:!explicit&&ids.length>1};
   };
-  const openState=s=>{const v=norm(s);return ['on','open','opening','closing','ajar','unlocked'].includes(v)?true:['off','closed','locked'].includes(v)?false:null};
   const lockState=s=>{const v=norm(s);return ['on','unlocked','unlocking'].includes(v)?true:['off','locked','locking'].includes(v)?false:null};
   const climateState=st=>{if(!st||bad(st.state))return null;const v=norm(st.state),a=norm(st.attributes?.hvac_action);return ['off','idle','on_hold'].includes(v)||['idle','off'].includes(a)?false:true;};
   const aggregate=(values,overall)=>values.includes(true)||overall===true?true:values.length&&values.every(v=>v===false)?false:overall===false?false:null;
@@ -106,7 +106,7 @@
   .tyre{position:absolute;width:29%;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.15;text-shadow:0 1px 5px #000;box-sizing:border-box}.tyre .label{font-size:clamp(10px,3.1cqw,15px);color:#d2d2d2}.value{font-size:clamp(17px,6cqw,30px);font-weight:700;white-space:nowrap}.value.status{font-size:clamp(11px,3.6cqw,18px)}.unit{font-size:clamp(9px,2.7cqw,13px);font-weight:400;color:#ddd;margin-left:3px}.temperature{font-size:clamp(11px,3.4cqw,17px)}.tyre hr{width:78%;margin:2px 0;border:0;border-bottom:1px solid #ffffff30}.tl,.bl{left:0}.tr,.br{right:0}.tl,.tr{top:var(--front-tyres,12%)}.bl,.br{bottom:var(--rear-tyres,12%)}
   .unknown{color:#a7a7a7}.warning{color:#ffab40}.critical{color:#ff6565}.normal{color:#f0f0f0}.ok{color:#45ca70}
   .chips{position:relative;display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding:0 12px 8px}.chip{display:inline-flex;align-items:center;gap:5px;font-size:clamp(10px,3.05cqw,14px);line-height:1.15;font-weight:600;padding:7px 10px;border-radius:100px;background:#292929;white-space:nowrap;border:0;font-family:inherit}.chip.warning{background:#533b20}.chip.critical{background:#572c2c}.chip.ok{background:#24332a}.dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}.chip ha-icon{--mdc-icon-size:16px}.chip.unknown{background:#292929}.chips .chip{background:color-mix(in srgb,currentColor 14%,transparent);color:var(--primary-text-color,#eee)}.chips .ok{background:color-mix(in srgb,#22b455 18%,transparent)}.chips .ok .dot{color:#22b455}.chips .warning{background:color-mix(in srgb,#ffab40 20%,transparent)}.chips .warning :is(.dot,ha-icon){color:#ffab40}.chips .critical{background:#ac2323;color:white}
-  .marker{position:absolute;z-index:3;display:flex;align-items:center;gap:2px;max-width:32%;transform:translateY(-50%);color:#ffad38;font-size:clamp(8px,2.45cqw,12px);font-weight:700;text-shadow:0 1px 4px black}.marker.left{right:var(--marker-edge,64%);flex-direction:row-reverse}.marker.right{left:var(--marker-edge,64%)}.marker i{width:clamp(8px,3cqw,20px);height:1px;background:currentColor;flex-shrink:1}.marker button{border:1px solid #ff9b32;background:#49301ce8;color:inherit;border-radius:8px;padding:4px;display:grid;place-items:center;flex:none}.marker ha-icon{--mdc-icon-size:clamp(14px,4.1cqw,21px)}.marker .words{line-height:1.05}.boot-marker{position:absolute;z-index:4;left:50%;bottom:var(--boot-bottom,1%);transform:translateX(-50%);max-width:100%}
+  .marker{position:absolute;z-index:3;display:flex;align-items:center;gap:2px;max-width:32%;transform:translateY(-50%);color:#ffad38;font-size:clamp(8px,2.45cqw,12px);font-weight:700;text-shadow:0 1px 4px black}.marker.left{right:var(--marker-edge,64%);flex-direction:row-reverse}.marker.right{left:var(--marker-edge,64%)}.marker i{width:clamp(8px,3cqw,20px);height:1px;background:currentColor;flex-shrink:1}.marker button,.roof-marker{border:1px solid #ff9b32;background:#49301ce8;color:inherit;border-radius:8px;padding:4px;display:grid;place-items:center;flex:none}:is(.marker,.roof-marker) ha-icon{--mdc-icon-size:clamp(14px,4.1cqw,21px)}.marker .words{line-height:1.05}.roof-marker{position:absolute;z-index:3;left:50%;top:56%;transform:translate(-50%,-50%);color:#ffad38}.boot-marker{position:absolute;z-index:4;left:50%;bottom:var(--boot-bottom,1%);transform:translateX(-50%);max-width:100%}
   .diag{font-size:12px;color:var(--secondary-text-color,#aaa);padding:4px 16px 14px}.diag.warning{color:var(--primary-text-color,#eee);background:color-mix(in srgb,#ffab40 20%,transparent)}.empty{padding:14px;font-size:13px;color:var(--secondary-text-color,#aaa)}[data-e]{cursor:pointer} [data-e]:focus-visible{outline:2px solid #4eb3ff;outline-offset:2px}:is(.value,.temperature):focus-visible{border-radius:4px}.diag:focus-visible{outline-offset:-2px;border-radius:0 0 20px 20px} button{cursor:pointer}
   @container (max-width:290px){.scene{padding:12px 8px 8px;min-height:104cqw}.marker .words{display:none}.chip{padding:6px 7px}.chips{gap:4px}}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -149,17 +149,17 @@
       this._clockTimer.schedule(this,next,now);
     }
     draw(){
-      const c=this._c,E=this._e,h=this._hass,st=k=>h.states[E[k]],s=k=>st(k)?.state,n=k=>num(s(k)),u=k=>st(k)?.attributes?.unit_of_measurement,open=k=>openState(s(k)),t=c.thresholds||{};
+      const c=this._c,E=this._e,h=this._hass,st=k=>h.states[E[k]],s=k=>st(k)?.state,n=k=>num(s(k)),u=k=>st(k)?.attributes?.unit_of_measurement,open=k=>vehicleOpenState(s(k)),t=c.thresholds||{};
       const bg=c.background||'auto',night=bg==='night'||(bg==='auto'&&h.states['sun.sun']?.state==='below_horizon'),studio=bg==='studio';
       const pack=vehiclePacks.get(c,'condition');
       const image=night?pack.night:pack.day;
       const paint=paintHex(c),background=studio?'none':'url("'+(night?conditionArtwork.night:conditionArtwork.day)+'")';
       const layout=pack.layout?';'+pack.layout:'';
       const lighting=night&&pack.nightFilter?' style="--vehicle-night-light:'+pack.nightFilter+'"':'';
-      const dm=mode(c,'doors'),wm=mode(c,'windows'),bm=mode(c,'boot'),lm=mode(c,'lock'),cm=mode(c,'climate','warnings'),vm=mode(c,'voltage');
-      const dr=POS.map(p=>E['door_'+p]?open('door_'+p):null),wr=POS.map(p=>E['window_'+p]?open('window_'+p):null),ds=aggregate(dr,open('doors')),ws=aggregate(wr,open('windows')),bs=open('boot'),ls=lockState(s('lock')),cs=climateState(st('climate'));
+      const dm=mode(c,'doors'),wm=mode(c,'windows'),bm=mode(c,'boot'),rm=mode(c,'sunroof'),lm=mode(c,'lock'),cm=mode(c,'climate','warnings'),vm=mode(c,'voltage');
+      const dr=POS.map(p=>E['door_'+p]?open('door_'+p):null),wr=POS.map(p=>E['window_'+p]?open('window_'+p):null),ds=aggregate(dr,open('doors')),ws=aggregate(wr,open('windows')),bs=open('boot'),rs=open('sunroof'),ls=lockState(s('lock')),cs=climateState(st('climate'));
       const dCount=dr.filter(Boolean).length,wCount=wr.filter(Boolean).length;
-      const summary=(kind,state,count,id,m)=>show(m,state===true)&&id?chip('summary-'+kind.toLowerCase(),state===true?(count===0?kind+' Open':count+' '+kind+(count===1?'':'s')+' Open'):state===false?kind+(kind==='Boot'?'':'s')+' Closed':kind+(kind==='Boot'?'':'s')+' Unknown',state===true?'warning':state===false?'ok':'unknown',id):'';
+      const summary=(kind,state,count,id,m)=>show(m,state===true)&&id?chip('summary-'+kind.toLowerCase(),state===true?(count===0?kind+' Open':count+' '+kind+(count===1?'':'s')+' Open'):kind+(['Boot','Sunroof'].includes(kind)?'':'s')+(state===false?' Closed':' Unknown'),state===true?'warning':state===false?'ok':'unknown',id):'';
       const ids=(base,arr)=>E[base+'s']||E[base+'_'+POS[arr.findIndex(Boolean)]]||POS.map(p=>E[base+'_'+p]).find(Boolean);
       let lock=E.lock&&show(lm,ls===true)?chip('lock',ls===true?'Unlocked':ls===false?'Locked':'Lock Unknown',ls===true?'warning':ls===false?'ok':'unknown',E.lock,ls===true?'lock-open-variant':'lock'):'';
       const loc=norm(s('location'));
@@ -179,9 +179,10 @@
         const mk=(kind,key,ico)=>'<button type="button" data-e="'+esc(E[key])+'" data-focus-key="marker-'+key+'" title="'+NAMES[i]+' '+kind+' Open" aria-label="'+NAMES[i]+' '+kind+' Open">'+icon(ico)+'</button>';
         return '<div class="marker '+(i%2?'right':'left')+'" data-wheel="'+p+'" style="top:'+pack.markerRows[i<2?0:1]+'%">'+(d?mk('Door','door_'+p,'car-door'): '')+(w?mk('Window','window_'+p,'car-door-lock'): '')+'<i></i><span class="words">'+(d&&w?'Door / Window':d?'Door Open':'Window Open')+'</span></div>';
       });
+      const roof=rs===true&&rm!=='hidden'?'<button type="button" class="roof-marker" data-e="'+esc(E.sunroof)+'" data-focus-key="roof-marker" title="Sunroof Open" aria-label="Sunroof Open">'+icon('window-open-variant')+'</button>':'';
       const boot=bs===true&&bm!=='hidden'?'<div class="boot-marker">'+chip('boot-marker','Boot Open','warning',E.boot,'car-back')+'</div>':'';
       const v=volts(n('voltage'),u('voltage')),vs=severity(v,t.voltage_low,t.voltage_critical_low,t.voltage_high,t.voltage_critical_high);
-      let chips=summary('Door',ds,dCount,ids('door',dr),dm)+summary('Window',ws,wCount,ids('window',wr),wm)+summary('Boot',bs,0,E.boot,bm);
+      let chips=summary('Door',ds,dCount,ids('door',dr),dm)+summary('Window',ws,wCount,ids('window',wr),wm)+summary('Sunroof',rs,0,E.sunroof,rm)+summary('Boot',bs,0,E.boot,bm);
       if(E.voltage&&show(vm,warn(vs)))chips+=chip('voltage',v===null?'12 V Unknown':v.toFixed(1)+' V',vs,E.voltage);
       if(E.climate&&show(cm,cs===true))chips+=chip('climate',cs===true?'Climate On':cs===false?'Climate Off':'Climate Unknown',cs===true?'warning':cs===false?'ok':'unknown',E.climate,'fan');
       const empty=!Object.values(E).some(Boolean)?'<div class="empty">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'Select a CarLinko vehicle or manually select sensors.')+'</div>':'';
@@ -195,6 +196,7 @@
         ['.car',artwork.markup],
         ...['tl','tr','bl','br'].map((position,i)=>['.tyre.'+position,tyreParts[i]]),
         ...POS.map((position,i)=>['.marker[data-wheel="'+position+'"]',markers[i]]),
+        ['.roof-marker',roof],
         ['.boot-marker',boot],
       ];
       const sections=[
@@ -279,11 +281,11 @@
     appearance:[],
     tyres:[select('pressure_unit','Pressure units',[['bar','bar'],['psi','psi'],['kPa','kPa']]),select('temperature_unit','Temperature units',[['°C','°C'],['°F','°F']]),...POS.flatMap((p,i)=>[entity('pressure_'+p,NAMES[i]+' Tyre Pressure'),entity('temperature_'+p,NAMES[i]+' Tyre Temperature'),entity('tyre_state_'+p,NAMES[i]+' Tyre Status')])],
     doors:[entity('doors','All doors (optional)'),...POS.map((p,i)=>entity('door_'+p,NAMES[i]+' Door'))],
-    windows:[entity('windows','All windows (optional)'),...POS.map((p,i)=>entity('window_'+p,NAMES[i]+' Window'))],
+    windows:[entity('windows','All windows (optional)'),...POS.map((p,i)=>entity('window_'+p,NAMES[i]+' Window')),entity('sunroof','Sunroof')],
     security:[entity('lock','Lock status'),entity('boot','Boot status'),entity('climate','Climate status'),entity('location','Home / away')],
     battery:[entity('voltage','12 V battery voltage')],
     thresholds:[number('pressure_low','Low pressure warning (bar)',0,15,.1),number('pressure_critical_low','Low pressure critical (bar)',0,15,.1),number('pressure_high','High pressure warning (bar)',0,15,.1),number('pressure_critical_high','High pressure critical (bar)',0,15,.1),number('temperature_high','High tyre temperature warning (°C)',-50,200,1),number('temperature_critical_high','High tyre temperature critical (°C)',-50,200,1),number('voltage_low','Low battery voltage warning (V)',0,32,.1),number('voltage_critical_low','Low battery voltage critical (V)',0,32,.1),number('voltage_high','High battery voltage warning (V)',0,32,.1),number('voltage_critical_high','High battery voltage critical (V)',0,32,.1)],
-    display:[...['pressure','temperature','doors','windows','lock','boot','climate','voltage','diagnostics'].map(k=>display(k,k[0].toUpperCase()+k.slice(1))),{name:'show_location',label:'Show Home / Away',selector:{boolean:{}}}],
+    display:[...['pressure','temperature','doors','windows','sunroof','lock','boot','climate','voltage','diagnostics'].map(k=>display(k,k[0].toUpperCase()+k.slice(1))),{name:'show_location',label:'Show Home / Away',selector:{boolean:{}}}],
     diagnostics:[entity('last_reading','Last Reading Timestamp'),{name:'stale_after_minutes',label:'Stale Warning Threshold (Minutes)',selector:{number:{min:0,max:1440,step:1,mode:'box'}}}]
   };
   const value=(c,k)=>{

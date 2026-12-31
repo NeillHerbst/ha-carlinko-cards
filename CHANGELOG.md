@@ -6,6 +6,7 @@
 
 - Added OMODA E5 to the Vehicle and Vehicle Condition cards with four location scenes, an overhead view and approximate display colours.
 - Added CarLinko Trip Analysis and Trip Consumption Comparison cards with native SVG graphs and Home Assistant visual editors.
+- Sunroof support. The Vehicle Card warns when it is open. The Condition Card shows its status and marks an open sunroof on the roof. Set `entities.sunroof` or let the cards discover it.
 - The Condition Card shows a status per wheel for cars with indirect tyre monitoring.
 
 ### Changed
