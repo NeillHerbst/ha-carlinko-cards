@@ -315,8 +315,12 @@ Artwork, integration compatibility, bug fixes, features, documentation and tests
 - **No recent trips** — Verify all required sensors have Recorder history, the minimum distance is appropriate, and your dashboard account can read history.
 - **Unexpected charging or range** — Check charging and connector states, wallbox scope, and calculation units. Use the Vehicle Card's diagnostics to inspect inputs.
 
-## Credits
+## Acknowledgements
 
-Thanks to [sunsetseatime](https://github.com/sunsetseatime), the original Chery car card author, for the design and ten embedded Chery Q images, and to subsequent contributors for maintaining the three cards. See [attribution and redistribution status](docs/attribution.md). This is a community project independent of CarLinko, Chery and Jaecoo.
+Thanks to [sunsetseatime](https://github.com/sunsetseatime) for the original Chery Vehicle Card design and permission to redistribute its ten Chery Q images. Neill Herbst developed the additional cards for this project using AI-assisted development. Thanks to the community contributors who help develop and maintain the collection.
 
-See the [MIT licence](LICENSE) for newly authored project code and the attribution guide for bundled source notices and artwork permissions.
+CarLinko Cards is an independent community project. It is not affiliated with, sponsored by or endorsed by CarLinko or the represented vehicle manufacturers, including Chery, Jaecoo and OMODA.
+
+## Licensing
+
+The [MIT licence](LICENSE) covers newly authored project code, including project-specific enhancements to the original Vehicle Card. The [attribution guide](docs/attribution.md) records the original source notice, artwork provenance and redistribution permission.
