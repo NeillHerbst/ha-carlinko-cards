@@ -1,11 +1,26 @@
 # Attribution and redistribution
 
-[sunsetseatime](https://github.com/sunsetseatime), the original Chery car card author, is credited for the design and ten embedded cream Chery Q pictures. The supplied Vehicle Card source includes “Free to use and change.” Its original notice and the supplied reference documentation are preserved.
+## Original Vehicle Card
 
-The project maintainer confirmed that the author cleared the bundled images for redistribution. This records the permission reported by the maintainer. The imagery is included under that permission.
+The original Chery Vehicle Card design and its ten embedded cream Chery Q images are by [sunsetseatime](https://github.com/sunsetseatime). The [original source notice](../src/chery-car-card.js) says “Free to use and change”. The source notice and the [original reference documentation](reference/README-original-reference-v2.8.txt) are preserved.
 
-The existing MIT license covers newly authored project code. The supplied Condition and Trips cards do not carry separate license notices. The upstream source notices are preserved, and the repository makes no separate licensing claim for the supplied cards or imagery.
+The project maintainer confirmed that sunsetseatime granted permission to redistribute the original ten Chery Q images. The original card code carries the author's quoted notice. The repository's MIT licence applies to newly authored project code.
 
-The Jaecoo J5 EV pack uses five AI-generated renders supplied by the project maintainer. They are visual approximations, with separate paint masks traced for the dashboard. The shared driveway and studio backgrounds come from the existing Condition Card. This attribution neither licenses the artwork under MIT nor implies endorsement by the manufacturer.
+## Project development and code licensing
 
-The OMODA E5 pack uses five AI-generated renders from the supplied `omoda-e5-codex-assets.zip`. They depict the original-generation E5 as a visual approximation. The pack reuses the shared backgrounds and adds separate paint masks for the E5.
+Neill Herbst developed the Condition Card, Trips Card, Trip Analysis Card and Trip Consumption Card specifically for this project using AI-assisted development. All four originated within the project.
+
+The repository's [MIT licence](../LICENSE) covers newly authored project code, including project-specific enhancements to the original Vehicle Card. Thanks to subsequent community contributors for helping develop and maintain the collection.
+
+## Vehicle artwork
+
+- The ten original Chery Q images are redistributed with permission from sunsetseatime.
+- The additional shared driveway and studio backgrounds were AI-generated specifically for this project.
+- The five Jaecoo J5 EV renders were AI-generated specifically for this project.
+- The five original-generation OMODA E5 renders were AI-generated specifically for this project.
+
+The vehicle imagery represents visual approximations. The project separately developed paint masks and dynamic recolouring so users can change the appearance of supported artwork. The MIT project-code licence covers the recolouring code. Artwork provenance and redistribution permissions are recorded separately above.
+
+## Project independence
+
+CarLinko Cards is an independent community project. It is not affiliated with, sponsored by or endorsed by CarLinko or the represented vehicle manufacturers, including Chery, Jaecoo and OMODA.
