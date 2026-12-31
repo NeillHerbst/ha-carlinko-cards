@@ -698,3 +698,122 @@ for (const [name,title] of [['carlinko-trip-analysis-card','Trip Analysis'],
     assert.equal(field(chart).data[chart],false);
   });
 }
+const vehicleRows = (device, prefix, rows) => rows.map(([id, key]) => [id.replace('.', '.' + prefix + '_'), key, device]);
+const baseRows = [['sensor.battery_level', 'battery'], ['sensor.odometer', 'odometer'], ['sensor.speed', 'speed'],
+  ['binary_sensor.ignition', 'ignition'], ['sensor.charging_status', 'charging_status'], ['lock.lock', 'lock']];
+function discover(rows, config = {}) {
+  const { elements, context } = runtime();
+  runInContext(bundle, context);
+  const hass = { states: {}, entities: Object.fromEntries(rows.map(([id, translation_key, device_id = 'demo', platform = 'carlinko']) =>
+    [id, { device_id, platform, translation_key }])) };
+  const cards = names.map(name => {
+    const card = new (elements.get(name))();
+    card.draw = card.render = card.refresh = () => {};
+    card.setConfig(config);
+    card.hass = hass;
+    return card;
+  });
+  const [car, condition, trips] = cards;
+  const labels = (key, ambiguous) => names.map(name => {
+    const editor = Object.create(elements.get(name + '-editor').prototype);
+    editor._hass = editor._h = hass;
+    return editor.describeFields([{ name: 'entity_' + key, label: 'Sensor' }], config, { out: {}, ambiguous })[0].label;
+  });
+  return { car, condition, trips, labels };
+}
+test('every card picks the vehicle when another CarLinko device has no battery or odometer', () => {
+  const garage = [['lock.garage_lock', 'lock', 'garage'], ['sensor.garage_last_reading', 'last_reading', 'garage']];
+  for (const rows of [[...vehicleRows('demo', 'car', baseRows), ...garage], [...garage, ...vehicleRows('demo', 'car', baseRows)]]) {
+    const { car, condition, trips } = discover(rows);
+    assert.equal(car._device, 'demo');
+    assert.equal(car._e.lock, 'lock.car_lock');
+    assert.equal(condition._multiple, false);
+    assert.equal(condition._e.lock, 'lock.car_lock');
+    assert.equal(condition._e.last_reading, undefined);
+    assert.equal(trips._e.soc, 'sensor.car_battery_level');
+  }
+});
+test('several vehicles need a selected device and never mix entities', () => {
+  const rows = [...vehicleRows('one', 'one', baseRows), ...vehicleRows('two', 'two', baseRows)];
+  const open = discover(rows);
+  assert.equal(open.car._multiple, true);
+  assert.equal(open.condition._multiple, true);
+  for (const card of [open.car, open.condition, open.trips]) assert.deepEqual(Object.values(card._e).filter(Boolean), []);
+  for (const config of [{ device: 'two' }, { device_id: 'two' }]) {
+    const { car, condition, trips } = discover(rows, config);
+    for (const card of [car, condition, trips]) {
+      const found = Object.values(card._e).filter(Boolean);
+      assert.ok(found.length && found.every(id => id.includes('.two_')), found.join());
+    }
+  }
+  const manual = discover(rows, { device: 'two', entities: { lock: 'lock.one_lock', soc: '' } });
+  assert.equal(manual.car._e.lock, 'lock.one_lock');
+  assert.equal(manual.condition._e.lock, 'lock.one_lock');
+  assert.equal(manual.trips._e.soc, '');
+});
+test('exact translation keys win over entity IDs', () => {
+  const { car, condition } = discover([...vehicleRows('demo', 'car', baseRows),
+    ['binary_sensor.car_remote_climate', 'remote_climate'], ['climate.car_hvac', 'ac'], ['lock.car_child_lock', 'child_lock']]);
+  assert.equal(condition._e.climate, 'climate.car_hvac');
+  assert.equal(car._e.air_con, 'climate.car_hvac');
+  assert.equal(condition._e.lock, 'lock.car_lock');
+});
+test('all cards fall back to entity IDs and leave equal matches to the user', () => {
+  const keyless = vehicleRows('demo', 'car', baseRows).map(([id]) => [id]);
+  const { car, condition, trips } = discover(keyless);
+  assert.equal(car._e.battery, 'sensor.car_battery_level');
+  assert.equal(car._e.lock, 'lock.car_lock');
+  assert.equal(condition._e.lock, 'lock.car_lock');
+  assert.equal(trips._e.soc, 'sensor.car_battery_level');
+  const several = discover([...keyless, ['lock.car_child_lock'], ['sensor.car_average_speed']]);
+  assert.equal(several.car._e.lock, undefined);
+  assert.equal(several.condition._e.lock, undefined);
+  assert.equal(several.trips._e.speed, undefined);
+  assert.deepEqual([...several.car._ambiguous], ['speed', 'lock']);
+  assert.deepEqual(several.labels('lock', ['lock']), Array(3).fill('Sensor · Multiple matches found, select manually'));
+  assert.deepEqual(several.labels('lock', []), Array(3).fill('Sensor'));
+  const chosen = discover([...keyless, ['lock.car_child_lock']], { entities: { lock: 'lock.car_lock' } });
+  assert.equal(chosen.car._e.lock, 'lock.car_lock');
+  assert.equal(chosen.car._ambiguous.length, 0);
+});
+test('a 12 V battery level is never the traction battery', () => {
+  for (const id of ['sensor.car_12v_battery_level', 'sensor.car_aux_battery_level', 'sensor.car_low_voltage_battery_level']) {
+    const { car, trips } = discover([[id], ['sensor.car_odometer']]);
+    assert.equal(car._e.battery, undefined, id);
+    assert.equal(trips._e.soc, undefined, id);
+  }
+});
+test('CarLinko entities come before those another integration adds to the device', () => {
+  const { car, trips } = discover([['sensor.other_battery', 'battery', 'demo', 'battery_notes'], ...vehicleRows('demo', 'car', baseRows)]);
+  assert.equal(car._e.battery, 'sensor.car_battery_level');
+  assert.equal(trips._e.soc, 'sensor.car_battery_level');
+});
+test('a combined windows cover feeds the overall status and never a single window', () => {
+  const positions = ['front_left', 'front_right', 'rear_left', 'rear_right'];
+  const contacts = positions.map(p => ['binary_sensor.car_window_' + p, 'window_' + p]);
+  const base = vehicleRows('demo', 'car', baseRows);
+  for (const keyed of [true, false]) {
+    const strip = rows => keyed ? rows : rows.map(([id]) => [id]);
+    const combined = discover(strip([...base, ['cover.car_windows', 'windows'], ...contacts]));
+    assert.equal(combined.condition._e.windows, 'cover.car_windows');
+    for (const p of positions) assert.equal(combined.condition._e['window_' + p], 'binary_sensor.car_window_' + p);
+    assert.deepEqual([...combined.car._windows], ['cover.car_windows', ...contacts.map(([id]) => id)]);
+    const alone = discover(strip([...base, ['cover.car_windows', 'windows']]));
+    assert.equal(alone.condition._e.windows, 'cover.car_windows');
+    for (const p of positions) assert.equal(alone.condition._e['window_' + p], undefined);
+    const both = discover(strip([...base, ...contacts, ['cover.car_window_front_left', 'window_front_left'],
+      ['binary_sensor.car_liftgate', 'liftgate'], ['cover.car_liftgate', 'liftgate']]));
+    assert.equal(both.condition._e.window_front_left, 'cover.car_window_front_left');
+    assert.equal(both.condition._e.window_front_right, 'binary_sensor.car_window_front_right');
+    assert.equal(both.condition._e.boot, 'cover.car_liftgate');
+    assert.equal(both.car._windows.length, 4);
+  }
+});
+test('door IDs that end in a generic name keep their position', () => {
+  const doors = ['front_left', 'front_right', 'rear_left', 'rear_right'].map(p => ['binary_sensor.car_' + p + '_door']);
+  const { car, condition } = discover([['sensor.car_odometer'], ...doors]);
+  assert.equal(condition._e.doors, undefined);
+  assert.equal(condition._e.door_rear_left, 'binary_sensor.car_rear_left_door');
+  assert.deepEqual([...car._doors], doors.map(([id]) => id));
+  assert.equal(car._ambiguous.length, 0);
+});

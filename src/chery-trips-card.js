@@ -172,6 +172,7 @@
         if(!field.name.startsWith('entity_'))return field;
         const key=field.name.slice(7), id=resolved.out[key];
         const manual=Object.hasOwn(c.entities||{},key);
+        if(!manual&&resolved.ambiguous.includes(key))return {...field,label:field.label+vehicleDiscovery.AMBIGUOUS};
         if(!id&&!manual)return field;
         const state=this._h.states?.[id]?.state;
         const unavailable=id&&(!state||state==='unavailable'||state==='unknown');
