@@ -2,6 +2,13 @@
 // choose the regions and their order; markup inside a changed region is replaced.
 const vehicleMarkup = sections => sections.map(([, html]) => html).join('');
 
+// True until the opening reports that it is closed, false when closed, null when unknown.
+function vehicleOpenState(state) {
+  const value = String(state ?? '').trim().toLowerCase();
+  if (['on', 'open', 'opening', 'closing', 'ajar', 'unlocked'].includes(value)) return true;
+  return ['off', 'closed', 'locked'].includes(value) ? false : null;
+}
+
 function updateVehicleSections(parent, sections, previous, end = null) {
   if (sections.every(([, html], i) => html === previous[i]?.[1])) return;
   let before = end;

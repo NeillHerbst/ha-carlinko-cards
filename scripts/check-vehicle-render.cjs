@@ -206,6 +206,64 @@ async function focusIdentity(browser, dark, width) {
   }
 }
 
+async function sunroof(browser, dark, width, model) {
+  const page = await prepare(browser, width, dark);
+  try {
+    await page.evaluate(({ types, model }) => {
+      const requireThat = (condition, message) => { if (!condition) throw Error(model + ': ' + message); };
+      const entity = 'cover.sunroof';
+      window.setState(entity, 'closed');
+      const config = { vehicle_model: model, entities: { ...window.baseConfig.entities, doors: 'binary_sensor.door', sunroof: entity } };
+      const [condition, car] = types.map(type => window.makeCard(type, config).shadowRoot);
+      const events = [];
+      document.addEventListener('hass-more-info', event => events.push(event.detail.entityId));
+      const count = (root, selector) => root.querySelectorAll(selector).length;
+      const art = types.map(window.art);
+      let removals = 0;
+      const observers = types.map((type, i) => {
+        const observer = new MutationObserver(records => { removals += records.filter(row => [...row.removedNodes].includes(art[i])).length; });
+        observer.observe(window.art(type).parentNode, { childList: true });
+        return observer;
+      });
+      const check = (state, open) => {
+        const tyre = condition.querySelector('.tyre'), range = car.querySelector('.nums');
+        window.setState(entity, state);
+        requireThat(count(condition, '.roof-marker') === Number(open), state + ' marker');
+        requireThat(count(condition, '[data-focus-key="summary-sunroof"]') === 1, state + ' summary');
+        requireThat(count(car, '[data-focus-key="sunroof"]') === Number(open), state + ' warning');
+        requireThat(types.every((type, i) => window.art(type) === art[i]), state + ' replaced the artwork');
+        requireThat(condition.querySelector('.tyre') === tyre && car.querySelector('.nums') === range, state + ' replaced another region');
+      };
+      for (let i = 0; i < 5; i++) {
+        for (const [state, open] of [['opening', true], ['open', true], ['closing', true], ['closed', false], ['unavailable', false]]) check(state, open);
+      }
+
+      check('open', true);
+      const marker = condition.querySelector('.roof-marker');
+      const box = marker.getBoundingClientRect(), roof = window.art(types[0]).getBoundingClientRect();
+      requireThat(box.left > roof.left && box.right < roof.right && box.top > roof.top && box.bottom < roof.bottom, 'marker is outside the car');
+      marker.focus();
+      check('closing', true);
+      window.setState('binary_sensor.door', 'on');
+      window.setState('sensor.tyre', '2.1');
+      requireThat(condition.activeElement === marker, 'unrelated updates moved the focus');
+      marker.click();
+      const warning = car.querySelector('[data-focus-key="sunroof"]');
+      warning.focus();
+      window.setState('binary_sensor.door', 'off');
+      requireThat(!warning.isConnected && car.activeElement === car.querySelector('[data-focus-key="sunroof"]'), 'warning lost the focus');
+      car.activeElement.click();
+      requireThat(events.join() === [entity, entity].join(), 'actions should open the sunroof');
+      check('closed', false);
+      requireThat(!condition.querySelector('[data-focus-key="summary-sunroof"].warning'), 'closed sunroof still warns');
+      observers.forEach((observer, i) => { removals += observer.takeRecords().filter(row => [...row.removedNodes].includes(art[i])).length; });
+      requireThat(removals === 0, 'artwork was removed');
+    }, { types, model });
+  } finally {
+    await page.close();
+  }
+}
+
 async function paintRetry(browser, dark, width, type) {
   const page = await prepare(browser, width, dark);
   try {
@@ -344,9 +402,10 @@ async function artwork(browser, type, model, dark, width) {
     for (const [dark, width] of [[true, 280], [false, 680]]) {
       await diagnostics(browser, dark, width);
       await focusIdentity(browser, dark, width);
+      for (const model of models) await sunroof(browser, dark, width, model);
       for (const type of types) await paintRetry(browser, dark, width, type);
       for (const model of models) for (const type of types) await artwork(browser, type, model, dark, width);
-      console.log(`${width}px ${dark ? 'dark' : 'light'}: diagnostics, focus, lifecycle, layout and all three vehicle packs passed`);
+      console.log(`${width}px ${dark ? 'dark' : 'light'}: diagnostics, focus, sunroof, lifecycle, layout and all three vehicle packs passed`);
     }
   } finally {
     await browser.close();

@@ -528,6 +528,66 @@ test('Condition shows indirect tyre status only without a pressure entity', () =
   assert.match(both, />3\.0<span class="unit">bar/);
 });
 
+const withSunroof = (state, id = 'cover.demo_sunroof') => carlinkoFixture([['sensor.demo_battery_level', 'battery', '91', '%'],
+  ...(state ? [[id, id === 'cover.demo_sunroof' ? 'sunroof' : undefined, state]] : [])]);
+const markup = card => card.shadowRoot.innerHTML.replace(/<style>[\s\S]*?<\/style>/g, '');
+
+test('both vehicle cards warn about the sunroof until it is closed', () => {
+  const { elements, context } = runtime();
+  runInContext(bundle, context);
+  const html = (index, state, config = {}, id) => {
+    const card = new (elements.get(names[index]))();
+    card.setConfig(config);
+    card.hass = withSunroof(state, id);
+    return markup(card);
+  };
+  for (const state of ['open', 'opening', 'closing', 'ajar', 'on']) {
+    assert.match(html(0, state), /data-e="cover\.demo_sunroof" data-focus-key="sunroof"[^>]*>.*?Sunroof Open/, state);
+    assert.match(html(1, state), /class="roof-marker" data-e="cover\.demo_sunroof" data-focus-key="roof-marker"/, state);
+    assert.match(html(1, state), /data-focus-key="summary-sunroof"[^>]*>.*?Sunroof Open/, state);
+  }
+  for (const [state, label] of [['closed', 'Closed'], ['off', 'Closed'], ['unknown', 'Unknown'], ['unavailable', 'Unknown']]) {
+    assert.doesNotMatch(html(0, state), /Sunroof/, state);
+    assert.doesNotMatch(html(1, state), /roof-marker/, state);
+    assert.match(html(1, state), new RegExp('Sunroof ' + label), state);
+  }
+  assert.doesNotMatch(html(1, 'closed', { display: { sunroof: 'warnings' } }), /Sunroof/);
+  assert.match(html(1, 'closing', { display: { sunroof: 'warnings' } }), /roof-marker/);
+  assert.doesNotMatch(html(1, 'open', { display: { sunroof: 'hidden' } }), /unroof|roof-marker/);
+  assert.doesNotMatch(html(1, 'open'), /Window Open/);
+  for (const index of [0, 1]) {
+    assert.doesNotMatch(html(index, null), /Sunroof/);
+    // A manual entity needs no matching name, and null turns discovery off.
+    const manual = 'binary_sensor.roof_contact';
+    assert.doesNotMatch(html(index, 'on', {}, manual), /Sunroof/);
+    assert.match(html(index, 'on', { entities: { sunroof: manual } }, manual), /data-e="binary_sensor\.roof_contact"[^>]*>.*?Sunroof Open/);
+    assert.doesNotMatch(html(index, 'open', { entities: { sunroof: null } }), /Sunroof/);
+  }
+});
+
+test('live sunroof changes only affect its own regions', () => {
+  const { elements, context } = runtime();
+  runInContext(bundle, context);
+  const [car, condition] = [0, 1].map(index => {
+    const card = new (elements.get(names[index]))();
+    card.setConfig({ vehicle_model: 'omoda_e5' });
+    card.hass = withSunroof('closed');
+    return card;
+  });
+  const regions = card => new Map([...card._sections, ...(card._field || card._hero)]);
+  const changed = (card, state) => {
+    const before = regions(card);
+    card.hass = withSunroof(state);
+    return [...regions(card)].filter(([key, html]) => html !== before.get(key)).map(([key]) => key);
+  };
+  for (const [state, warns, marks] of [['opening', true, true], ['open', false, false], ['closing', false, false], ['closed', true, true],
+    ['open', true, true], ['unavailable', true, true]]) {
+    assert.deepEqual(changed(car, state), warns ? ['.chips'] : [], state);
+    assert.deepEqual(changed(condition, state), marks ? ['.chips', '.roof-marker'] : [], state);
+    assert.ok((markup(condition).match(/class="roof-marker"/g) || []).length <= 1);
+  }
+});
+
 test('Trips discovers the ha-carlinko battery regardless of its entity ID and never the 12 V one', () => {
   const { context } = runtime();
   runInContext(bundle, context);
