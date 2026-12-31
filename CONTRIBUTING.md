@@ -19,6 +19,10 @@ For dedicated support, consider both cards. The Vehicle Card needs suitable side
 
 Exercise both single-device and multiple-device configurations. Confirm that clearing a manual sensor restores discovery and that reopening the editor preserves the selected device and custom title. Check narrow and wide layouts in both themes. Follow the [browser capture instructions](docs/screenshots/README.md) to update affected screenshots using synthetic readings.
 
+## Vehicle rendering checks
+
+Keep diagnostics and clock updates independent of scene rendering. Use the [vehicle rendering guide](docs/vehicle-rendering.md) to run the DOM, focus and paint regressions and compare rendering performance.
+
 ## Releases
 
 Maintainers update the package version and changelog, rebuild and validate, then push the validated commit and matching semantic version tag once redistribution is cleared. Tags such as `v0.2.0-rc1` publish a GitHub pre-release using the matching changelog section. Stable tags create a draft for review. Keep the `hacs.json` manifest, validation workflow and `ha-carlinko-cards.js` asset name for Home Assistant Marketplace and legacy HACS compatibility. Check the published asset against the tagged build and test installation as a custom Dashboard repository before considering catalogue submission. Use the [Marketplace installation and pre-release steps](README.md#home-assistant-marketplace) to verify the default stable install and opt-in pre-release updates.

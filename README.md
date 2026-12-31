@@ -79,7 +79,7 @@ Select **OMODA E5** under **Vehicle Appearance** in both cards. This pack is in 
   <br><em>Connected but idle · AC charging · DC charging</em>
 </p>
 
-**Paint.** The Chery Q starts in cream/beige and offers lavender, silver, white, grey, black, blue and green. The J5 and E5 start with **Original Artwork** and offers white, silver and black as approximate display colours. Factory finishes have not been verified. Both models support **Custom** with the Home Assistant colour picker. Recolouring preserves reflections and trim. Replacement images keep their original colours.
+**Paint.** The Chery Q starts in cream/beige and offers lavender, silver, white, grey, black, blue and green. The J5 and E5 start with **Original Artwork** and offer white, silver and black as approximate display colours. Factory finishes have not been verified. All three models support **Custom** with the Home Assistant colour picker. Recolouring preserves reflections and trim. Replacement images keep their original colours.
 
 <p align="center">
   <img src="docs/screenshots/car-purple.webp" width="32%" alt="Lavender preset">
@@ -100,7 +100,7 @@ Select **OMODA E5** under **Vehicle Appearance** in both cards. This pack is in 
 
 ## CarLinko Vehicle Condition Card
 
-Both models offer a studio view and a driveway that follows daylight or stays in day or night mode. Each has its own paint mask and door and window marker positions. Use the same model and colour settings on both cards for a matching dashboard.
+All three models offer a studio view and a driveway that follows daylight or stays in day or night mode. Each has its own paint mask and door and window marker positions. Use the same model and colour settings on both cards for a matching dashboard.
 
 <p align="center">
   <img src="docs/screenshots/condition-day.webp" width="32%" alt="Daytime driveway with tyre readings">

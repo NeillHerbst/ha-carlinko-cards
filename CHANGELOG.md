@@ -10,6 +10,7 @@
 
 ### Changed
 
+- Vehicle and Vehicle Condition update reading age and stale warnings in place. Sensor updates preserve unaffected artwork and keyboard focus, and the cards reuse painted artwork.
 - Trip cards now share Recorder requests and the existing reconstruction algorithm. Usable battery capacity is optional and only affects consumption estimates.
 
 ### Fixed

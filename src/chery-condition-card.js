@@ -112,9 +112,11 @@
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   `;
   const icon=(i)=>'<ha-icon icon="mdi:'+i+'"></ha-icon>';
-  const tap=id=>id?' data-e="'+esc(id)+'" tabindex="0" role="button"':'';
-  const chip=(text,cls,id,i)=>'<span class="chip '+cls+'"'+tap(id)+'>'+ (i?icon(i):'<span class="dot"></span>')+esc(text)+'</span>';
+  const tap=(id,key)=>id?' data-e="'+esc(id)+'" data-focus-key="'+key+'" tabindex="0" role="button"':'';
+  const chip=(key,text,cls,id,i)=>'<span class="chip '+cls+'"'+tap(id,key)+'>'+ (i?icon(i):'<span class="dot"></span>')+esc(text)+'</span>';
   class ConditionCard extends HTMLElement{
+    _artwork=new VehicleArtwork();
+    _clockTimer=new VehicleUpdateTimer();
     constructor(){super();this.attachShadow({mode:'open'});}
     static getStubConfig(){return {}}
     static getConfigElement(){return document.createElement('chery-condition-card-editor')}
@@ -122,17 +124,29 @@
     getGridOptions(){return {columns:12,min_columns:6}}
     setConfig(c){this._c={...c};this._sig=null;if(this._hass)this.hass=this._hass;}
     connectedCallback(){
-      clearInterval(this._timer);this._timer=setInterval(()=>{if(this._hass)this.hass=this._hass},1000);
+      this.updateTime();
+      this._artwork.resume(this.shadowRoot.querySelector('.car'));
       if(this._bound)return;this._bound=true;
       const act=e=>{const id=e.target.closest('[data-e]')?.dataset.e;if(id)this.dispatchEvent(new CustomEvent('hass-more-info',{detail:{entityId:id},bubbles:true,composed:true}));};
       this.shadowRoot.addEventListener('click',act);
       this.shadowRoot.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)&&e.target.matches('[data-e]:not(button)')){e.preventDefault();act(e)}});
     }
-    disconnectedCallback(){clearInterval(this._timer)}
+    disconnectedCallback(){this._clockTimer.stop();this._artwork.stop();}
     set hass(h){this._hass=h;if(!this._c)return;if(this._registry!==h.entities||!this._e||!this._sig){this._registry=h.entities;const r=choose(this._c,h);this._e=r.out;this._multiple=r.multiple;}
       const ids=Object.values(this._e).filter(Boolean).concat('sun.sun');
-      const stamp=JSON.stringify([this._e,ids.map(id=>{const s=h.states[id];return [s?.state,s?.attributes?.unit_of_measurement,s?.attributes?.hvac_action]}),Math.floor(Date.now()/1000)]);
+      const stamp=JSON.stringify([this._e,ids.map(id=>{const s=h.states[id];return [s?.state,s?.attributes?.unit_of_measurement,s?.attributes?.hvac_action]}),this._multiple]);
       if(stamp===this._sig)return;this._sig=stamp;this.draw();
+    }
+    updateTime(){
+      const card=this.shadowRoot.querySelector('ha-card');
+      if(!card||!this._e)return;
+      const now=Date.now(),entity=this._e.last_reading,config=this._c;
+      const reading=vehicleReading(this._hass.states[entity]?.state,num(config.stale_after_minutes),now);
+      const display=mode(config,'diagnostics','always');
+      const visible=show(display,reading.stale)&&Boolean(entity);
+      updateVehicleDiagnostic(card,visible,reading.text,reading.stale?'diag warning':'diag',entity);
+      const next=Math.min(visible?reading.nextAge:Infinity,display==='hidden'?Infinity:reading.nextStale);
+      this._clockTimer.schedule(this,next,now);
     }
     draw(){
       const c=this._c,E=this._e,h=this._hass,st=k=>h.states[E[k]],s=k=>st(k)?.state,n=k=>num(s(k)),u=k=>st(k)?.attributes?.unit_of_measurement,open=k=>openState(s(k)),t=c.thresholds||{};
@@ -145,11 +159,11 @@
       const dm=mode(c,'doors'),wm=mode(c,'windows'),bm=mode(c,'boot'),lm=mode(c,'lock'),cm=mode(c,'climate','warnings'),vm=mode(c,'voltage');
       const dr=POS.map(p=>E['door_'+p]?open('door_'+p):null),wr=POS.map(p=>E['window_'+p]?open('window_'+p):null),ds=aggregate(dr,open('doors')),ws=aggregate(wr,open('windows')),bs=open('boot'),ls=lockState(s('lock')),cs=climateState(st('climate'));
       const dCount=dr.filter(Boolean).length,wCount=wr.filter(Boolean).length;
-      const summary=(kind,state,count,id,m)=>show(m,state===true)&&id?chip(state===true?(count===0?kind+' Open':count+' '+kind+(count===1?'':'s')+' Open'):state===false?kind+(kind==='Boot'?'':'s')+' Closed':kind+(kind==='Boot'?'':'s')+' Unknown',state===true?'warning':state===false?'ok':'unknown',id):'';
+      const summary=(kind,state,count,id,m)=>show(m,state===true)&&id?chip('summary-'+kind.toLowerCase(),state===true?(count===0?kind+' Open':count+' '+kind+(count===1?'':'s')+' Open'):state===false?kind+(kind==='Boot'?'':'s')+' Closed':kind+(kind==='Boot'?'':'s')+' Unknown',state===true?'warning':state===false?'ok':'unknown',id):'';
       const ids=(base,arr)=>E[base+'s']||E[base+'_'+POS[arr.findIndex(Boolean)]]||POS.map(p=>E[base+'_'+p]).find(Boolean);
-      let lock=E.lock&&show(lm,ls===true)?chip(ls===true?'Unlocked':ls===false?'Locked':'Lock Unknown',ls===true?'warning':ls===false?'ok':'unknown',E.lock,ls===true?'lock-open-variant':'lock'):'';
+      let lock=E.lock&&show(lm,ls===true)?chip('lock',ls===true?'Unlocked':ls===false?'Locked':'Lock Unknown',ls===true?'warning':ls===false?'ok':'unknown',E.lock,ls===true?'lock-open-variant':'lock'):'';
       const loc=norm(s('location'));
-      if(c.show_location===true&&E.location)lock+=chip(loc==='home'||loc==='on'?'Home':bad(loc)?'Location Unknown':'Away','normal',E.location);
+      if(c.show_location===true&&E.location)lock+=chip('location',loc==='home'||loc==='on'?'Home':bad(loc)?'Location Unknown':'Away','normal',E.location);
       const tyreParts=POS.map((p,i)=>{
         const pk='pressure_'+p,tk='temperature_'+p,pv=pressure(n(pk),u(pk)),tv=tempC(n(tk),u(tk));
         const ps=severity(pv,t.pressure_low,t.pressure_critical_low,t.pressure_high,t.pressure_critical_high),ts=severity(tv,null,null,t.temperature_high,t.temperature_critical_high);
@@ -158,91 +172,94 @@
         if(!pvshow&&!tvshow&&!svshow)return '';
         const pu=c.pressure_unit==='psi'?'psi':c.pressure_unit==='kPa'?'kPa':'bar',val=pv===null?'–':(pv*(pu==='psi'?14.5037738:pu==='kPa'?100:1)).toFixed(pu==='bar'?1:0);
         const tu=c.temperature_unit==='°F'?'°F':'°C',temp=tv===null?'–':Math.round(tu==='°F'?tv*9/5+32:tv)+tu;
-        return '<div class="tyre '+['tl','tr','bl','br'][i]+'"><span class="label">'+NAMES[i]+'</span>'+(pvshow?'<span class="value '+ps+'"'+tap(E[pk])+'>'+val+'<span class="unit">'+(pv===null?'':pu)+'</span></span>':'')+(svshow?'<span class="value status '+ss+'"'+tap(E[sk])+'>'+label+'</span>':'')+(tvshow?'<span class="temperature '+ts+'"'+tap(E[tk])+'>'+temp+'</span>':'')+'<hr></div>';
-      }).join('');
-      let markers='';
-      POS.forEach((p,i)=>{
-        const d=dm!=='hidden'&&dr[i]===true,w=wm!=='hidden'&&wr[i]===true;if(!d&&!w)return;
-        const mk=(kind,key,ico)=>'<button type="button" data-e="'+esc(E[key])+'" title="'+NAMES[i]+' '+kind+' Open" aria-label="'+NAMES[i]+' '+kind+' Open">'+icon(ico)+'</button>';
-        markers+='<div class="marker '+(i%2?'right':'left')+'" style="top:'+pack.markerRows[i<2?0:1]+'%">'+(d?mk('Door','door_'+p,'car-door'): '')+(w?mk('Window','window_'+p,'car-door-lock'): '')+'<i></i><span class="words">'+(d&&w?'Door / Window':d?'Door Open':'Window Open')+'</span></div>';
+        return '<div class="tyre '+['tl','tr','bl','br'][i]+'"><span class="label">'+NAMES[i]+'</span>'+(pvshow?'<span class="value '+ps+'"'+tap(E[pk],pk)+'>'+val+'<span class="unit">'+(pv===null?'':pu)+'</span></span>':'')+(svshow?'<span class="value status '+ss+'"'+tap(E[sk],sk)+'>'+label+'</span>':'')+(tvshow?'<span class="temperature '+ts+'"'+tap(E[tk],tk)+'>'+temp+'</span>':'')+'<hr></div>';
       });
-      if(bs===true&&bm!=='hidden')markers+='<div class="boot-marker">'+chip('Boot Open','warning',E.boot,'car-back')+'</div>';
+      const markers=POS.map((p,i)=>{
+        const d=dm!=='hidden'&&dr[i]===true,w=wm!=='hidden'&&wr[i]===true;if(!d&&!w)return '';
+        const mk=(kind,key,ico)=>'<button type="button" data-e="'+esc(E[key])+'" data-focus-key="marker-'+key+'" title="'+NAMES[i]+' '+kind+' Open" aria-label="'+NAMES[i]+' '+kind+' Open">'+icon(ico)+'</button>';
+        return '<div class="marker '+(i%2?'right':'left')+'" data-wheel="'+p+'" style="top:'+pack.markerRows[i<2?0:1]+'%">'+(d?mk('Door','door_'+p,'car-door'): '')+(w?mk('Window','window_'+p,'car-door-lock'): '')+'<i></i><span class="words">'+(d&&w?'Door / Window':d?'Door Open':'Window Open')+'</span></div>';
+      });
+      const boot=bs===true&&bm!=='hidden'?'<div class="boot-marker">'+chip('boot-marker','Boot Open','warning',E.boot,'car-back')+'</div>':'';
       const v=volts(n('voltage'),u('voltage')),vs=severity(v,t.voltage_low,t.voltage_critical_low,t.voltage_high,t.voltage_critical_high);
       let chips=summary('Door',ds,dCount,ids('door',dr),dm)+summary('Window',ws,wCount,ids('window',wr),wm)+summary('Boot',bs,0,E.boot,bm);
-      if(E.voltage&&show(vm,warn(vs)))chips+=chip(v===null?'12 V Unknown':v.toFixed(1)+' V',vs,E.voltage);
-      if(E.climate&&show(cm,cs===true))chips+=chip(cs===true?'Climate On':cs===false?'Climate Off':'Climate Unknown',cs===true?'warning':cs===false?'ok':'unknown',E.climate,'fan');
-      const date=Date.parse(s('last_reading')),age=Number.isFinite(date)?Math.max(0,(Date.now()-date)/1000):null,stale=num(c.stale_after_minutes)>0&&age!==null&&age>num(c.stale_after_minutes)*60;
-      const diagMode=mode(c,'diagnostics','always'),diag=show(diagMode,stale)&& (E.last_reading||stale)?'<div class="diag '+(stale?'warning':'')+'"'+tap(E.last_reading)+'>'+(stale?'Data May Be Stale · ':'')+(age===null?'Last Reading Unknown':'Last Reading '+(age<60?Math.floor(age)+' s':Math.floor(age/60)+' min')+' Ago')+'</div>':'';
+      if(E.voltage&&show(vm,warn(vs)))chips+=chip('voltage',v===null?'12 V Unknown':v.toFixed(1)+' V',vs,E.voltage);
+      if(E.climate&&show(cm,cs===true))chips+=chip('climate',cs===true?'Climate On':cs===false?'Climate Off':'Climate Unknown',cs===true?'warning':cs===false?'ok':'unknown',E.climate,'fan');
       const empty=!Object.values(E).some(Boolean)?'<div class="empty">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'Select a CarLinko vehicle or manually select sensors.')+'</div>':'';
-      const html='<style>'+CSS+'</style><ha-card><div class="scene '+(studio?'studio':night?'night':'')+'" style=\'--driveway:'+background+layout+'\'>'+(c.show_title!==false||lock?'<header class="head">'+(c.show_title===false?'':'<span class="title" role="heading" aria-level="2">'+esc(c.name||'Vehicle Condition')+'</span>')+'<div class="locks">'+lock+'</div></header>':'')+'<div class="field"><img class="car" alt="Vehicle top view" src="'+image.src+'"'+lighting+' data-paint="'+esc(paint||'')+'">'+tyreParts+markers+'</div></div>'+ (chips?'<div class="chips">'+chips+'</div>':'')+empty+diag+'</ha-card>';
-      if(html===this._html)return;this._html=html;this.shadowRoot.innerHTML=html;this.applyPaint(paint,night,image);
-    }
-    applyPaint(hex,night,image){
-      if(!hex)return;
-      const img=this.shadowRoot.querySelector('.car');if(!img)return;
-      if(image.mask){
-        const apply=()=>{
-          if(!img.naturalWidth||img.getRootNode()!==this.shadowRoot)return;
-          try{
-            const cached=this._packPaint;
-            if(cached?.image!==image||cached.hex!==hex||cached.night!==night){
-              this._packPaint={image,hex,night,url:vehiclePacks.paint(img,image.mask,hex,night).toDataURL()};
-            }
-            img.src=this._packPaint.url;
-          }catch(error){console.warn('Vehicle colour unavailable',error);}
-        };
-        if(img.complete)apply();else img.addEventListener('load',apply,{once:true});
-        return;
+      const header=c.show_title!==false||lock?'<header class="head">'+(c.show_title===false?'':'<span class="title" role="heading" aria-level="2">'+esc(c.name||'Vehicle Condition')+'</span>')+'<div class="locks">'+lock+'</div></header>':'';
+      const artwork=this._artwork.select(image.src,[pack,image,paint,night],
+        paint?(img,reference)=>image.mask?vehiclePacks.paint(img,image.mask,paint,night):
+          this.paintChery(img,reference,pack,paint,night):null,
+        paint&&night&&!image.mask?conditionArtwork.car:null);
+      artwork.markup??='<img class="car" alt="Vehicle top view" src="'+artwork.url+'"'+lighting+' data-paint="'+esc(paint||'')+'" data-artwork="'+artwork.revision+'">';
+      const field=[
+        ['.car',artwork.markup],
+        ...['tl','tr','bl','br'].map((position,i)=>['.tyre.'+position,tyreParts[i]]),
+        ...POS.map((position,i)=>['.marker[data-wheel="'+position+'"]',markers[i]]),
+        ['.boot-marker',boot],
+      ];
+      const sections=[
+        ['.scene',''], // Update the existing scene and its overlays separately.
+        ['.chips',chips?'<div class="chips">'+chips+'</div>':''],
+        ['.empty',empty],
+      ];
+      const sceneClass='scene '+(studio?'studio':night?'night':'');
+      const sceneStyle='--driveway:'+background+layout;
+      const card=this.shadowRoot.querySelector('ha-card');
+      if(card&&this._sections){
+        preserveVehicleFocus(this.shadowRoot,()=>{
+          updateVehicleSections(card,sections,this._sections,card.querySelector('.diag'));
+          const scene=card.querySelector('.scene');
+          if(scene.className!==sceneClass)scene.className=sceneClass;
+          if(sceneStyle!==this._sceneStyle)scene.setAttribute('style',sceneStyle);
+          const fieldNode=scene.querySelector('.field');
+          updateVehicleSections(scene,[['.head',header]],[['.head',this._header]],fieldNode);
+          updateVehicleSections(fieldNode,field,this._field);
+        });
+      }else{
+        const scene='<div class="'+sceneClass+'" style=\''+sceneStyle+'\'>'+header+'<div class="field">'+vehicleMarkup(field)+'</div></div>';
+        this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card>'+scene+vehicleMarkup(sections)+'</ha-card>';
       }
-      // Cache one painted image per lighting variant so switching scenes cannot reuse the wrong image.
-      const scene=night?'night':'day',cache=this._paintCache||(this._paintCache={});
-      const apply=async()=>{if(img.getRootNode()!==this.shadowRoot)return;try{
-        if(cache[scene]?.hex!==hex){
-          let reference=null;
-          if(night){
-            // The matching daytime image identifies the paint even in shadow or warm reflections.
-            if(!this._dayPaintReference){
-              const day=new Image();day.src=conditionArtwork.car;
-              this._dayPaintReference=day.decode().then(()=>day).catch(error=>{this._dayPaintReference=null;throw error});
-            }
-            reference=await this._dayPaintReference;
-            if(img.getRootNode()!==this.shadowRoot)return;
-          }
-          const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
-          const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);const im=ctx.getImageData(0,0,canvas.width,canvas.height),d=im.data;
-          let paintMaskSource=d;
-          if(reference){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(reference,0,0,canvas.width,canvas.height);paintMaskSource=ctx.getImageData(0,0,canvas.width,canvas.height).data;}
-          const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
-          const clamp=v=>Math.max(0,Math.min(1,v));
-          // The pearl artwork contains real panel shading and reflected highlights.
-          // Protect the glazing and lighting units while blending paint on neutral bodywork.
-          const maskCanvas=document.createElement('canvas');maskCanvas.width=canvas.width;maskCanvas.height=canvas.height;
-          const m=maskCanvas.getContext('2d');
-          m.fillStyle='#fff';m.fillRect(0,0,canvas.width,canvas.height);
-          m.globalCompositeOperation='destination-out';
-          const protectedPath=vehiclePacks.get(this._c,'condition').protectedPath;
-          let axis=0;const scaledPath=protectedPath.replace(/\d+/g,n=>Number(n)*(axis++%2?canvas.height/1774:canvas.width/887));
-          m.fill(new Path2D(scaledPath));
-          const mask=m.getImageData(0,0,canvas.width,canvas.height).data;
-          for(let i=0;i<d.length;i+=4){
-            if(!d[i+3]||!mask[i+3])continue;
-            const r=d[i],g=d[i+1],b=d[i+2],y=.299*r+.587*g+.114*b;
-            const mr=paintMaskSource[i],mg=paintMaskSource[i+1],mb=paintMaskSource[i+2],my=.299*mr+.587*mg+.114*mb,spread=Math.max(mr,mg,mb)-Math.min(mr,mg,mb);
-            const a=mask[i+3]/255*clamp((my-95)/43)*clamp((55-spread)/25);
-            if(!a)continue;
-            const light=y/210,gloss=night ? .55*Math.pow(clamp((y-110)/140),2):.65*Math.pow(clamp((y-207)/48),2);
-            for(let j=0;j<3;j++){
-              const ambient=(d[i+j]-y)*(night ? .55 : .35);
-              const body=rgb[j]*Math.pow(light,night?1:1.35)+ambient;
-              // In the night scene highlights inherit the actual warm/cool light colour.
-              const reflected=body+((night?d[i+j]:255)-body)*gloss;
-              d[i+j]=Math.round(d[i+j]+a*(reflected-d[i+j]));
-            }
-          }ctx.putImageData(im,0,0);cache[scene]={hex,url:canvas.toDataURL()};
+      this._sections=sections;
+      this._sceneStyle=sceneStyle;
+      this._header=header;
+      this._field=field;
+      this._artwork.apply(this.shadowRoot.querySelector('.car'));
+      this.updateTime();
+    }
+    paintChery(img,reference,pack,hex,night){
+      const canvas=document.createElement('canvas');canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;
+      const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);const im=ctx.getImageData(0,0,canvas.width,canvas.height),d=im.data;
+      let paintMaskSource=d;
+      if(reference){ctx.clearRect(0,0,canvas.width,canvas.height);ctx.drawImage(reference,0,0,canvas.width,canvas.height);paintMaskSource=ctx.getImageData(0,0,canvas.width,canvas.height).data;}
+      const rgb=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+      const clamp=v=>Math.max(0,Math.min(1,v));
+      // The pearl artwork contains real panel shading and reflected highlights.
+      // Protect the glazing and lighting units while blending paint on neutral bodywork.
+      const maskCanvas=document.createElement('canvas');maskCanvas.width=canvas.width;maskCanvas.height=canvas.height;
+      const m=maskCanvas.getContext('2d');
+      m.fillStyle='#fff';m.fillRect(0,0,canvas.width,canvas.height);
+      m.globalCompositeOperation='destination-out';
+      const protectedPath=pack.protectedPath;
+      let axis=0;const scaledPath=protectedPath.replace(/\d+/g,n=>Number(n)*(axis++%2?canvas.height/1774:canvas.width/887));
+      m.fill(new Path2D(scaledPath));
+      const mask=m.getImageData(0,0,canvas.width,canvas.height).data;
+      for(let i=0;i<d.length;i+=4){
+        if(!d[i+3]||!mask[i+3])continue;
+        const r=d[i],g=d[i+1],b=d[i+2],y=.299*r+.587*g+.114*b;
+        const mr=paintMaskSource[i],mg=paintMaskSource[i+1],mb=paintMaskSource[i+2],my=.299*mr+.587*mg+.114*mb,spread=Math.max(mr,mg,mb)-Math.min(mr,mg,mb);
+        const a=mask[i+3]/255*clamp((my-95)/43)*clamp((55-spread)/25);
+        if(!a)continue;
+        const light=y/210,gloss=night ? .55*Math.pow(clamp((y-110)/140),2):.65*Math.pow(clamp((y-207)/48),2);
+        for(let j=0;j<3;j++){
+          const ambient=(d[i+j]-y)*(night ? .55 : .35);
+          const body=rgb[j]*Math.pow(light,night?1:1.35)+ambient;
+          // In the night scene highlights inherit the actual warm/cool light colour.
+          const reflected=body+((night?d[i+j]:255)-body)*gloss;
+          d[i+j]=Math.round(d[i+j]+a*(reflected-d[i+j]));
         }
-        img.src=cache[scene].url;
-      }catch(e){console.warn('Condition card recolouring unavailable',e)}};
-      if(img.complete&&img.naturalWidth)apply();else img.addEventListener('load',apply,{once:true});
+      }
+      ctx.putImageData(im,0,0);
+      return canvas;
     }
   }
   const defs={background:'auto',vehicle_colour:'white',pressure_unit:'bar',temperature_unit:'°C',show_location:false,stale_after_minutes:0};
