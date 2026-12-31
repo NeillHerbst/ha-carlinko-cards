@@ -30,7 +30,7 @@ Card previews use Chromium and fictional telemetry. Select an image to see the f
 | Home and away scenes | Day and night | Day and night |
 | Driving and charging | Dedicated scenes where supported | Driving uses the away scene. Charging follows location. |
 | Top-down Condition Card | Driveway day/night and studio | Driveway day/night and studio, with model-specific marker positions |
-| Paint | Chery presets and Custom | Original Artwork, White, Silver, Black and Custom |
+| Paint | Chery presets and Custom | White, Silver, Black and Custom |
 
 Choose **Vehicle Model** under **Vehicle Appearance** separately on each image card. In YAML, use `vehicle_model: jaecoo_j5_ev` or `vehicle_model: omoda_e5`. Existing cards default to the Chery Q EV. The model affects artwork and paint. The Home Assistant device and sensor mappings still control vehicle status, charging, range and condition.
 
@@ -79,7 +79,7 @@ Select **OMODA E5** under **Vehicle Appearance** in both cards. Its built-in art
   <br><em>Connected but idle · AC charging · DC charging</em>
 </p>
 
-**Paint.** The Chery Q starts in cream/beige and offers lavender, silver, white, grey, black, blue and green. The J5 and E5 start with **Original Artwork** and offer white, silver and black as approximate display colours. Factory finishes have not been verified. All three models support **Custom** with the Home Assistant colour picker. Recolouring preserves reflections and trim. Replacement images keep their original colours.
+**Paint.** The Chery Q defaults to **Cream / Beige** in the Vehicle Card and **White** in the Condition Card. Both views offer the same nine choices, including Custom. The J5 and E5 default to **White** and offer Silver, Black and Custom. Default colours use the original artwork. Factory finishes have not been verified. All three models support **Custom** with the Home Assistant colour picker. Recolouring preserves reflections and trim. Replacement images keep their original colours.
 
 <p align="center">
   <img src="docs/screenshots/car-purple.webp" width="32%" alt="Lavender preset">

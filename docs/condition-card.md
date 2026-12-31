@@ -18,7 +18,7 @@ Pressure display supports bar, kPa and psi. Temperature display supports °C and
 | `device` | Automatic discovery if one eligible CarLinko device is found. `device_id` is a legacy alias. |
 | `vehicle_model` | `chery_q_ev` (default), `jaecoo_j5_ev` or `omoda_e5`. Independent of vehicle device selection. |
 | `background` | `auto` follows `sun.sun` with daytime fallback. Also `day`, `night`, `studio`. |
-| `vehicle_colour` | Chery Q defaults to `white`. It also supports `cream`, `purple`, `silver`, `grey`, `black`, `blue`, `green`, and `custom`. J5 and E5 support `original` (default), `white`, `silver`, `black` and `custom`. |
+| `vehicle_colour` | Chery Q defaults to `white`. It also supports `cream`, `purple`, `silver`, `grey`, `black`, `blue`, `green`, and `custom`. J5 and E5 default to White and offer Silver, Black and Custom. Legacy `original` and `white` both select the original white image. Existing recoloured white selections may show slightly different shading. |
 | `custom_colour` | Quoted six-digit hex. The editor stores the prior preset as `colour_preset` for Clear Custom Colour. |
 | `pressure_unit` | `bar`, `kPa`, or `psi`. |
 | `temperature_unit` | `°C` or `°F`. |

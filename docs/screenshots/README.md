@@ -34,3 +34,9 @@ CONSUMPTION_BASELINE=/tmp/carlinko-mobile-before.js CONSUMPTION_SCREENSHOTS=docs
 ```
 
 Run the script without the environment variables to check responsive layouts and interactions without writing images.
+
+The Trip Analysis selector captures use the same 20 fictional trips. The desktop baseline uses Chromium's in-page native select picker for screenshot capture. The desktop and mobile results show the actual bounded menu. The colour captures show the native Home Assistant Vehicle Card editor for each model.
+
+[Trip selector before](trip-selector-desktop-before.png) · [Desktop after](trip-selector-desktop-after.png) · [Mobile after](trip-selector-mobile.png)
+
+[Chery Q EV colours](colour-chery_q_ev.png) · [Jaecoo J5 EV colours](colour-jaecoo_j5_ev.png) · [OMODA E5 colours](colour-omoda_e5.png)

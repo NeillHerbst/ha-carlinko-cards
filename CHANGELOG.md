@@ -10,6 +10,9 @@
 
 ### Fixed
 
+- Trip Analysis lists completed trips newest first and uses a compact, scrollable trip menu.
+- Vehicle colour selectors show the original paint by colour name. White on the Jaecoo J5 EV and OMODA E5 uses the original white artwork, including dashboards with the legacy `original` or `white` preset.
+
 - A second CarLinko device without a traction battery or odometer no longer stops the Condition Card from discovering the vehicle.
 - A recognised translation key always decides what an entity is, even after its entity ID is renamed, and a 12 V battery level is never used as the traction battery.
 - The Trip Consumption Comparison chart fits five trips and their labels on narrow dashboards. Denser charts show fewer labels while keeping every trip selectable. The vertical axis stays visible in right-to-left dashboards.

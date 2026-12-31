@@ -305,6 +305,12 @@ async function artwork(browser, type, model, dark, width) {
       window.card = window.makeCard(type, window.config);
       window.configure = delta => { window.config = { ...window.config, ...delta }; window.card.setConfig(window.config); };
       window.originalDay = window.art(type).src;
+      const defaultColour = model === 'chery_q_ev' && type === 'chery-car-card' ? 'cream' : 'white';
+      for (const vehicle_colour of [undefined, defaultColour, 'original']) {
+        window.configure({ vehicle_colour });
+        const image = window.art(type);
+        if (image.src !== window.originalDay || image.dataset.paint) throw Error('default paint must show the original image');
+      }
       window.paints = 0;
       const put = CanvasRenderingContext2D.prototype.putImageData;
       CanvasRenderingContext2D.prototype.putImageData = function(...args) { window.paints++; return put.apply(this, args); };
