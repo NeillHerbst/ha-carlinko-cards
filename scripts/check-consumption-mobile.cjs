@@ -40,9 +40,10 @@ async function setup(browser, bundle) {
     }));
     // Inject completed trips at the presentation boundary. The existing graph
     // suite separately exercises actual reconstruction and Recorder requests.
-    window.renderFixture = ({ width, count, language, units, dark, long }) => {
+    window.renderFixture = ({ width, count, language, units, dark, long, direction = 'ltr' }) => {
       const main = document.querySelector('main');
       main.style.width = width + 'px';
+      main.dir = direction;
       main.classList.toggle('light', !dark);
       card.config = { ...card.config, recent_trip_count: count, units, display: { bar_value_labels: true } };
       card._hass.locale.language = language;
@@ -61,7 +62,10 @@ async function screenshot(browser, bundle, label) {
       width: 320, count: 5, language: 'en-GB', units: 'metric', dark: true, long: false,
     }));
     const chart = page.locator('.chart-scroll');
-    const overflow = await chart.evaluate(el => el.scrollWidth - el.clientWidth);
+    const { viewportWidth, scrollWidth } = await chart.evaluate(el => ({
+      viewportWidth: el.clientWidth, scrollWidth: el.scrollWidth,
+    }));
+    const overflow = scrollWidth - viewportWidth;
     const fifth = page.locator('.consumption-bar').last();
     const plotBounds = await chart.boundingBox();
     const finalBar = await fifth.boundingBox();
@@ -77,6 +81,7 @@ async function screenshot(browser, bundle, label) {
     assert.ok(cardBounds.height <= height);
     await page.screenshot({ path: output + '/trip-consumption-mobile-' + label + '.png',
       clip: { ...cardBounds, height }, animations: 'disabled' });
+    console.log(`320 px ${label}: chart viewport ${viewportWidth} px, scroll width ${scrollWidth} px`);
   } finally {
     await page.close();
   }
@@ -91,9 +96,10 @@ async function checkMatrix(page) {
     let cases = 0;
     for (const width of widths) for (const count of counts) {
       for (const language of ['en-GB', 'de-DE', 'ar-EG', 'ja-JP']) for (const units of ['metric', 'imperial']) {
-        for (const dark of [true, false]) {
-          const label = [width, count, language, units, dark ? 'dark' : 'light'].join('/');
-          window.renderFixture({ width, count, language, units, dark, long: language !== 'en-GB' });
+        const directions = language === 'ar-EG' ? ['ltr', 'rtl'] : ['ltr'];
+        for (const dark of [true, false]) for (const direction of directions) {
+          const label = [width, count, language, units, dark ? 'dark' : 'light', direction].join('/');
+          window.renderFixture({ width, count, language, units, dark, direction, long: language !== 'en-GB' });
           scroll.scrollLeft = 0;
           const svg = root.querySelector('.consumption-chart');
           const bars = [...svg.querySelectorAll('.trip-bar')];
@@ -193,7 +199,7 @@ async function checkInteractions(page) {
 
   await page.setViewportSize({ width: 344, height: 720 });
   await page.evaluate(() => window.renderFixture({
-    width: 320, count: 30, language: 'ja-JP', units: 'metric', dark: false, long: true,
+    width: 320, count: 30, language: 'ar-EG', units: 'metric', dark: false, long: true, direction: 'rtl',
   }));
   const scroll = page.locator('.chart-scroll');
   assert.equal(await page.locator('.chart-scroll-hint').isVisible(), true);

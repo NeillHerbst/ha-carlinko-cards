@@ -4,7 +4,7 @@
 
 ### Fixed
 
-- The Trip Consumption Comparison chart fits five trips and their labels on narrow dashboards. Denser charts show fewer labels while keeping every trip selectable.
+- The Trip Consumption Comparison chart fits five trips and their labels on narrow dashboards. Denser charts show fewer labels while keeping every trip selectable. The vertical axis stays visible in right-to-left dashboards.
 
 ## v0.2.0-rc3
 
