@@ -39,9 +39,9 @@ async function measure() {
         const page = await browser.newPage({ viewport: { width: 420, height: 800 } });
         const cdp = await page.context().newCDPSession(page);
         await cdp.send('Performance.enable');
-        const scriptingMs = async () => {
+        const rendererTaskMs = async () => {
           const { metrics } = await cdp.send('Performance.getMetrics');
-          return 1000 * metrics.find(metric => metric.name === 'ScriptDuration').value;
+          return 1000 * metrics.find(metric => metric.name === 'TaskDuration').value;
         };
         await page.clock.install({ time: epoch });
         await page.clock.pauseAt(epoch + 1000);
@@ -98,7 +98,7 @@ async function measure() {
           };
         });
         const baseline = await page.evaluate(() => ({ ...window.renderCounters }));
-        const started = await scriptingMs();
+        const started = await rendererTaskMs();
         for (let i = 1; i <= (scenario === 'age' ? 60 : 20); i++) {
           if (scenario === 'age') await page.clock.runFor(1000);
           await page.evaluate(({ scenario, i }) => {
@@ -131,7 +131,7 @@ async function measure() {
             diagnostic: window.snapshot.diag, focus: Boolean(root.activeElement),
           };
         }, baseline);
-        results.push({ type, scenario, ...measured, scriptMs: Math.round(await scriptingMs() - started) });
+        results.push({ type, scenario, ...measured, taskMs: Math.round(await rendererTaskMs() - started) });
         await page.close();
       }
     }
