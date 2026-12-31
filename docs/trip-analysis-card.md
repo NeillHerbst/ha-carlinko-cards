@@ -1,6 +1,6 @@
 # CarLinko Trip Analysis Card
 
-Choose **CarLinko Trip Analysis Card** in the dashboard editor after installing the shared bundle through [Home Assistant Marketplace](../README.md#installation). The card follows the latest completed trip until you choose an older one. If Recorder no longer covers the selected trip, the card returns to the latest.
+Choose **CarLinko Trip Analysis Card** in the dashboard editor after installing the shared bundle through [Home Assistant Marketplace](../README.md#home-assistant-marketplace). The card follows the latest completed trip until you choose an older one. If Recorder no longer covers the selected trip, the card returns to the latest.
 
 Speed and battery SOC share an elapsed-time axis. The SOC axis uses the recorded charge range for the selected trip.
 

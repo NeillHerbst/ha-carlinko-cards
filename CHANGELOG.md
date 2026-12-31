@@ -1,37 +1,38 @@
 # Changelog
 
-## Unreleased
+## v0.2.0-rc3
+
+This pre-release brings all five dashboard cards together in one module. **v0.1.1** remains the stable release.
 
 ### Added
 
-- Added OMODA E5 to the Vehicle and Vehicle Condition cards with four location scenes, an overhead view and approximate display colours.
-- Added CarLinko Trip Analysis and Trip Consumption Comparison cards with native SVG graphs and Home Assistant visual editors.
-- Sunroof support. The Vehicle Card warns when it is open. The Condition Card shows its status and marks an open sunroof on the roof. Set `entities.sunroof` or let the cards discover it.
-- The Condition Card shows a status per wheel for cars with indirect tyre monitoring.
+- OMODA E5 artwork joins Chery Q EV and Jaecoo J5 EV, with home and away scenes, an overhead view and configurable paint colours.
+- CarLinko Trip Analysis and Trip Consumption Comparison add speed and battery SOC graphs, trip selection and distance-weighted consumption estimates.
+- Sunroof discovery and manual mapping are available on both vehicle cards. The Vehicle Card shows an open warning. The Condition Card adds a status indicator, a roof marker and display controls.
 
-### Changed
+### Improved
 
-- Vehicle and Vehicle Condition update reading age and stale warnings in place. Sensor updates preserve unaffected artwork and keyboard focus, and the cards reuse painted artwork.
-- Trip cards now share Recorder requests and the existing reconstruction algorithm. Usable battery capacity is optional and only affects consumption estimates.
+- Both vehicle cards update reading age and other time-sensitive values in place, preserve keyboard focus and reuse painted artwork. Temporary paint failures retry with a bounded delay.
+- The trip cards share Recorder history requests and reconstruction settings. Trips can still show distance and timing when usable battery capacity is unavailable.
+- Trip Analysis synchronises the speed and SOC cursor across recorded steps, marks both intersections and respects telemetry gaps. Trip Consumption shows details for 10 seconds after selection.
+- Graph labels and native editor spacing are easier to scan. Metric-specific styling hooks support Card-mod.
 
 ### Fixed
 
-- The shared trip cursor follows supported plotted steps and marks both available intersections.
-- Trip Consumption shows details only after deliberate selection and clears them after 10 seconds. Its chart labels and weighted-average legend are easier to scan.
-- Native card editors use consistent spacing. Graph label fields show their defaults without saving them as overrides.
+- Trips can be recovered when fresh movement confirms a drive after delayed charging status. Late or incomplete readings can reduce estimate confidence.
+- Both image cards keep their keyboard focus outlines visible. Their backgrounds fade consistently in light and dark themes.
+- Unknown location uses parked home artwork without showing a home location or enabling a home-only wallbox meter.
 
-- Trip graphs include accepted near-simultaneous end readings and preserve their recorded offsets in the cursor.
-- The shared trip engine can recover drives when charging status clears late and fresh movement confirms the trip within six minutes. Recovered timing has reduced confidence and ambiguous SOC leaves consumption unavailable.
+### Compatibility
 
-- Trip Analysis holds the Recorder SOC state across sparse updates, preserves unavailable intervals and includes supported start and end readings. Accepted late SOC appears in the summary with a timing note.
-- Both trip graph editors expose advanced reconstruction settings. Consumption estimates are labelled and summary tiles have stable metric-specific styling hooks.
+- Improved CarLinko battery and charging-state discovery and added indirect tyre status where no pressure sensor is available. Thanks to [jebentancour](https://github.com/jebentancour) for compatibility, image fading, keyboard focus and sunroof contributions.
+- Existing card identifiers, YAML settings and the single `ha-carlinko-cards.js` resource continue to work. See the [attribution guide](docs/attribution.md) for source and artwork credits.
 
-- The Condition Card discovers the ha-carlinko 12 V battery sensor.
-- The Trips Card discovers the ha-carlinko battery sensor from its translation key, so renamed or translated entity IDs work.
-- The Trips Card recognises the `charge_complete`, `charge_canceled`, `stop_charging` and `hot_charging` states, and keeps trips that start in the same update that ends a charge.
-- Both vehicle packs now show parked artwork when no dedicated scene applies. Unknown location uses the home image without adding a location suffix or enabling a home-only meter.
-- The Vehicle Card image fades into the card in light themes too, with the same fade height as the Condition Card, which stays below the wheels. Neither card shows a thin line under the image.
-- Keyboard focus outlines are complete and look the same in the Vehicle and Condition cards. Before, the image or the card edge cut some of them off.
+### Testing and known limitations
+
+- Automated checks cover all five registrations. Chromium checks use synthetic telemetry for artwork, responsive layouts, sunroof states, keyboard focus and graph interactions.
+- Trip calculations depend on Recorder retention and sensor quality. Display colours are visual approximations.
+- See the [pre-release install and rollback steps](README.md#install-a-pre-release) for Home Assistant Marketplace and the [legacy HACS steps](README.md#legacy-hacs) for older installations.
 
 ## v0.2.0-rc2
 
@@ -70,6 +71,14 @@ This release candidate adds Jaecoo J5 EV visuals to the Vehicle and Vehicle Cond
 Follow the [Marketplace pre-release instructions](README.md#install-a-pre-release) to try **v0.2.0-rc1**. For Home Assistant versions prior to 2026.11, see [legacy HACS](README.md#legacy-hacs). The release also provides the `ha-carlinko-cards.js` module for manual installation.
 
 J5 charging reuses the location scene and driving uses the away scene. A stationary J5 with unknown location has a plain header unless a custom image matches. Status still follows sensor data.
+
+## v0.1.1
+
+### Fixed
+
+- Restored Vehicle Card artwork when location is missing, unknown or unavailable. The card uses the daytime or nighttime home scene as a visual fallback and omits the location suffix from the badge.
+- Preserved driving, home AC and DC scenes. When dedicated artwork is unavailable, the card falls back to parked artwork. Custom images and visibility settings still apply.
+- Home-only wallbox readings still require a confirmed home location. Existing dashboard YAML and resource identifiers remain valid.
 
 ## v0.1.0
 
