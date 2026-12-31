@@ -598,6 +598,33 @@ test('both vehicle cards warn about the sunroof until it is closed', () => {
   }
 });
 
+test('both vehicle cards read opening, lock and climate states the same way', () => {
+  const { elements, context } = runtime();
+  runInContext(bundle, context);
+  const render = (index, id, translation_key, state, attributes = {}) => {
+    const card = new (elements.get(names[index]))();
+    card.setConfig({});
+    card.hass = { language: 'en', states: { 'sensor.demo_battery': { state: '91', attributes: { unit_of_measurement: '%' } }, [id]: { state, attributes } }, entities: {
+      'sensor.demo_battery': { device_id: 'demo', platform: 'carlinko', translation_key: 'battery' },
+      [id]: { device_id: 'demo', platform: 'carlinko', translation_key } } };
+    return markup(card);
+  };
+  const same = (id, key, state, on, warning, attributes) => {
+    for (const index of [0, 1]) assert.equal(render(index, id, key, state, attributes).includes(warning), on, [names[index], key, state].join());
+  };
+  for (const [id, key, warning] of [['binary_sensor.demo_a', 'door_front_left', 'Door Open'], ['cover.demo_b', 'window_front_left', 'Window Open'],
+    ['cover.demo_c', 'windows', 'Window Open'], ['cover.demo_d', 'liftgate', 'Boot Open']]) {
+    for (const state of ['on', 'open', 'opening', 'closing', 'ajar']) same(id, key, state, true, warning);
+    for (const state of ['off', 'closed', 'unknown', 'unavailable']) same(id, key, state, false, warning);
+  }
+  for (const state of ['unlocked', 'unlocking', 'open', 'opening', 'on']) same('lock.demo', 'lock', state, true, 'Unlocked');
+  for (const state of ['locked', 'locking', 'off', 'jammed', 'unavailable']) same('lock.demo', 'lock', state, false, 'Unlocked');
+  same('climate.demo', 'ac', 'cool', true, 'Climate On');
+  same('climate.demo', 'ac', 'cool', true, 'Climate On', { hvac_action: 'cooling' });
+  for (const hvac_action of ['idle', 'off']) same('climate.demo', 'ac', 'cool', false, 'Climate On', { hvac_action });
+  for (const state of ['off', 'unknown', 'unavailable']) same('climate.demo', 'ac', state, false, 'Climate On');
+});
+
 test('live sunroof changes only affect its own regions', () => {
   const { elements, context } = runtime();
   runInContext(bundle, context);

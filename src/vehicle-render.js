@@ -9,6 +9,21 @@ function vehicleOpenState(state) {
   return ['off', 'closed', 'locked'].includes(value) ? false : null;
 }
 
+// True when unlocked, false when locked, null when unknown.
+function vehicleUnlockedState(state) {
+  const value = String(state ?? '').trim().toLowerCase();
+  if (['on', 'unlocked', 'unlocking', 'open', 'opening'].includes(value)) return true;
+  return ['off', 'locked', 'locking'].includes(value) ? false : null;
+}
+
+// True when the climate runs, false when off or idle, null when unknown.
+function vehicleClimateState(entity) {
+  const clean = value => String(value ?? '').trim().toLowerCase();
+  const value = clean(entity?.state), action = clean(entity?.attributes?.hvac_action);
+  if (['', 'unknown', 'unavailable', 'none', 'null'].includes(value)) return null;
+  return !['off', 'idle', 'on_hold'].includes(value) && !['off', 'idle'].includes(action);
+}
+
 function updateVehicleSections(parent, sections, previous, end = null) {
   if (sections.every(([, html], i) => html === previous[i]?.[1])) return;
   let before = end;
