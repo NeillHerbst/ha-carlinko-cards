@@ -1,22 +1,26 @@
 # Changelog
 
-## Unreleased
+## v0.2.0-rc5
+
+RC5 supersedes RC4. The RC4 tag pointed to a commit with package version `0.2.0-rc3`, so release validation stopped before the JavaScript bundle could be attached. **v0.1.1** remains the latest stable release.
 
 ### Changed
 
-- All five cards share one entity discovery module. Manual selections come first, then exact translation keys, then entity IDs. The Vehicle Card can now use entity IDs when translation keys are missing.
-- When several entities match equally well, including by translation key, the sensor stays empty and the editor asks for a manual selection.
-- A window or boot with both a cover and a contact uses the cover on both vehicle cards.
+- All five cards share CarLinko entity discovery. Saved device selection keeps discovery within that vehicle. Devices with a traction battery or odometer take priority when choosing a vehicle automatically.
+- Manual sensor overrides take priority. Exact translation keys govern automatic matching, with entity ID fallback when an entity lacks a recognised key. When candidates match equally well, the editor asks for a manual selection.
+- Trip Analysis lists completed trips newest first and offers a compact scrollable menu. The card follows the latest trip until you choose an older one.
+- Vehicle colour selectors name the default artwork by colour. The Jaecoo J5 EV and OMODA E5 offer a single White choice, which accepts both legacy `original` and `white` values.
 
 ### Fixed
 
-- The Vehicle Card keeps door, window and boot warnings while they close or are ajar. Both vehicle cards now read opening, lock and climate states the same way.
-- Trip Analysis lists completed trips newest first and uses a compact, scrollable trip menu.
-- Vehicle colour selectors show the original paint by colour name. White on the Jaecoo J5 EV and OMODA E5 uses the original white artwork, including dashboards with the legacy `original` or `white` preset.
+- The Trip Consumption Comparison chart fits five trips and their labels on narrow dashboards. Denser charts show fewer labels while keeping every trip selectable. The vertical axis stays visible on right-to-left dashboards.
+- A 12 V battery level is excluded from automatic traction battery mapping.
+- Both vehicle cards keep door, window and boot warnings active while they are closing or ajar. Both prefer the cover when a window or boot has a cover and a contact sensor. Lock and climate indicators use shared state interpretation, including HVAC action when available.
 
-- A second CarLinko device without a traction battery or odometer no longer stops the Condition Card from discovering the vehicle.
-- A recognised translation key always decides what an entity is, even after its entity ID is renamed, and a 12 V battery level is never used as the traction battery.
-- The Trip Consumption Comparison chart fits five trips and their labels on narrow dashboards. Denser charts show fewer labels while keeping every trip selectable. The vertical axis stays visible in right-to-left dashboards.
+### Compatibility
+
+- All three trip cards retain configurable ignition and charging states. Existing YAML, device settings and overrides continue to work with the single Marketplace bundle.
+- Thanks to [jebentancour](https://github.com/jebentancour) for shared discovery and vehicle state interpretation, including real-world validation on the OMODA E5.
 
 ## v0.2.0-rc3
 
