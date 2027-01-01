@@ -2,7 +2,7 @@
 
 CarLinko Cards is a Marketplace-compatible collection of five independent dashboard cards. Install the collection as one resource through Home Assistant Marketplace (formerly HACS). Check EV range and charging, monitor tyres and doors, or reconstruct recent trips from Recorder history. Connect CarLinko or map compatible sensors from another vehicle integration.
 
-**[v0.2.0-rc3](CHANGELOG.md#v020-rc3)** adds OMODA E5 artwork, two trip graph cards and sunroof monitoring. The latest stable release is **[v0.1.1](https://github.com/NeillHerbst/ha-carlinko-cards/releases/tag/v0.1.1)**.
+**[v0.2.0-rc5](CHANGELOG.md#v020-rc5)** includes shared entity discovery across all five cards, a responsive Trip Consumption Comparison chart, a compact Trip Analysis selector, and consistent vehicle colours and warnings. The latest stable release is **[v0.1.1](https://github.com/NeillHerbst/ha-carlinko-cards/releases/tag/v0.1.1)**.
 
 [![Open in Home Assistant Marketplace](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=NeillHerbst&repository=ha-carlinko-cards&category=plugin)
 [![Project code license: MIT](https://img.shields.io/badge/project%20code-MIT-blue)](LICENSE)
@@ -45,7 +45,7 @@ For another vehicle, use [your own Vehicle Card images](#using-your-own-vehicle-
 
 ### OMODA E5
 
-Select **OMODA E5** under **Vehicle Appearance** in both cards. Its built-in artwork is available in RC3.
+Select **OMODA E5** under **Vehicle Appearance** in both cards.
 
 <p align="center">
   <img src="docs/screenshots/e5-car-home.webp" width="32%" alt="OMODA E5 Parked at home by day">
@@ -141,7 +141,7 @@ A plain value means no reliability issue was detected, `~` means reduced confide
 
 ## Trip graphs
 
-RC3 includes both trip graph cards. **Trip Analysis** lets you select a completed trip and inspect supported speed and SOC steps together with a shared cursor. **Trip Consumption Comparison** charts recent completed trips with an estimated distance-weighted average, best trip and total distance. Select a bar to show trip details for up to 10 seconds. Both editors expose the Trips Card’s advanced reconstruction settings.
+**Trip Analysis** lets you select a completed trip and inspect supported speed and SOC steps together with a shared cursor. **Trip Consumption Comparison** charts recent completed trips with an estimated distance-weighted average, best trip and total distance. Select a bar to show trip details for up to 10 seconds. Both editors expose the Trips Card’s advanced reconstruction settings.
 
 <table>
   <tr>
@@ -207,10 +207,10 @@ Use these steps if you're running Home Assistant **prior to 2026.11** with HACS 
 1. Download `ha-carlinko-cards.js` from [GitHub Releases](https://github.com/NeillHerbst/ha-carlinko-cards/releases) or use the [bundle from this branch](dist/ha-carlinko-cards.js).
 2. Copy it to `/config/www/ha-carlinko-cards.js`.
 3. Open **Settings → Dashboards → Resources**. Enable Advanced Mode in your profile if Resources is hidden.
-4. Add `/local/ha-carlinko-cards.js?v=0.2.0-rc3` as a **JavaScript module**. Match the version to your download.
+4. Add `/local/ha-carlinko-cards.js?v=0.2.0-rc5` as a **JavaScript module**. Match the version to your download.
 5. Reload the dashboard, then add and configure a card using the examples below.
 
-For manual rollback, replace the module with the stable release asset, update the resource URL to `?v=0.1.1`, and reload. Remove the RC3-only graph cards from the dashboard if you return to v0.1.1.
+For manual rollback, replace the module with the stable release asset, update the resource URL to `?v=0.1.1`, and reload. Remove the Trip Analysis and Trip Consumption Comparison cards from the dashboard if you return to v0.1.1.
 
 ### Migrate from standalone cards
 
@@ -249,7 +249,7 @@ cards:
 
 ### Device selection and overrides
 
-The visual editor selects a single compatible device automatically. Saving the card persists its ID in `device`. When more than one is available, choose **Vehicle Device (Optional)** to enable discovery, or select sensors manually. An unavailable saved device stays selected. Older `device_id` configurations remain valid. A CarLinko device counts as a vehicle when it has a traction battery or an odometer. If a sensor shows **Multiple matches found, select manually**, choose the right entity yourself.
+The visual editor selects a single compatible device automatically. Saving the card persists its ID in `device`. When more than one is available, choose **Vehicle Device (Optional)** to enable discovery, or select sensors manually. An unavailable saved device stays selected. Older `device_id` configurations remain valid. Discovery prefers CarLinko devices with a traction battery or odometer. If none have either, it considers devices with other recognised CarLinko sensors. Within the selected device, translation keys take priority and entity IDs provide a fallback when the key is unrecognised or missing. If a sensor shows **Multiple matches found, select manually**, choose the right entity yourself.
 
 **Auto** fields follow the selected device. **Manual** values stay in place when you switch vehicles, so review them before saving. Clear one override to resume discovery for that sensor, or use **Restore Automatic Discovery** to remove all listed sensor overrides on this card. This includes a manually selected calculation sensor for consumption. Separate consumption tiles, custom images and other settings are preserved.
 

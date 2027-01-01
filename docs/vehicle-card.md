@@ -35,7 +35,7 @@ BLE `at_home` maps on to home and off to away. A custom `location` tracker or bi
 
 Set paint under **Vehicle Appearance**, including a custom colour with the native Home Assistant colour wheel. Clearing it restores the saved preset. YAML uses `vehicle_colour` and quoted `custom_colour` hex. Day and night follow `sun.sun`. For another vehicle use `image_pack: none`, `show_image: false` or local replacement images under `images`. Optional lock, boot, door, window, sunroof, climate and last-reading entities provide condition and stale telemetry warnings. Explicit null entity overrides disable the corresponding discovery.
 
-The Vehicle Card shows **Sunroof Open** while the roof is open, opening, closing or ajar. Discovery can use a compatible cover or binary sensor. To override it, set **Sunroof** in Sensor Overrides or map `entities.sunroof` in YAML. The warning follows the card’s condition visibility setting.
+The Vehicle Card shows **Sunroof Open** while the roof is open, opening, closing or ajar. Discovery can use a compatible cover or binary sensor. To override it, set **Sunroof** in Sensor Overrides or map `entities.sunroof` in YAML. The warning follows the card’s condition visibility setting. Door, window and boot warnings also stay visible during closing or ajar states. The climate warning treats idle or off HVAC actions as inactive.
 
 Use **Sensor Overrides** to map vehicle readings. In **Diagnostics**, choose **Show last reading** and set a stale warning threshold in minutes. A value of zero disables the warning.
 

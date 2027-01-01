@@ -1,6 +1,6 @@
 {
   "name": "ha-carlinko-cards",
-  "version": "0.2.0-rc3",
+  "version": "0.2.0-rc5",
   "private": true,
   "type": "module",
   "scripts": {
