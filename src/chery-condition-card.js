@@ -30,8 +30,6 @@
   const ROLES=Object.fromEntries(['lock','sunroof','boot','climate','voltage','location','last_reading','doors','windows',
     ...['pressure','temperature','tyre_state','door','window'].flatMap(k=>POS.map(p=>k+'_'+p))].map(k=>[k,k]));
   const choose=(cfg,h)=>vehicleDiscovery.resolve(h,cfg,ROLES);
-  const lockState=s=>{const v=norm(s);return ['on','unlocked','unlocking'].includes(v)?true:['off','locked','locking'].includes(v)?false:null};
-  const climateState=st=>{if(!st||bad(st.state))return null;const v=norm(st.state),a=norm(st.attributes?.hvac_action);return ['off','idle','on_hold'].includes(v)||['idle','off'].includes(a)?false:true;};
   const aggregate=(values,overall)=>values.includes(true)||overall===true?true:values.length&&values.every(v=>v===false)?false:overall===false?false:null;
   const mode=(c,k,def='always')=>c.display?.[k]||def;
   const show=(m,isWarning)=>m!=='hidden'&&(m!=='warnings'||isWarning);
@@ -112,7 +110,7 @@
       const layout=pack.layout?';'+pack.layout:'';
       const lighting=night&&pack.nightFilter?' style="--vehicle-night-light:'+pack.nightFilter+'"':'';
       const dm=mode(c,'doors'),wm=mode(c,'windows'),bm=mode(c,'boot'),rm=mode(c,'sunroof'),lm=mode(c,'lock'),cm=mode(c,'climate','warnings'),vm=mode(c,'voltage');
-      const dr=POS.map(p=>E['door_'+p]?open('door_'+p):null),wr=POS.map(p=>E['window_'+p]?open('window_'+p):null),ds=aggregate(dr,open('doors')),ws=aggregate(wr,open('windows')),bs=open('boot'),rs=open('sunroof'),ls=lockState(s('lock')),cs=climateState(st('climate'));
+      const dr=POS.map(p=>E['door_'+p]?open('door_'+p):null),wr=POS.map(p=>E['window_'+p]?open('window_'+p):null),ds=aggregate(dr,open('doors')),ws=aggregate(wr,open('windows')),bs=open('boot'),rs=open('sunroof'),ls=vehicleUnlockedState(s('lock')),cs=vehicleClimateState(st('climate'));
       const dCount=dr.filter(Boolean).length,wCount=wr.filter(Boolean).length;
       const summary=(kind,state,count,id,m)=>show(m,state===true)&&id?chip('summary-'+kind.toLowerCase(),state===true?(count===0?kind+' Open':count+' '+kind+(count===1?'':'s')+' Open'):kind+(['Boot','Sunroof'].includes(kind)?'':'s')+(state===false?' Closed':' Unknown'),state===true?'warning':state===false?'ok':'unknown',id):'';
       const ids=(base,arr)=>E[base+'s']||E[base+'_'+POS[arr.findIndex(Boolean)]]||POS.map(p=>E[base+'_'+p]).find(Boolean);

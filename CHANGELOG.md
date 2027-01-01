@@ -10,6 +10,7 @@
 
 ### Fixed
 
+- The Vehicle Card keeps door, window and boot warnings while they close or are ajar. Both vehicle cards now read opening, lock and climate states the same way.
 - Trip Analysis lists completed trips newest first and uses a compact, scrollable trip menu.
 - Vehicle colour selectors show the original paint by colour name. White on the Jaecoo J5 EV and OMODA E5 uses the original white artwork, including dashboards with the legacy `original` or `white` preset.
 

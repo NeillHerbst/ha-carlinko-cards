@@ -533,6 +533,21 @@ function vehicleOpenState(state) {
   return ['off', 'closed', 'locked'].includes(value) ? false : null;
 }
 
+// True when unlocked, false when locked, null when unknown.
+function vehicleUnlockedState(state) {
+  const value = String(state ?? '').trim().toLowerCase();
+  if (['on', 'unlocked', 'unlocking', 'open', 'opening'].includes(value)) return true;
+  return ['off', 'locked', 'locking'].includes(value) ? false : null;
+}
+
+// True when the climate runs, false when off or idle, null when unknown.
+function vehicleClimateState(entity) {
+  const clean = value => String(value ?? '').trim().toLowerCase();
+  const value = clean(entity?.state), action = clean(entity?.attributes?.hvac_action);
+  if (['', 'unknown', 'unavailable', 'none', 'null'].includes(value)) return null;
+  return !['off', 'idle', 'on_hold'].includes(value) && !['off', 'idle'].includes(action);
+}
+
 function updateVehicleSections(parent, sections, previous, end = null) {
   if (sections.every(([, html], i) => html === previous[i]?.[1])) return;
   let before = end;
@@ -1742,7 +1757,6 @@ const tripGraphs = (() => {
       const label=x.name||st?.attributes?.friendly_name||x.entity;
       return `<div class="tile" data-e="${esc(x.entity)}" data-focus-key="${esc(key)}" tabindex="0" role="button" aria-label="${esc(label+' '+val+' '+unit)}"><span class="soft tile-label" title="${esc(label)}">${x.icon?`<ha-icon icon="${esc(x.icon)}"></ha-icon> `:''}${esc(label)}</span><b class="tile-value">${esc(val)}</b><span class="tile-unit soft">${val==='–'?'':esc(unit)}</span></div>`;
     }
-    isOpen(id){return ['on','open','opening','unlocked'].includes(norm(this.s(id)));}
     clock(h,now){const l=this._hass.locale||{},tz=l.time_zone==='server'?this._hass.config?.time_zone:undefined;return new Date(now+h*36e5).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:tz});}
     updateTime(){
       const card=this.shadowRoot.querySelector('ha-card');
@@ -1848,13 +1862,13 @@ const tripGraphs = (() => {
         t?{key:'ready-at',hours:t,value:'',label:label('charge_complete','Ready at'),unit:'Estimated',entity:E.charge_remaining}:null
       ].filter(Boolean):[];
       const chip=(key,id,label,icon)=>`<span class="chip" data-e="${esc(id)}" data-focus-key="${key}" tabindex="0" role="button"><ha-icon icon="${icon}"></ha-icon>${label}</span>`;
-      const chips=[],door=this._doors.find(x=>this.isOpen(x)),win=this._windows.find(x=>this.isOpen(x));
+      const chips=[],door=this._doors.find(x=>vehicleOpenState(this.s(x))),win=this._windows.find(x=>vehicleOpenState(this.s(x)));
       if(door)chips.push(chip('door',door,'Door Open','mdi:car-door'));
       if(win)chips.push(chip('window',win,'Window Open','mdi:car-door'));
       if(vehicleOpenState(this.s(E.sunroof)))chips.push(chip('sunroof',E.sunroof,'Sunroof Open','mdi:window-open-variant'));
-      if(this.isOpen(E.boot))chips.push(chip('boot',E.boot,'Boot Open','mdi:car-back'));
-      if(this.isOpen(E.lock))chips.push(chip('lock',E.lock,'Unlocked','mdi:lock-open-variant'));
-      if(this.ok('air_con')&&!['off','idle','on_hold'].includes(norm(this.value('air_con')))&&norm(this.state(E.air_con)?.attributes?.hvac_action)!=='idle')chips.push(chip('climate',E.air_con,'Climate On','mdi:fan'));
+      if(vehicleOpenState(this.s(E.boot)))chips.push(chip('boot',E.boot,'Boot Open','mdi:car-back'));
+      if(vehicleUnlockedState(this.s(E.lock)))chips.push(chip('lock',E.lock,'Unlocked','mdi:lock-open-variant'));
+      if(vehicleClimateState(this.state(E.air_con)))chips.push(chip('climate',E.air_con,'Climate On','mdi:fan'));
       const consumptionSpecs=this.consumptionSpecs();
       const consumptionIds=new Set(consumptionSpecs.map(x=>x.entity));
       const tileHtml=this.tilesHtml(this._tiles.filter(x=>!this.isConsumptionTile(x)&&!consumptionIds.has(x.entity)));
@@ -2370,8 +2384,6 @@ const tripGraphs = (() => {
   const ROLES=Object.fromEntries(['lock','sunroof','boot','climate','voltage','location','last_reading','doors','windows',
     ...['pressure','temperature','tyre_state','door','window'].flatMap(k=>POS.map(p=>k+'_'+p))].map(k=>[k,k]));
   const choose=(cfg,h)=>vehicleDiscovery.resolve(h,cfg,ROLES);
-  const lockState=s=>{const v=norm(s);return ['on','unlocked','unlocking'].includes(v)?true:['off','locked','locking'].includes(v)?false:null};
-  const climateState=st=>{if(!st||bad(st.state))return null;const v=norm(st.state),a=norm(st.attributes?.hvac_action);return ['off','idle','on_hold'].includes(v)||['idle','off'].includes(a)?false:true;};
   const aggregate=(values,overall)=>values.includes(true)||overall===true?true:values.length&&values.every(v=>v===false)?false:overall===false?false:null;
   const mode=(c,k,def='always')=>c.display?.[k]||def;
   const show=(m,isWarning)=>m!=='hidden'&&(m!=='warnings'||isWarning);
@@ -2452,7 +2464,7 @@ const tripGraphs = (() => {
       const layout=pack.layout?';'+pack.layout:'';
       const lighting=night&&pack.nightFilter?' style="--vehicle-night-light:'+pack.nightFilter+'"':'';
       const dm=mode(c,'doors'),wm=mode(c,'windows'),bm=mode(c,'boot'),rm=mode(c,'sunroof'),lm=mode(c,'lock'),cm=mode(c,'climate','warnings'),vm=mode(c,'voltage');
-      const dr=POS.map(p=>E['door_'+p]?open('door_'+p):null),wr=POS.map(p=>E['window_'+p]?open('window_'+p):null),ds=aggregate(dr,open('doors')),ws=aggregate(wr,open('windows')),bs=open('boot'),rs=open('sunroof'),ls=lockState(s('lock')),cs=climateState(st('climate'));
+      const dr=POS.map(p=>E['door_'+p]?open('door_'+p):null),wr=POS.map(p=>E['window_'+p]?open('window_'+p):null),ds=aggregate(dr,open('doors')),ws=aggregate(wr,open('windows')),bs=open('boot'),rs=open('sunroof'),ls=vehicleUnlockedState(s('lock')),cs=vehicleClimateState(st('climate'));
       const dCount=dr.filter(Boolean).length,wCount=wr.filter(Boolean).length;
       const summary=(kind,state,count,id,m)=>show(m,state===true)&&id?chip('summary-'+kind.toLowerCase(),state===true?(count===0?kind+' Open':count+' '+kind+(count===1?'':'s')+' Open'):kind+(['Boot','Sunroof'].includes(kind)?'':'s')+(state===false?' Closed':' Unknown'),state===true?'warning':state===false?'ok':'unknown',id):'';
       const ids=(base,arr)=>E[base+'s']||E[base+'_'+POS[arr.findIndex(Boolean)]]||POS.map(p=>E[base+'_'+p]).find(Boolean);
