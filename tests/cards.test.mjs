@@ -900,3 +900,79 @@ test('door IDs that end in a generic name keep their position', () => {
   assert.deepEqual([...car._doors], doors.map(([id]) => id));
   assert.equal(car._ambiguous.length, 0);
 });
+
+test('every detailed charging alias takes priority over a binary activity or cable sensor', () => {
+  for(const key of ['charging_status','charging_state','charge_status','charge_state']){
+    for(const metadata of [true,false]){
+      const detailed=metadata?'sensor.renamed':('sensor.car_'+key);
+      const rows=[['sensor.car_battery','battery'],['binary_sensor.car_charging','charging'],
+        ['binary_sensor.car_plugged_in','plugged_in'],[detailed,metadata?key:undefined]];
+      const {car,trips}=discover(rows);
+      assert.equal(car._e.charging_status,detailed);
+      assert.equal(car._e.plugged_in,'binary_sensor.car_plugged_in');
+      assert.equal(trips._e.charging,detailed);
+      assert.equal(discover(rows,{entities:{charging:null}}).trips._e.charging,null);
+      assert.equal(discover(rows,{entities:{charging:'sensor.manual'}}).trips._e.charging,'sensor.manual');
+      assert.equal(discover(rows.filter(row=>row[0]!=='binary_sensor.car_charging'&&row[0]!==detailed)).trips._e.charging,undefined);
+    }
+  }
+});
+
+test('both vehicle cards discover BLE location and climate sensors, and ignition supports readiness domains', () => {
+  for(const [domain,key] of [['sensor','ignition_state'],['switch','ignition'],['binary_sensor','hv_ready']]){
+    const id=domain+'.renamed';
+    const rows=[['sensor.car_battery','battery'],['sensor.other_climate','ac'],['binary_sensor.car_ble_at_home','ble_at_home'],[id,key],
+      ['sensor.car_hv_state','hv_state']];
+    const { car,condition,trips }=discover(rows);
+    assert.equal(car._e.ignition,id);
+    assert.equal(trips._e.ignition,id);
+    assert.equal(car._e.location,'binary_sensor.car_ble_at_home');
+    assert.equal(condition._e.location,car._e.location);
+    assert.equal(car._e.air_con,'sensor.other_climate');
+    assert.equal(condition._e.climate,car._e.air_con);
+    assert.equal(discover(rows.slice(0,3).concat([['sensor.car_hv_state','hv_state']])).trips._e.ignition,undefined);
+    const legacy=discover(rows,{location:'sensor.legacy',entities:{at_home:'binary_sensor.manual'}});
+    assert.equal(legacy.car._e.location,'sensor.legacy');
+    assert.equal(legacy.condition._e.location,'sensor.legacy');
+    const disabled=discover(rows,{location:'sensor.legacy',entities:{location:null}});
+    assert.equal(disabled.car._e.location,null);
+    assert.equal(disabled.condition._e.location,null);
+  }
+});
+
+test('Overview combines detailed status with its existing binary and meter vetoes', () => {
+  const {elements, context}=runtime();
+  runInContext(bundle,context);
+  const Card=elements.get(names[0]);
+  function badge(detailed,binary,connector='ac',power=7,location='home'){
+    const card=new Card();
+    card.setConfig({entities:{battery:'sensor.soc',charging:'binary_sensor.charging',charging_status:'sensor.status',
+      connector:'sensor.connector',charger_power:'sensor.meter',location:'sensor.location'}});
+    card.hass={states:{'sensor.soc':{state:'60'},'sensor.status':{state:detailed},
+      'binary_sensor.charging':{state:binary},'sensor.connector':{state:connector},
+      'sensor.meter':{state:String(power),attributes:{unit_of_measurement:'kW'}},'sensor.location':{state:location}}};
+    return markup(card).match(/<div class="st"><i[^>]*><\/i>([^<]*)/)[1];
+  }
+  assert.match(badge(' ac_charging ','unavailable'),/Charging · AC/);
+  assert.match(badge('charging_dc','on','dc'),/Charging · DC/);
+  assert.match(badge('charging_complete','on'),/Charge Complete/);
+  assert.match(badge('charging','off'),/Not Charging/);
+  assert.match(badge('charging','on','ac',0),/Not Charging/);
+  assert.match(badge('charging','on','ac',0,'unrecognised'),/Charging · AC$/);
+  assert.match(badge('preparing','unavailable'),/Charging Status Unknown/);
+});
+
+test('advanced state fields save and clear in all four applicable editors', () => {
+  for(const name of [names[0],names[2],'carlinko-trip-analysis-card','carlinko-trip-consumption-card']){
+    const {editor,field,edit,events}=editorFixture(name,{device:'one'},vehicleRegistry('one'));
+    assert.match(editor.shadowRoot.innerHTML,/<details\s*><summary>Advanced State Interpretation<\/summary>/);
+    assert.equal(field('charging_on_extra').data.charging_on,undefined);
+    edit('charging_on_extra',' custom_charge, CUSTOM_CHARGE ');
+    assert.equal(events.at(-1).device,'one');
+    assert.equal(events.at(-1).charging_on,undefined);
+    editor.setConfig(events.at(-1));
+    assert.equal(field('charging_on_extra').data.charging_on_extra,' custom_charge, CUSTOM_CHARGE ');
+    edit('charging_on_extra','');
+    assert.equal(events.at(-1).charging_on_extra,undefined);
+  }
+});

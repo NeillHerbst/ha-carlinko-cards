@@ -378,6 +378,7 @@ const vehicleDiscovery = (() => {
   // aliases match a translation key, an entity ID or the end of an entity ID.
   // keys match a translation key only, because they are ambiguous in an entity ID:
   // 'battery' could be a 12 V battery, and 'range' a WLTP range.
+  const detailedCharging = ['charging_status', 'charging_state', 'charge_status', 'charge_state'];
   const roles = {
     battery: role(sensor, ['battery_level', 'battery_pct', 'soc', 'battery_soc', 'state_of_charge', 'traction_battery_soc', 'battery_percentage'], ['battery']),
     range: role(sensor, ['battery_range', 'electric_range'], ['range']),
@@ -387,9 +388,9 @@ const vehicleDiscovery = (() => {
     charge_remaining: role(sensor, ['charging_remaining', 'charge_remaining', 'charging_time_remaining']),
     connector: role(sensor, ['charging_connector', 'connector_type', 'charging_type']),
     charging: role(binary, ['charging', 'is_charging']),
-    charging_status: role(sensor, ['charging_status', 'charge_status', 'charge_state']),
+    charging_status: role(sensor, detailedCharging),
     // Prefers the detailed status, because a charging binary sensor can mean connected.
-    charging_activity: role(state, ['charging_status', 'charging_state', 'is_charging', 'charging', 'charge_status', 'charge_state']),
+    charging_activity: role(state, [...detailedCharging, 'is_charging', 'charging']),
     plugged_in: role(binary, ['plugged_in', 'charging_connected']),
     at_home: role(binary, ['at_home']),
     location: role(['binary_sensor', 'device_tracker', 'sensor'], ['at_home', 'ble_at_home', 'home_away', 'location']),
@@ -457,7 +458,7 @@ const vehicleDiscovery = (() => {
     return registries.get(source);
   }
 
-  function matchById(entries, name, domains) {
+  function matchById(entries, name, domains, aliases) {
     const usable = entries.filter(entry => {
       if (!domains.includes(entry.domain)) return false;
       entry.specificity ??= specificity(entry);
@@ -465,7 +466,7 @@ const vehicleDiscovery = (() => {
       if (knownKeys.has(entry.key)) return false;
       return name !== 'battery' || !LOW_VOLTAGE.test(entry.name);
     });
-    for (const alias of roles[name].aliases) {
+    for (const alias of aliases) {
       const found = usable.filter(entry => entry.specificity === alias.length && endsWith(entry.name, alias));
       const whole = found.filter(entry => entry.name === alias), best = whole.length ? whole : found;
       for (const domain of domains) {
@@ -480,12 +481,19 @@ const vehicleDiscovery = (() => {
   function match(entries, name, domains = roles[name].domains) {
     // Other integrations can add entities to the same device. CarLinko's own come first.
     for (const pool of [entries.filter(entry => entry.carlinko), entries.filter(entry => !entry.carlinko)]) {
-      for (const key of [...roles[name].keys, ...roles[name].aliases]) for (const domain of domains) {
-        const ids = pool.filter(entry => entry.key === key && entry.domain === domain).map(entry => entry.entity_id);
+      const aliases = roles[name].aliases;
+      const tiers = name === 'charging_activity'
+        ? [[detailedCharging, detailedCharging, domains.filter(domain => domain === 'sensor')],
+          [['is_charging', 'charging'], ['is_charging', 'charging'], domains]]
+        : [[[...roles[name].keys, ...aliases], aliases, domains]];
+      for (const [keys, names, eligible] of tiers) {
+        for (const key of keys) for (const domain of eligible) {
+          const ids = pool.filter(entry => entry.key === key && entry.domain === domain).map(entry => entry.entity_id);
+          if (ids.length) return ids;
+        }
+        const ids = matchById(pool, name, eligible, names);
         if (ids.length) return ids;
       }
-      const ids = matchById(pool, name, domains);
-      if (ids.length) return ids;
     }
     return [];
   }
@@ -511,6 +519,14 @@ const vehicleDiscovery = (() => {
     return { out, ambiguous };
   }
 
+  function locationOverrides(config) {
+    const own = config.entities || {};
+    if (Object.hasOwn(own, 'location')) return own;
+    if (Object.hasOwn(config, 'location')) return { ...own, location: config.location };
+    if (Object.hasOwn(own, 'at_home')) return { ...own, location: own.at_home };
+    return own;
+  }
+
   function resolve(hass, config, wanted) {
     const explicit = config.device || config.device_id, found = explicit ? [] : vehicles(hass);
     const device = explicit || (found.length === 1 ? found[0] : null);
@@ -518,18 +534,109 @@ const vehicleDiscovery = (() => {
   }
 
   const AMBIGUOUS = ' · Multiple matches found, select manually';
-  return { positions, vehicles, find, resolve, AMBIGUOUS };
+  return { positions, vehicles, find, resolve, locationOverrides, AMBIGUOUS };
 })();
 
 ;
-// Small, explicit regions shared by the two vehicle image cards. The callers
-// choose the regions and their order; markup inside a changed region is replaced.
-const vehicleMarkup = sections => sections.map(([, html]) => html).join('');
+// Shared sensor interpretations. Cards decide what to do with each result.
+const vehicleStates = (() => {
+  const normalise = value => String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const unknown = new Set(['', 'unknown', 'unavailable', 'none', 'null']);
+  const defaults = {
+    ignition_on:'on, true, 1, ready, hv ready, hv_ready, running, driving, active',
+    ignition_off:'off, false, 0, not ready, not_ready, parked, inactive, stopped',
+    charging_on:'on, true, 1, charging, active, ac charging, dc charging, ac_charging, dc_charging, charging_ac, charging_dc, charging ac, charging dc, hot_charging',
+    charging_off:'off, false, 0, not charging, not_charging, notcharging, idle, stopped, complete, completed, charged, plugged in, plugged_in, plugged, connected, disconnected, awaiting charge, waiting, paused, charge_complete, charge_canceled, charge_cancelled, charging_complete, canceled, cancelled, stop_charging'};
+  const keys = Object.keys(defaults);
+  const list = value => String(value ?? '').split(',').map(normalise).filter(state => !unknown.has(state));
+  function values(config, key) {
+    const base = Object.hasOwn(config, key) ? config[key] : defaults[key];
+    return [...new Set([...list(base), ...list(config[key + '_extra'])])].sort();
+  }
+  function interpret(kind, config = {}) {
+    const on = new Set(values(config, kind + '_on'));
+    const off = new Set(values(config, kind + '_off'));
+    return value => {
+      const state = normalise(value);
+      return on.has(state) === off.has(state) ? null : on.has(state);
+    };
+  }
+
+  const stateNames = {
+    ignition_on: 'Ignition Active States', ignition_off: 'Ignition Inactive States',
+    charging_on: 'Charging Active States', charging_off: 'Charging Inactive States'
+  };
+  const editorFields = [
+    ...keys.map(key => ({name:key + '_extra', label:'Additional ' + stateNames[key], selector:{text:{}}})),
+    ...keys.map(key => ({name:key, label:stateNames[key] + ' (Legacy Replacement)', selector:{text:{}}}))
+  ];
+  const editorHelp = 'Enter comma-separated values to extend built-in CarLinko compatibility. Legacy replacement fields replace the built-in list. A state in both lists is treated as unknown.';
+  const editorMarkup = '<p>'+editorHelp+'</p><p data-state-conflicts role="status" hidden></p>'+
+    '<button type="button" data-reset-state hidden>Restore Built-in State Lists</button>'+
+    '<p>'+keys.map(key=>'<strong>'+stateNames[key]+'</strong> '+defaults[key]).join('<br>')+'</p>';
+  function updateEditor(editor, config) {
+    const status = editor.shadowRoot.querySelector('[data-state-conflicts]');
+    const reset = editor.shadowRoot.querySelector('[data-reset-state]');
+    if (status) {
+      const conflicts = ['ignition','charging'].flatMap(kind => {
+        const off = values(config,kind+'_off');
+        return values(config,kind+'_on').filter(state => off.includes(state)).map(state => kind+' '+state);
+      });
+      const text = conflicts.length ? 'Conflicting states treated as unknown: '+conflicts.join(', ') : '';
+      if (status.textContent !== text) status.textContent = text;
+      status.hidden = !text;
+    }
+    if (reset) {
+      reset.hidden = !keys.some(key => Object.hasOwn(config,key));
+      reset.onclick = () => {
+        const next = {...config};
+        for (const key of keys) delete next[key];
+        editor.emitConfig(next);
+      };
+    }
+  }
+
+  function signature(config) {
+    return keys.map(key=>values(config,key));
+  }
+  function isStateSetting(key) {
+    return keys.includes(key.replace(/_extra$/, ''));
+  }
+
+  const complete = value => ['charge_complete','charging_complete','complete','completed','charged'].includes(normalise(value));
+  const readiness = value => ['ready','hv ready','hv_ready','not ready','not_ready'].includes(normalise(value))
+    ? interpret('ignition')(value) : null;
+
+  function location(entity, id, onMeansHome = true) {
+    const state = normalise(entity?.state);
+    if (unknown.has(state)) return 'unknown';
+    if (state === 'home') return 'home';
+    if (state === 'away' || state === 'not_home' || state === 'not home') return 'away';
+    if (!id?.startsWith('device_tracker.') && (state === 'on' || state === 'off')) {
+      return (state === 'on') === onMeansHome ? 'home' : 'away';
+    }
+    return id?.startsWith('device_tracker.') ? 'away' : 'unknown';
+  }
+
+  function climate(entity, id = entity?.entity_id) {
+    const state = normalise(entity?.state), action = normalise(entity?.attributes?.hvac_action);
+    if (unknown.has(state)) return null;
+    const inactive = ['off','idle','on_hold','false','0','inactive','stopped'];
+    if (inactive.includes(state) || ['idle','off'].includes(action)) return false;
+    const actions = ['heating','cooling','drying','fan','defrosting','preheating'];
+    if (actions.includes(action)) return true;
+    if (['on','true','1','active','running',...actions].includes(state)) return true;
+    if (id?.startsWith('climate.') && ['auto','heat_cool','heat','cool','dry','fan_only'].includes(state)) return true;
+    return null;
+  }
+
+  return {defaults, keys, values, interpret, signature, isStateSetting, editorFields, editorMarkup, updateEditor, complete, readiness, location, climate};
+})();
 
 // True until the opening reports that it is closed, false when closed, null when unknown.
 function vehicleOpenState(state) {
   const value = String(state ?? '').trim().toLowerCase();
-  if (['on', 'open', 'opening', 'closing', 'ajar', 'unlocked'].includes(value)) return true;
+  if (['on', 'open', 'opening', 'closing', 'ajar', 'vent', 'tilted', 'unlocked'].includes(value)) return true;
   return ['off', 'closed', 'locked'].includes(value) ? false : null;
 }
 
@@ -540,13 +647,14 @@ function vehicleUnlockedState(state) {
   return ['off', 'locked', 'locking'].includes(value) ? false : null;
 }
 
-// True when the climate runs, false when off or idle, null when unknown.
-function vehicleClimateState(entity) {
-  const clean = value => String(value ?? '').trim().toLowerCase();
-  const value = clean(entity?.state), action = clean(entity?.attributes?.hvac_action);
-  if (['', 'unknown', 'unavailable', 'none', 'null'].includes(value)) return null;
-  return !['off', 'idle', 'on_hold'].includes(value) && !['off', 'idle'].includes(action);
+function vehicleClimateState(entity, id) {
+  return vehicleStates.climate(entity, id);
 }
+
+;
+// Small, explicit regions shared by the two vehicle image cards. The callers
+// choose the regions and their order; markup inside a changed region is replaced.
+const vehicleMarkup = sections => sections.map(([, html]) => html).join('');
 
 function updateVehicleSections(parent, sections, previous, end = null) {
   if (sections.every(([, html], i) => html === previous[i]?.[1])) return;
@@ -758,18 +866,13 @@ const tripEngine = (() => {
   const DAY=86400000, MILE=1.609344;
   const REQUIRED=['odometer','speed','soc','ignition','charging'];
   const DEFAULTS={history_days:10,recent_trip_count:5,minimum_trip_km:2,refresh_minutes:2,units:'metric',speed_gap_minutes:5,late_update_minutes:6,
-    ignition_on:'on, true, 1, ready, hv ready, hv_ready, running, driving, active',
-    ignition_off:'off, false, 0, not ready, not_ready, parked, inactive, stopped',
-    charging_on:'on, true, 1, charging, active, ac charging, dc charging, ac_charging, dc_charging, charging_ac, charging_dc, charging ac, charging dc, hot_charging',
-    charging_off:'off, false, 0, not charging, not_charging, notcharging, idle, stopped, complete, completed, charged, plugged in, plugged_in, plugged, connected, disconnected, awaiting charge, waiting, paused, charge_complete, charge_canceled, stop_charging'};
+    ...vehicleStates.defaults};
   const ROLES={odometer:'odometer',speed:'speed',soc:'battery',ignition:'ignition',charging:'charging_activity'};
   const norm=v=>String(v??'').trim().toLowerCase();
   const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
   const num=v=>v===null||v===undefined||typeof v==='boolean'||String(v).trim()===''||!Number.isFinite(Number(v))?null:Number(v);
   const nonnegative=v=>v!==null&&v>=0;
   const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-  const asList=v=>String(v??'').split(',').map(norm).filter(Boolean);
-  const bool=(v,on,off)=>{const s=norm(v);const a=asList(on).includes(s),b=asList(off).includes(s);return a===b?null:a};
   const ts=v=>{if(v===null||v===undefined||v==='')return null;if(typeof v==='number')return Number.isFinite(v)?(v<1e12?v*1000:v):null;const t=Date.parse(v);return Number.isFinite(t)?t:null};
   // Accept older YAML, but strip obsolete trip-source fields from the runtime
   // configuration and from the next saved visual-editor change.
@@ -788,8 +891,7 @@ const tripEngine = (() => {
     return Object.hasOwn(f[type]||{},u)?v*f[type][u]:null;
   }
   function stateValue(k,row,c,unit){
-    const s=row?.state??row?.s;if(k==='ignition')return bool(s,c.ignition_on,c.ignition_off);
-    if(k==='charging')return bool(s,c.charging_on,c.charging_off);
+    const s=row?.state??row?.s;if(k==='ignition'||k==='charging')return vehicleStates.interpret(k,c)(s);
     const type=k==='odometer'?'distance':k==='speed'?'speed':'soc';
     const v=convert(s,row?.attributes?.unit_of_measurement||row?.a?.unit_of_measurement||unit,type,k==='soc'?'%':c[k+'_unit']);
     return nonnegative(v)&&(k!=='soc'||v<=100)?v:null;
@@ -820,9 +922,10 @@ const tripEngine = (() => {
     const c=cfg(c0),capacity=num(c.battery_kwh),ev=[],seen={},last={};
     for(const k of REQUIRED){
       const id=entities[k],rows=[...(history[id]||[])].sort((a,b)=>a.t-b.t);
+      const readState=k==='ignition'||k==='charging' ? vehicleStates.interpret(k,c) : null;
       for(const r of rows){
         if(r.t>now)continue;
-        const v=stateValue(k,r,c,r.attributes?.unit_of_measurement);
+        const v=readState?readState(r.state??r.s):stateValue(k,r,c,r.attributes?.unit_of_measurement);
         if(last[k]===v)continue;last[k]=v;
         ev.push({t:Math.max(from,r.t),rawTime:r.t,k,v});
         if(v!==null&&seen[k]===undefined)seen[k]=Math.max(from,r.t);
@@ -1132,9 +1235,10 @@ const tripHistory = (() => {
   }
 
   function compute(entry,entities,config){
-    const settings=['history_days','minimum_trip_km','speed_gap_minutes','late_update_minutes','ignition_on',
-      'ignition_off','charging_on','charging_off','odometer_unit','speed_unit','battery_kwh'];
-    const key=JSON.stringify(settings.map(name=>config[name]));
+    const settings=['history_days','minimum_trip_km','speed_gap_minutes','late_update_minutes',
+      'odometer_unit','speed_unit','battery_kwh'];
+    const key=JSON.stringify([...settings.map(name=>config[name]),
+      ...vehicleStates.signature(config)]);
     if(!entry.results.has(key)){
       const cutoff=entry.end-config.history_days*DAY;
       const history=mergeHistory(entry.history,{},cutoff);
@@ -1442,6 +1546,7 @@ const tripGraphs = (() => {
         sources:[{name:'device',label:'Vehicle Device (Optional)',selector:{device:{}}},number('battery_kwh','Usable Battery Capacity (kWh, optional)',1,1000,.1)],
         settings:[number('history_days','History days',1,30),number('minimum_trip_km','Minimum trip distance (km)',.1,50,.1),number('refresh_minutes','Refresh interval (minutes)',1,60)],
         advanced:tripCardEditor.advancedReconstruction,
+        stateInterpretation:vehicleStates.editorFields,
         charts:definition.options.map(([name,label])=>boolean('show_'+name,label)),
         appearance:[boolean('show_title','Show Card Title'),text('name','Card Title'),select('units','Display Units',[{value:'metric',label:'Metric'},{value:'imperial',label:'Imperial'}]),
           ...Object.entries(definition.metrics).flatMap(([key,[label]])=>[boolean('show_'+key,'Show '+label),text('label_'+key,label+' Label')])],
@@ -1460,7 +1565,7 @@ const tripGraphs = (() => {
         }
         get editorSections(){return [
           ['sources','Vehicle and Data Sources',true],['settings','Trip Settings'],
-          ['advanced','Advanced Reconstruction Settings'],
+          ['advanced','Advanced Reconstruction Settings'],['stateInterpretation','Advanced State Interpretation'],
           ['charts','Chart Display'],['appearance','Appearance'],['overrides','Sensor Overrides']
         ];}
         mergeEditorValues(group,before,after){
@@ -1502,9 +1607,9 @@ const tripGraphs = (() => {
     setConfig(input){
       if(!input||typeof input!=='object')throw Error('Invalid CarLinko trip graph configuration');
       const config=cfg(input);
-      const reconstruction=Object.fromEntries(Object.entries(config).filter(([key])=>
+      const reconstruction=Object.fromEntries(Object.entries(config).filter(([key])=>!vehicleStates.isStateSetting(key)&&
         !['name','show_title','labels','display','units','recent_trip_count','type'].includes(key)).sort());
-      const signature=JSON.stringify(reconstruction);
+      const signature=JSON.stringify([reconstruction,vehicleStates.signature(config)]);
       if(signature!==this.configSignature){
         this.configSignature=signature;
         this.reset();
@@ -1619,12 +1724,12 @@ const tripGraphs = (() => {
   const states = (v) => Array.isArray(v) ? v : v ? [v] : [];
   // Card field to shared discovery role.
   const ROLES=Object.fromEntries(['battery','range','consumption','energy_left','charge_power','charge_remaining','connector','charging','charging_status',
-    'plugged_in','at_home','speed','moving','hv_state','odometer','last_reading','lock','boot','sunroof'].map(k=>[k,k]));
-  ROLES.ignition=['ignition','binary_sensor'];
-  ROLES.air_con=['climate','climate','binary_sensor','switch'];
+    'plugged_in','at_home','location','speed','moving','hv_state','odometer','last_reading','lock','boot','sunroof'].map(k=>[k,k]));
+  ROLES.ignition='ignition';
+  ROLES.air_con='climate';
   const DOORS=['doors','door_driver','door_passenger',...vehicleDiscovery.positions.map(p=>'door_'+p)];
   const WINDOWS=['windows',...vehicleDiscovery.positions.map(p=>'window_'+p)];
-  const OPTIONS=['charger_power','volts','amps','charged','message','toggle','location','range_entity','charge_target'];
+  const OPTIONS=['charger_power','volts','amps','charged','message','toggle','range_entity','charge_target'];
   const MODES=['vehicle','external','consumption','fixed'];
   const POWER_MODES=['auto','vehicle','external','estimated'];
   const MILE=1.609344;
@@ -1698,7 +1803,7 @@ const tripGraphs = (() => {
       const battery=this._hass.entities?.[own.battery];
       const batteryDevice=/car[_-]?linko/i.test(battery?.platform||'')&&!battery.disabled_by ? battery.device_id : null;
       const dev=this._device=explicit || (batteryDevice && batteryDevice!==only ? null : only);
-      const {out,ambiguous}=vehicleDiscovery.find(this._hass,dev,ROLES,own);
+      const {out,ambiguous}=vehicleDiscovery.find(this._hass,dev,ROLES,vehicleDiscovery.locationOverrides(this._c));
       const several=(key,names)=>{
         if(Object.hasOwn(own,key))return states(own[key]);
         const found=vehicleDiscovery.find(this._hass,dev,Object.fromEntries(names.map(k=>[k,k])));
@@ -1723,11 +1828,7 @@ const tripGraphs = (() => {
     read(k,type){return convert(this.n(k),this.unit(k),type);}
     binary(k){const v=norm(this.value(k));return v==='on'?true:v==='off'?false:null;}
     location(){
-      const use=this._e.location?'location':'at_home',s=norm(this.value(use));
-      if(BAD.has(s))return 'unknown';
-      if(s==='on'||s==='off'){const homeOn=use==='at_home'||this._c.location_on_means_home!==false;return (s==='on')===homeOn?'home':'away';}
-      if(s==='home')return 'home';
-      return 'away';
+      return vehicleStates.location(this.state(this._e.location),this._e.location,this._c.location_on_means_home!==false);
     }
     connector(){const s=norm(this.value('connector'));return ['ac','ac_slow','slow','ac (slow)'].includes(s)?'ac':['dc','dc_fast','fast','dc (fast)'].includes(s)?'dc':null;}
     isConsumptionTile(t){
@@ -1794,21 +1895,21 @@ const tripGraphs = (() => {
       const vehiclePower=this.read('charge_power','power'),wallPower=this.read('charger_power','power');
       const scope=C.charger_scope||'home',meterAllowed=connector!=='dc'&&(scope==='any'||location==='home');
       const threshold=pos(num(C.charging_threshold_kw))?num(C.charging_threshold_kw):0.3;
-      const primary=this.binary('charging'),chargeStatus=norm(this.value('charging_status'));
-      const stopped=['idle','charge_complete','charging_complete','complete','completed','charge_canceled','charge_cancelled','canceled','cancelled','stop_charging','stopping','not_charging','paused'].includes(chargeStatus);
-      const active=['charging','hot_charging'].includes(chargeStatus);
+      const chargingState=vehicleStates.interpret('charging',C);
+      const primary=chargingState(this.value('charging'));
+      const detailed=chargingState(this.value('charging_status'));
       // A scoped dedicated AC wallbox can distinguish connected from actually
       // drawing power. Unknown/negative readings and ineligible meters never veto.
       const meterIdle=C.verify_charging_with_meter!==false&&connector==='ac'&&meterAllowed&&wallPower!==null&&wallPower>=0&&wallPower<threshold;
       const fallback=C.charging_power_fallback===true?(meterAllowed&&wallPower!==null?wallPower:vehiclePower):null;
-      const charging=primary===false||stopped||meterIdle?false:primary===true||active?true:fallback!==null?fallback>=threshold:null;
+      const charging=primary===false||detailed===false||meterIdle?false:primary===true||detailed===true?true:fallback!==null?fallback>=threshold:null;
       const isCharging=charging===true;
       const speed=this.read('speed','speed'),moving=this.binary('moving');
       const driving=!isCharging&&(moving===true||(speed!==null&&speed>0));
       const connectedReading=this.binary('plugged_in');
       const connected=isCharging||(!driving&&(connectedReading!==null?connectedReading:connector!==null));
-      const complete=connected&&charging===false&&['charge_complete','charging_complete','complete','completed'].includes(norm(this.value('charging_status')));
-      const ready=!driving&&!isCharging&&(this.binary('ignition')===true||norm(this.value('hv_state'))==='ready');
+      const complete=connected&&charging===false&&vehicleStates.complete(this.value('charging_status'));
+      const ready=!driving&&!isCharging&&((vehicleStates.interpret('ignition',C)(this.value('ignition'))??vehicleStates.readiness(this.value('hv_state')))===true);
       const sizeConfigured=num(C.battery_kwh),energySensor=this.read('energy_left','energy');
       const energy=energySensor!==null&&energySensor>=0?energySensor:pos(sizeConfigured)&&pct!==null?sizeConfigured*pct/100:null;
       const size=pos(sizeConfigured)?sizeConfigured:pct>5&&energy>0?energy*100/pct:null;
@@ -1868,7 +1969,7 @@ const tripGraphs = (() => {
       if(vehicleOpenState(this.s(E.sunroof)))chips.push(chip('sunroof',E.sunroof,'Sunroof Open','mdi:window-open-variant'));
       if(vehicleOpenState(this.s(E.boot)))chips.push(chip('boot',E.boot,'Boot Open','mdi:car-back'));
       if(vehicleUnlockedState(this.s(E.lock)))chips.push(chip('lock',E.lock,'Unlocked','mdi:lock-open-variant'));
-      if(vehicleClimateState(this.state(E.air_con)))chips.push(chip('climate',E.air_con,'Climate On','mdi:fan'));
+      if(vehicleClimateState(this.state(E.air_con),E.air_con))chips.push(chip('climate',E.air_con,'Climate On','mdi:fan'));
       const consumptionSpecs=this.consumptionSpecs();
       const consumptionIds=new Set(consumptionSpecs.map(x=>x.entity));
       const tileHtml=this.tilesHtml(this._tiles.filter(x=>!this.isConsumptionTile(x)&&!consumptionIds.has(x.entity)));
@@ -2003,6 +2104,7 @@ const tripGraphs = (() => {
         if(cleared(value)||!String(value).trim())delete labels[k];else labels[k]=value;
       }else if(key.startsWith('entity_')){
         const k=key.slice(7);nestedChanged=true;
+        if(k==='location')delete next.location;
         if(cleared(value)||(Array.isArray(value)&&!value.length))delete entities[k];else entities[k]=value;
       }else if(key==='device'){
         delete next.device_id;
@@ -2031,7 +2133,7 @@ const tripGraphs = (() => {
     entity('entity_battery','Battery SOC','sensor'),
     entity('entity_range','Vehicle-reported range','sensor'),
     entity('entity_energy_left','Remaining battery energy','sensor'),
-    entity('location','Home/away location'),
+    entity('entity_location','Home/away location'),
     entity('entity_at_home','BLE home/away','binary_sensor'),
     entity('entity_charging','Active Charging','binary_sensor'),
     entity('entity_connector','Charging connector type','sensor'),
@@ -2096,7 +2198,8 @@ const tripGraphs = (() => {
         bool('show_oem_range','Show OEM range'),bool('show_image','Show image'),
         bool('show_energy','Show remaining energy'),bool('show_condition','Show warnings')
       ],
-      overrides:OVERRIDES.flatMap(f=>f.name==='location'&&v('location')?[f,bool('location_on_means_home','Location binary sensor on means home')]:[f]),
+      overrides:[...OVERRIDES,bool('location_on_means_home','Location binary sensor on means home')],
+      stateInterpretation:vehicleStates.editorFields,
       diagnostics:[bool('show_diagnostics','Show last reading'),number('stale_after_minutes','Stale Warning Threshold (Minutes)',0,1440,1)],
       consumption:[bool('show_consumption','Show consumption section'),textField('consumption_heading','Section heading (blank hides it)'),...(!Array.isArray(c.consumption_tiles)?[textField('consumption_label','Automatic primary consumption label')]:[])]
     };
@@ -2118,7 +2221,7 @@ const tripGraphs = (() => {
       return fields.map(field=>{
         if(!field.name.startsWith('entity_'))return field;
         const key=field.name.slice(7), id=resolved.out[key];
-        const manual=Object.hasOwn(c.entities||{},key);
+        const manual=Object.hasOwn(vehicleDiscovery.locationOverrides(c),key);
         if(!manual&&resolved.ambiguous.includes(key))return {...field,label:field.label+vehicleDiscovery.AMBIGUOUS};
         if((!id||!id.length)&&!manual)return field;
         const unavailable=states(id).some(item=>BAD.has(norm(this._hass.states?.[item]?.state)));
@@ -2127,12 +2230,13 @@ const tripGraphs = (() => {
       });
     }
     updateDiscovery(c,resolved){
-      const overrides=[...Object.keys(ROLES),"doors","windows"].filter(key=>Object.hasOwn(c.entities||{},key));
+      const overrides=[...Object.keys(ROLES),"doors","windows"].filter(key=>Object.hasOwn(vehicleDiscovery.locationOverrides(c),key));
       const restore=this.shadowRoot.querySelector('[data-restore]');
       restore.hidden=this.shadowRoot.querySelector('[data-scope]').hidden=!overrides.length;
       restore.onclick=()=>{
         const next={...c,entities:{...c.entities}};
         for(const key of overrides)delete next.entities[key];
+        delete next.location;
         if(!Object.keys(next.entities).length)delete next.entities;
         this.emitConfig(next);
       };
@@ -2182,6 +2286,7 @@ const tripGraphs = (() => {
         <div class="paint-actions"><span></span><code></code><button type="button">Clear Custom Colour</button></div>
       </div><ha-form data-section="appearanceOptions"></ha-form><p>Paint colours apply to built-in artwork only. Chery Q preset shades are approximate. Custom images and non-consumption tiles can be configured in YAML.</p></details>
       <details><summary>Sensor Overrides <span class="count" data-override-count></span></summary><p>Clear a manual selection to resume discovery.</p><ha-form data-section="overrides"></ha-form></details>
+      <details><summary>Advanced State Interpretation</summary>${vehicleStates.editorMarkup}<ha-form data-section="stateInterpretation"></ha-form></details>
       <details><summary>Diagnostics</summary><ha-form data-section="diagnostics"></ha-form></details>`;
       this._picker=this.shadowRoot.querySelector('[data-paint-picker]');
       this._brightness=this._picker.querySelector('[data-brightness]');
@@ -2268,6 +2373,7 @@ const tripGraphs = (() => {
       if(!this._config||!this._hass)return;
       if(!this._forms)this.init();
       const c=this._config,schemas=editorSchemas(c);
+      vehicleStates.updateEditor(this,c);
       const model=Object.create(CheryCarCard.prototype);
       model._c=c;
       model._hass=this._hass;
@@ -2383,7 +2489,7 @@ const tripGraphs = (() => {
 
   const ROLES=Object.fromEntries(['lock','sunroof','boot','climate','voltage','location','last_reading','doors','windows',
     ...['pressure','temperature','tyre_state','door','window'].flatMap(k=>POS.map(p=>k+'_'+p))].map(k=>[k,k]));
-  const choose=(cfg,h)=>vehicleDiscovery.resolve(h,cfg,ROLES);
+  const choose=(cfg,h)=>vehicleDiscovery.resolve(h,{...cfg,entities:vehicleDiscovery.locationOverrides(cfg)},ROLES);
   const aggregate=(values,overall)=>values.includes(true)||overall===true?true:values.length&&values.every(v=>v===false)?false:overall===false?false:null;
   const mode=(c,k,def='always')=>c.display?.[k]||def;
   const show=(m,isWarning)=>m!=='hidden'&&(m!=='warnings'||isWarning);
@@ -2464,13 +2570,13 @@ const tripGraphs = (() => {
       const layout=pack.layout?';'+pack.layout:'';
       const lighting=night&&pack.nightFilter?' style="--vehicle-night-light:'+pack.nightFilter+'"':'';
       const dm=mode(c,'doors'),wm=mode(c,'windows'),bm=mode(c,'boot'),rm=mode(c,'sunroof'),lm=mode(c,'lock'),cm=mode(c,'climate','warnings'),vm=mode(c,'voltage');
-      const dr=POS.map(p=>E['door_'+p]?open('door_'+p):null),wr=POS.map(p=>E['window_'+p]?open('window_'+p):null),ds=aggregate(dr,open('doors')),ws=aggregate(wr,open('windows')),bs=open('boot'),rs=open('sunroof'),ls=vehicleUnlockedState(s('lock')),cs=vehicleClimateState(st('climate'));
+      const dr=POS.map(p=>E['door_'+p]?open('door_'+p):null),wr=POS.map(p=>E['window_'+p]?open('window_'+p):null),ds=aggregate(dr,open('doors')),ws=aggregate(wr,open('windows')),bs=open('boot'),rs=open('sunroof'),ls=vehicleUnlockedState(s('lock')),cs=vehicleClimateState(st('climate'),E.climate);
       const dCount=dr.filter(Boolean).length,wCount=wr.filter(Boolean).length;
       const summary=(kind,state,count,id,m)=>show(m,state===true)&&id?chip('summary-'+kind.toLowerCase(),state===true?(count===0?kind+' Open':count+' '+kind+(count===1?'':'s')+' Open'):kind+(['Boot','Sunroof'].includes(kind)?'':'s')+(state===false?' Closed':' Unknown'),state===true?'warning':state===false?'ok':'unknown',id):'';
       const ids=(base,arr)=>E[base+'s']||E[base+'_'+POS[arr.findIndex(Boolean)]]||POS.map(p=>E[base+'_'+p]).find(Boolean);
       let lock=E.lock&&show(lm,ls===true)?chip('lock',ls===true?'Unlocked':ls===false?'Locked':'Lock Unknown',ls===true?'warning':ls===false?'ok':'unknown',E.lock,ls===true?'lock-open-variant':'lock'):'';
-      const loc=norm(s('location'));
-      if(c.show_location===true&&E.location)lock+=chip('location',loc==='home'||loc==='on'?'Home':bad(loc)?'Location Unknown':'Away','normal',E.location);
+      const loc=vehicleStates.location(st('location'),E.location,c.location_on_means_home!==false);
+      if(c.show_location===true&&E.location)lock+=chip('location',loc==='home'?'Home':loc==='away'?'Away':'Location Unknown','normal',E.location);
       const tyreParts=POS.map((p,i)=>{
         const pk='pressure_'+p,tk='temperature_'+p,pv=pressure(n(pk),u(pk)),tv=tempC(n(tk),u(tk));
         const ps=severity(pv,t.pressure_low,t.pressure_critical_low,t.pressure_high,t.pressure_critical_high),ts=severity(tv,null,null,t.temperature_high,t.temperature_critical_high);
@@ -2571,7 +2677,7 @@ const tripGraphs = (() => {
       return canvas;
     }
   }
-  const defs={background:'auto',vehicle_colour:'white',pressure_unit:'bar',temperature_unit:'°C',show_location:false,stale_after_minutes:0};
+  const defs={background:'auto',vehicle_colour:'white',pressure_unit:'bar',temperature_unit:'°C',show_location:false,location_on_means_home:true,stale_after_minutes:0};
   const modes=[['always','Always'],['warnings','Warnings Only'],['hidden','Hidden']];
   const select=(name,label,options)=>({name,label,selector:{select:{options:options.map(([value,label])=>({value,label})),mode:'dropdown'}}});
   const entity=(key,label)=>({name:'entity_'+key,label,selector:{entity:{}}});
@@ -2589,7 +2695,7 @@ const tripGraphs = (() => {
     tyres:[select('pressure_unit','Pressure units',[['bar','bar'],['psi','psi'],['kPa','kPa']]),select('temperature_unit','Temperature units',[['°C','°C'],['°F','°F']]),...POS.flatMap((p,i)=>[entity('pressure_'+p,NAMES[i]+' Tyre Pressure'),entity('temperature_'+p,NAMES[i]+' Tyre Temperature'),entity('tyre_state_'+p,NAMES[i]+' Tyre Status')])],
     doors:[entity('doors','All doors (optional)'),...POS.map((p,i)=>entity('door_'+p,NAMES[i]+' Door'))],
     windows:[entity('windows','All windows (optional)'),...POS.map((p,i)=>entity('window_'+p,NAMES[i]+' Window')),entity('sunroof','Sunroof')],
-    security:[entity('lock','Lock status'),entity('boot','Boot status'),entity('climate','Climate status'),entity('location','Home / away')],
+    security:[entity('lock','Lock status'),entity('boot','Boot status'),entity('climate','Climate status'),entity('location','Home / away'),{name:'location_on_means_home',label:'Location binary sensor on means home',selector:{boolean:{}}}],
     battery:[entity('voltage','12 V battery voltage')],
     thresholds:[number('pressure_low','Low pressure warning (bar)',0,15,.1),number('pressure_critical_low','Low pressure critical (bar)',0,15,.1),number('pressure_high','High pressure warning (bar)',0,15,.1),number('pressure_critical_high','High pressure critical (bar)',0,15,.1),number('temperature_high','High tyre temperature warning (°C)',-50,200,1),number('temperature_critical_high','High tyre temperature critical (°C)',-50,200,1),number('voltage_low','Low battery voltage warning (V)',0,32,.1),number('voltage_critical_low','Low battery voltage critical (V)',0,32,.1),number('voltage_high','High battery voltage warning (V)',0,32,.1),number('voltage_critical_high','High battery voltage critical (V)',0,32,.1)],
     display:[...['pressure','temperature','doors','windows','sunroof','lock','boot','climate','voltage','diagnostics'].map(k=>display(k,k[0].toUpperCase()+k.slice(1))),{name:'show_location',label:'Show Home / Away',selector:{boolean:{}}}],
@@ -2606,6 +2712,7 @@ const tripGraphs = (() => {
     const next={...c};let changed=false;
     for(const {name:k} of schema){const v=after[k];if(same(prev[k],v)||(cleared(prev[k])&&cleared(v)))continue;changed=true;
       if(k==='device')delete next.device_id;
+      if(k==='entity_location')delete next.location;
       if(k==='vehicle_model')return vehiclePacks.editModel(c,'condition',v);
       if(k==='vehicle_colour')return vehiclePacks.editColour(c,'condition',v);
       const group=k.startsWith('entity_')?'entities':k.startsWith('threshold_')?'thresholds':k.startsWith('display_')?'display':null;
@@ -2629,7 +2736,7 @@ const tripGraphs = (() => {
       return fields.map(field=>{
         if(!field.name.startsWith('entity_'))return field;
         const key=field.name.slice(7), id=resolved.out[key];
-        const manual=Object.hasOwn(c.entities||{},key);
+        const manual=Object.hasOwn(vehicleDiscovery.locationOverrides(c),key);
         if(!manual&&resolved.ambiguous.includes(key))return {...field,label:field.label+vehicleDiscovery.AMBIGUOUS};
         if(!id&&!manual)return field;
         const state=this._hass.states?.[id]?.state;
@@ -2639,12 +2746,13 @@ const tripGraphs = (() => {
       });
     }
     updateDiscovery(c,resolved){
-      const overrides=Object.keys(ROLES).filter(key=>Object.hasOwn(c.entities||{},key));
+      const overrides=[...Object.keys(ROLES),'at_home'].filter(key=>Object.hasOwn(vehicleDiscovery.locationOverrides(c),key));
       const restore=this.shadowRoot.querySelector('[data-restore]');
       restore.hidden=this.shadowRoot.querySelector('[data-scope]').hidden=!overrides.length;
       restore.onclick=()=>{
         const next={...c,entities:{...c.entities}};
         for(const key of overrides)delete next.entities[key];
+        delete next.location;
         if(!Object.keys(next.entities).length)delete next.entities;
         this.emitConfig(next);
       };
@@ -2822,7 +2930,11 @@ const tripGraphs = (() => {
       if(!input||typeof input!=='object')throw Error('Invalid CarLinko Trips Card configuration');
       const c=cfg(input);
       // Cosmetic changes must not restart a multi-day history scan in the editor.
-      const signature=x=>JSON.stringify(Object.fromEntries(Object.entries(x||{}).filter(([k])=>!['name','show_title','labels','display','units','recent_trip_count'].includes(k))));
+      const signature=x=>JSON.stringify([
+        Object.entries(x||{}).filter(([k])=>!vehicleStates.isStateSetting(k)&&
+          !['name','show_title','labels','display','units','recent_trip_count'].includes(k)).sort(),
+        vehicleStates.signature(x||{})
+      ]);
       const changed=signature(c)!==signature(this._c);
       this._c=c;if(changed){this._generation++;this._nextFetch=0;this._data=null;this._meta=null;this._error=null;this._loading=false;this._identity=null;}
       else if(this._meta)this._data=summaries(this._meta,c.recent_trip_count);
@@ -2884,18 +2996,19 @@ const tripGraphs = (() => {
     {name:'show_title',label:'Show Card Title',selector:{boolean:{}}},
     {name:'name',label:'Card Title',selector:{text:{}}}
   ];
-  const advancedReconstruction=[number('speed_gap_minutes','Maximum speed interval for moving-time estimate (minutes)',1,30,1),number('late_update_minutes','Late odometer update allowance (minutes; 0 disables)',0,10,1),select('odometer_unit','Odometer fallback unit (if missing)',[['km','km'],['mi','miles']]),select('speed_unit','Speed fallback unit (if missing)',[['km/h','km/h'],['mph','mph']]),text('ignition_on','Ignition active values (comma separated)'),text('ignition_off','Ignition inactive values'),text('charging_on','Actively charging values'),text('charging_off','Charging inactive values')];
+  const advancedReconstruction=[number('speed_gap_minutes','Maximum speed interval for moving-time estimate (minutes)',1,30,1),number('late_update_minutes','Late odometer update allowance (minutes; 0 disables)',0,10,1),select('odometer_unit','Odometer fallback unit (if missing)',[['km','km'],['mi','miles']]),select('speed_unit','Speed fallback unit (if missing)',[['km/h','km/h'],['mph','mph']])];
   const schema={
     main:[...titleFields,select('units','Display Units',[['metric','Metric'],['imperial','Imperial']])],
     inputs:[field('device','Vehicle Device (Optional)',{device:{}}),...REQUIRED.map(k=>entity(k,({odometer:'Odometer',speed:'Vehicle speed',soc:'Battery SOC',ignition:'Ignition / HV Ready',charging:'Charging Status Sensor'})[k])),number('battery_kwh','Usable Battery Capacity (kWh)',1,1000,.1)],
     reconstruction:[number('history_days','History days (1–30)',1,30,1),number('minimum_trip_km','Minimum completed trip distance (km)',.1,50,.1),number('refresh_minutes','History refresh (minutes)',1,60,1),...advancedReconstruction],
+    stateInterpretation:vehicleStates.editorFields,
     display:[...Object.entries(TITLES).map(([k,v])=>field('show_'+k,'Show '+v,{boolean:{}})),number('recent_trip_count','Number of recent trips',1,30,1)],
     labels:[...Object.entries(TITLES).map(([k,v])=>text('label_'+k,v+' heading')), ...Object.entries(METRICS).map(([k,v])=>text('label_'+k,v[0]+' label')),text('label_date','Date column label')]
   };
-  const sections=[['inputs','Vehicle Sensors',true],['reconstruction','Reconstruction Settings'],['display','Display Options'],['labels','Label Overrides']];
+  const sections=[['inputs','Vehicle Sensors',true],['reconstruction','Reconstruction Settings'],['stateInterpretation','Advanced State Interpretation'],['display','Display Options'],['labels','Label Overrides']];
   const absent=v=>v===undefined||v===null||v==='';
   const compare=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-  function formValue(c,k){const defaults=cfg(c);if(k.startsWith('entity_'))return c.entities?.[k.slice(7)];if(k==='show_title')return c.show_title??true;if(k.startsWith('show_'))return shown(c,k.slice(5));if(k.startsWith('label_'))return c.labels?.[k.slice(6)];return defaults[k];}
+  function formValue(c,k){const defaults=cfg(c);if(k.startsWith('entity_'))return c.entities?.[k.slice(7)];if(k==='show_title')return c.show_title??true;if(k.startsWith('show_'))return shown(c,k.slice(5));if(k.startsWith('label_'))return c.labels?.[k.slice(6)];return vehicleStates.keys.includes(k)?c[k]:defaults[k];}
   function mergeForm(c,group,before,after){
     let next=cleanConfig(c);let changed=false;
     for(const {name:k} of schema[group]){
@@ -2969,7 +3082,7 @@ const tripGraphs = (() => {
     }
     connectedCallback(){this.render();}
     init(){
-      this.shadowRoot.innerHTML='<style>:host{display:block}[data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px}summary{font-weight:600;cursor:pointer;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;line-height:1.4;color:var(--secondary-text-color,#aaa)}'+editorLayout.css+'</style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p><ha-form data-section="main"></ha-form>'+this.editorSections.map(([k,title,open])=>'<details '+(open?'open':'')+'><summary>'+title+'</summary>'+(k==='inputs'?'<p>All five sensors are required. Battery capacity is optional and enables estimated consumption. Select active charging status separately from cable connection.</p>':k==='reconstruction'?'<p>Recorder retention limits available data. Adjust active/inactive value lists if your integration uses different states.</p>':'')+'<ha-form data-section="'+k+'"></ha-form></details>').join('');
+      this.shadowRoot.innerHTML='<style>:host{display:block}[data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px}summary{font-weight:600;cursor:pointer;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;line-height:1.4;color:var(--secondary-text-color,#aaa)}'+editorLayout.css+'</style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p><ha-form data-section="main"></ha-form>'+this.editorSections.map(([k,title,open])=>'<details '+(open?'open':'')+'><summary>'+title+'</summary>'+(k==='inputs'?'<p>All five sensors are required. Battery capacity is optional and enables estimated consumption. Select active charging status separately from cable connection.</p>':k==='reconstruction'?'<p>Recorder retention limits available data.</p>':k==='stateInterpretation'?vehicleStates.editorMarkup:'')+'<ha-form data-section="'+k+'"></ha-form></details>').join('');
       this._forms={};
       for(const f of this.shadowRoot.querySelectorAll('ha-form')){
         const k=f.dataset.section;this._forms[k]=f;f.computeLabel=x=>x.label||x.name;
@@ -2986,6 +3099,7 @@ const tripGraphs = (() => {
       if(!this._c||!this._h)return;if(!this._forms)this.init();
       const c=this._c, resolved=choose(c,this._h);
       this.updateDiscovery(c,resolved);
+      vehicleStates.updateEditor(this,c);
       for(const [key,form] of Object.entries(this._forms)){
         const fields=this.describeFields(this.editorSchema[key],c,resolved);
         const data={};
