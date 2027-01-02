@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- All five cards share vehicle state definitions where applicable. Detailed charging sensors take priority in trip discovery, and both vehicle cards share location and climate discovery.
+- The Vehicle Card and the three trip cards offer optional additional ignition and charging states while preserving the legacy replacement lists. The trip cards share raw Recorder history and cache each effective interpretation separately.
+
 ## v0.2.0-rc5
 
 RC5 supersedes RC4. The RC4 tag pointed to a commit with package version `0.2.0-rc3`, so release validation stopped before the JavaScript bundle could be attached. **v0.1.1** remains the latest stable release.

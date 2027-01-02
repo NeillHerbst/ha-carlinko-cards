@@ -31,6 +31,8 @@ Cars with indirect tyre monitoring show a status for each wheel. Discovery uses 
 
 Under `display`, choose `always`, `warnings` or `hidden` for `pressure`, `temperature`, `doors`, `windows`, `sunroof`, `lock`, `boot`, `climate`, `voltage` or `diagnostics`. Climate defaults to `warnings`, and all other groups default to `always`. The sunroof appears only when a sunroof entity is found or configured. Map it under **Window Sensors → Sunroof** or set `entities.sunroof`. `display.sunroof: always` includes closed and unknown status, `warnings` shows only an open warning, and `hidden` hides the status and marker. Opening, closing and ajar states count as open. Position markers appear only for open conditions and respect their group's hidden setting. Door, window and boot warnings stay active while the opening is closing or ajar. Climate treats idle or off HVAC actions as inactive.
 
+Location and climate use the same discovery and state interpretation as the Vehicle Card. Set `location_on_means_home: false` to invert on/off values. Home and away labels from trackers or sensors are independent of that switch. [Shared vehicle states](vehicle-states.md)
+
 Thresholds are optional and use canonical units even when the display uses other units.
 
 | Group | Keys under `thresholds` | Units |

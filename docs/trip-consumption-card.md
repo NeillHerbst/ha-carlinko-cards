@@ -29,3 +29,5 @@ The comparison uses the same device picker, sensor overrides, history period, ti
 Set `display.average`, `display.best`, or `display.total_distance` to `false` to hide an individual tile. Each tile label can be changed separately. With no usable battery capacity or insufficient readings, the consumption tiles show an em dash. Total distance remains available for reconstructed trips.
 
 Trips recovered after [delayed charging status](trips-card.md#delayed-charging-status) count once. If their driving SOC baseline is ambiguous, their distance still counts toward Total Distance. Completed-trip totals can change after accepted late odometer or SOC readings. See [trip reconstruction](trips-card.md) for telemetry and Recorder limitations, and the [styling guide](trip-graph-styling.md) for colours and typography.
+
+**Advanced State Interpretation** supports the same additive and legacy replacement lists as the Trips Card. [Shared state defaults and custom values](vehicle-states.md)

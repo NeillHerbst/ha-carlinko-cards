@@ -29,7 +29,9 @@ Consumption mode uses `entities.consumption` and `entities.energy_left`, or comp
 
 The charging binary sensor, connector and detailed status distinguish active charging, plugged-in idle, completion and unknown. Explicit off or idle status takes precedence over power. A scoped, valid AC wallbox reading below the threshold can veto a charging indication when meter verification is enabled. It does not apply to DC charging or an out-of-scope home meter. **Charging Settings** configures power source, wallbox scope, target SOC and efficiency. Optional vehicle power and remaining time sensors can supply charging figures.
 
-BLE `at_home` maps on to home and off to away. A custom `location` tracker or binary sensor overrides it. Set `location_on_means_home: false` to invert the custom binary sensor. Missing, unknown or unavailable readings leave the location unknown. The badge omits the location suffix and home-only meters stay inactive.
+Automatic location discovery supports `at_home`, `ble_at_home`, `home_away` and `location` on sensors, binary sensors and device trackers. Explicit `entities.location` takes precedence over top-level `location` and legacy `entities.at_home`. Set `location_on_means_home: false` to invert on/off readings. Device tracker zones other than home count as away. Unrecognised generic sensor strings and missing or unavailable readings leave the location unknown. The badge omits the location suffix and home-only meters stay inactive.
+
+**Advanced State Interpretation** adds custom ignition or charging values. A generic climate sensor must report a recognised state. For Home Assistant climate entities, an idle or off HVAC action suppresses the warning. [Shared states, precedence and YAML](vehicle-states.md)
 
 ## Appearance and warnings
 
