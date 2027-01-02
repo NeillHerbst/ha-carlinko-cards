@@ -13,11 +13,16 @@ const pack = process.argv.includes('--omoda')
   : process.argv.includes('--jaecoo') ? { key:'jaecoo_j5_ev', label:'Jaecoo J5 EV', prefix:'j5-' } : null;
 const bundle = readFileSync('dist/ha-carlinko-cards.js', 'utf8');
 
-async function render(page, kind, variant) {
+async function render(page, kind, variant, { source = bundle, dark = true, width = 408, model = pack } = {}) {
   await page.goto("about:blank");
-  await page.setContent('<!doctype html><style>body{margin:16px;background:#151719;color:#eee;font:15px system-ui}main{width:408px}</style><main></main>');
-  await page.addScriptTag({ content: bundle });
-  await page.evaluate(({ kind, variant, icons, pack }) => {
+  await page.setContent(`<!doctype html><style>
+    body{margin:16px;background:${dark?'#151719':'#eceff2'};font:15px system-ui;color-scheme:${dark?'dark':'light'}}
+    main{width:${width}px;--ha-card-background:${dark?'#1c1c1c':'#fff'};
+      --primary-text-color:${dark?'#eee':'#202124'};--secondary-text-color:${dark?'#b6bbc4':'#535761'};
+      --secondary-background-color:${dark?'#292c31':'#eef0f3'};--primary-color:${dark?'#6dbdf6':'#005d9a'}}
+  </style><main></main>`);
+  await page.addScriptTag({ content: source });
+  await page.evaluate(({ kind, variant, icons, pack, dark }) => {
     Date.now = () => Date.UTC(2026, 5, 18, 17, 20);
     customElements.define('ha-icon', class extends HTMLElement {
       connectedCallback() {
@@ -36,7 +41,7 @@ async function render(page, kind, variant) {
     };
     const night = variant.includes('night');
     states['sun.sun'] = { state: night ? 'below_horizon' : 'above_horizon' };
-    const hass = { states, themes: { darkMode: true }, config: { time_zone: 'UTC' } };
+    const hass = { states, themes: { darkMode: dark }, config: { time_zone: 'UTC' } };
     let config;
     if (kind === 'car') {
       const ac = variant.startsWith('ac') || variant === 'idle', dc = variant === 'dc';
@@ -109,14 +114,16 @@ async function render(page, kind, variant) {
       config.show_title = true;
       config.name = 'Chery Q EV';
     }
-    const card = document.createElement('chery-' + kind + '-card');
+    const card = document.createElement((['trip-analysis','trip-consumption'].includes(kind)?'carlinko-':'chery-') + kind + '-card');
     card.setConfig(config);
     document.querySelector('main').append(card);
     card.hass = hass;
-  }, { kind, variant, icons, pack });
+  }, { kind, variant, icons, pack: model, dark });
 }
 
-(async () => {
+module.exports = { render };
+
+if (require.main === module) (async () => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' });
   try {
     const page = await browser.newPage({ viewport: { width: 440, height: 1050 }, deviceScaleFactor: 2, timezoneId: 'UTC' });

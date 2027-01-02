@@ -254,7 +254,7 @@ for (const [name, key, suffix, title, visible] of cases) {
     assert.equal(field('show_title').data.show_title, false);
     assert.equal(field('name').data.name, '<b>Family EV</b>');
     card.setConfig(events.at(-1));
-    assert.doesNotMatch(card.shadowRoot.innerHTML, /class="title"/);
+    assert.doesNotMatch(card.shadowRoot.innerHTML, /class="title\b/);
     if (name === names[2]) assert.match(card.shadowRoot.innerHTML, /Refresh history/);
   });
 }
@@ -467,7 +467,7 @@ function vehiclePreview({ home, missing, night, charging = 'off', connector, spe
   card.hass = { states };
   const html = card.shadowRoot.innerHTML;
   return { src: html.match(/<img[^>]+src="([^"]+)"/)?.[1],
-    badge: html.match(/<div class="st"><i[^>]*><\/i>([^<]*)/)[1],
+    badge: html.match(/<div class="st\b[^"]*"[^>]*><i[^>]*><\/i>([^<]*)/)[1],
     location: card.location(), wallPower: html.includes('Wall Power') };
 }
 
@@ -551,10 +551,10 @@ test('Condition shows indirect tyre status only without a pressure entity', () =
     return card.shadowRoot.innerHTML;
   };
   const state = value => ['sensor.demo_tyre_front_left_status', 'tyre_front_left_state', value];
-  assert.match(html([state('normal')]), /value status normal"[^>]*>Normal</);
-  assert.match(html([state('insufficient')]), /value status warning"[^>]*>Insufficient</);
-  assert.match(html([state('under_inflated')]), /value status critical"[^>]*>Under-inflated</);
-  assert.match(html([state('unavailable')]), /value status unknown"[^>]*>Unknown</);
+  assert.match(html([state('normal')]), /value status tyre-status normal"[^>]*>Normal</);
+  assert.match(html([state('insufficient')]), /value status tyre-status warning"[^>]*>Insufficient</);
+  assert.match(html([state('under_inflated')]), /value status tyre-status critical"[^>]*>Under-inflated</);
+  assert.match(html([state('unavailable')]), /value status tyre-status unknown"[^>]*>Unknown</);
   assert.doesNotMatch(html([state('normal')], { display: { pressure: 'warnings' } }), /value status/);
   const both = html([state('normal'), ['sensor.demo_tyre_front_left_pressure', 'tyre_front_left_pressure', '44.2', 'psi']]);
   assert.doesNotMatch(both, /value status/);
@@ -576,7 +576,7 @@ test('both vehicle cards warn about the sunroof until it is closed', () => {
   };
   for (const state of ['open', 'opening', 'closing', 'ajar', 'on']) {
     assert.match(html(0, state), /data-e="cover\.demo_sunroof" data-focus-key="sunroof"[^>]*>.*?Sunroof Open/, state);
-    assert.match(html(1, state), /class="roof-marker" data-e="cover\.demo_sunroof" data-focus-key="roof-marker"/, state);
+    assert.match(html(1, state), /class="roof-marker\b[^"]*"[^>]* data-e="cover\.demo_sunroof" data-focus-key="roof-marker"/, state);
     assert.match(html(1, state), /data-focus-key="summary-sunroof"[^>]*>.*?Sunroof Open/, state);
   }
   for (const [state, label] of [['closed', 'Closed'], ['off', 'Closed'], ['unknown', 'Unknown'], ['unavailable', 'Unknown']]) {
@@ -644,7 +644,7 @@ test('live sunroof changes only affect its own regions', () => {
     ['open', true, true], ['unavailable', true, true]]) {
     assert.deepEqual(changed(car, state), warns ? ['.chips'] : [], state);
     assert.deepEqual(changed(condition, state), marks ? ['.chips', '.roof-marker'] : [], state);
-    assert.ok((markup(condition).match(/class="roof-marker"/g) || []).length <= 1);
+    assert.ok((markup(condition).match(/class="roof-marker\b[^"]*"[^>]*/g) || []).length <= 1);
   }
 });
 

@@ -3,67 +3,68 @@ const tripCardEditor = {};
 const tripGraphs = (() => {
   const {MILE,REQUIRED,cfg,choose,stateValue,format,esc}=tripEngine;
   const css=`
-    :host{display:block;color:var(--primary-text-color,#eee)}
-    ha-card{display:block;container-type:inline-size;padding:var(--carlinko-card-padding,14px);border-radius:var(--carlinko-card-radius,var(--ha-card-border-radius,12px));background:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#1c1c1c)))}
+    ${cardStyles}
+    ha-card{container-type:inline-size;padding:var(--cl-padding)}
+
     .card-header,.trip-navigation{display:flex;gap:8px;align-items:center;justify-content:space-between}
     .card-header:has(.card-title[hidden]){justify-content:flex-end}
-    .card-title{font-size:var(--carlinko-title-font-size,18px);margin:0;overflow-wrap:anywhere}
-    button,select{font:inherit;color:inherit;background:var(--carlinko-tile-background,var(--secondary-background-color,#80808020));border:1px solid var(--divider-color,#80808055);border-radius:8px;min-height:36px}
+
+    button,select{font:inherit;color:inherit;background:var(--cl-tile);border:1px solid var(--divider-color,#80808055);border-radius:8px;min-height:36px}
     button{min-width:36px;cursor:pointer}button:disabled,button[aria-disabled="true"]{opacity:.4;cursor:default}
     option{background:var(--card-background-color,#222)}
-    :focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}
+
     .trip-selector{margin:10px 0}.trip-selector select{flex:1;min-width:0;padding:0 8px}
     .trip-list-trigger{flex:1;min-width:0;padding:0 8px;display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:start}
     .trip-list-trigger span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .trip-list-menu{position:fixed;box-sizing:border-box;margin:0;padding:4px;overflow-y:auto;overscroll-behavior:contain;
       background:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#202225)));
-      color:var(--primary-text-color,#eee);border:1px solid var(--divider-color,#80808055);border-radius:8px;
+      color:var(--cl-text);border:1px solid var(--divider-color,#80808055);border-radius:8px;
       box-shadow:0 4px 16px #0005}
     .trip-list-option{display:block;width:100%;text-align:start;padding:6px 9px;border:0;background:transparent;min-height:38px}
     .trip-list-option[aria-selected="true"]{background:color-mix(in srgb,var(--primary-color,#03a9f4) 22%,transparent);font-weight:600}
     .trip-list-option:hover{background:var(--secondary-background-color,#80808030)}
     .trip-list-option:focus-visible{outline-offset:-2px}
-    .metrics-grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--carlinko-tile-gap,6px);margin:10px 0 12px}
-    .metric-tile{display:grid;grid-template-rows:1fr auto 1fr;align-items:center;justify-items:center;gap:3px;text-align:center;padding:8px 3px;background:var(--carlinko-tile-background,var(--secondary-background-color,#80808020));border-radius:var(--carlinko-tile-radius,10px)}
-    .metric-label,.metric-unit{font-size:var(--carlinko-label-font-size,clamp(9px,3cqw,12px));color:var(--secondary-text-color,#aaa);overflow-wrap:anywhere;max-width:100%}
+    .metrics-grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--cl-gap);margin:10px 0 12px}
+
+
     .metric-estimate{white-space:nowrap}
-    .metric-unit{font-size:var(--carlinko-unit-font-size,clamp(8px,2.8cqw,11px))}
-    .metric-value{font-size:var(--carlinko-value-font-size,clamp(13px,5cqw,23px));font-weight:700;line-height:1.2;overflow-wrap:anywhere;max-width:100%;font-variant-numeric:tabular-nums}
-    .chart-container{margin:12px 0 0;min-width:0}.chart-title{font-size:13px;margin:0 0 5px;font-weight:600}
-    .chart-axis,.axis-label{fill:var(--carlinko-chart-axis-color,var(--secondary-text-color,#aaa));font-size:11px}
+
+
+    .chart-container{margin:12px 0 0;min-width:0}.chart-title{margin:0 0 5px}
+    .chart-axis,.axis-label{fill:var(--carlinko-chart-axis-color,var(--cl-secondary));font-size:11px}
     .chart-grid{stroke:var(--carlinko-chart-grid-color,var(--divider-color,#80808038));stroke-width:1}
-    .average-line{stroke:var(--carlinko-chart-average-color,var(--secondary-text-color,#aaa));stroke-dasharray:5 4;stroke-width:1.25}
+    .average-line{stroke:var(--carlinko-chart-average-color,var(--cl-secondary));stroke-dasharray:5 4;stroke-width:1.25}
     svg{display:block;width:100%;height:var(--carlinko-chart-height,150px);overflow:visible}
     .speed-line,.soc-line{fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
-    .speed-line{stroke:var(--carlinko-speed-color,var(--info-color,#42a5f5))}
+    .speed-line{stroke:var(--carlinko-speed-color,var(--cl-info))}
     .speed-area{fill:var(--carlinko-speed-fill-color,#42a5f526)}
-    .soc-line{stroke:var(--carlinko-soc-color,#c6ad76)}
-    .speed-point{fill:var(--carlinko-speed-color,var(--info-color,#42a5f5))}
-    .soc-point{fill:var(--carlinko-soc-color,#c6ad76)}
+    .soc-line{stroke:var(--cl-soc)}
+    .speed-point{fill:var(--carlinko-speed-color,var(--cl-info))}
+    .soc-point{fill:var(--cl-soc)}
     .trip-analysis-card .svg-host{touch-action:pan-y}
-    .speed-cursor-marker,.soc-cursor-marker{pointer-events:none;stroke:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#1c1c1c)));stroke-width:1;vector-effect:non-scaling-stroke}
-    .chart-cursor{stroke:var(--carlinko-chart-axis-color,var(--secondary-text-color,#aaa));pointer-events:none;stroke-dasharray:3 3}
+    .speed-cursor-marker,.soc-cursor-marker{pointer-events:none;stroke:var(--cl-surface);stroke-width:1;vector-effect:non-scaling-stroke}
+    .chart-cursor{stroke:var(--carlinko-chart-axis-color,var(--cl-secondary));pointer-events:none;stroke-dasharray:3 3}
     .chart-tooltip{padding:7px 9px;margin-top:8px;background:var(--carlinko-chart-tooltip-background,var(--secondary-background-color,#80808020));border-radius:8px;font-size:12px;overflow-wrap:anywhere}
-    .chart-legend,.diagnostics,.empty-state{color:var(--secondary-text-color,#aaa);font-size:12px;margin:8px 0 0}
+    .chart-legend,.diagnostics,.empty-state{color:var(--cl-secondary);font-size:12px;margin:8px 0 0}
     .diagnostics[hidden],.empty-state[hidden],[hidden]{display:none}
     /* Keep chronological SVG coordinates and scrolling aligned in RTL dashboards. */
     .chart-scroll{overflow-x:auto;padding:3px;min-width:0;direction:ltr}
-    .chart-scroll-hint{color:var(--secondary-text-color,#aaa);font-size:12px;margin:4px 3px 0}
-    .consumption-section .chart-title{font-size:14px;font-weight:650;margin-bottom:7px}
+    .chart-scroll-hint{color:var(--cl-secondary);font-size:12px;margin:4px 3px 0}
+    .consumption-section .chart-title{margin-bottom:7px}
     .consumption-chart{height:var(--carlinko-chart-height,180px);font-variant-numeric:tabular-nums}
     .consumption-chart .chart-axis{font-size:11px}
     .consumption-chart > .axis-label{font-size:12px;font-weight:600}
     .consumption-chart .trip-date-label{font-size:11px}
-    .consumption-chart .trip-distance-label{font-size:12px;fill:var(--primary-text-color,#eee);font-weight:600}
+    .consumption-chart .trip-distance-label{font-size:12px;fill:var(--cl-text);font-weight:600}
     .consumption-chart .bar-value{font-size:12px;font-weight:600}
     .weighted-average-legend:not([hidden]){display:flex;align-items:center;gap:7px}
-    .weighted-average-sample{width:20px;border-top:2px dashed var(--carlinko-chart-average-color,var(--secondary-text-color,#aaa))}
-    .consumption-bar{fill:var(--carlinko-consumption-good-color,var(--success-color,#5aab7a))}
+    .weighted-average-sample{width:20px;border-top:2px dashed var(--carlinko-chart-average-color,var(--cl-secondary))}
+    .consumption-bar{fill:var(--carlinko-consumption-good-color,var(--cl-success))}
     .consumption-bar.high{fill:var(--carlinko-consumption-high-color,#be9b5c)}
-    .consumption-bar.unavailable{fill:none;stroke:var(--carlinko-consumption-unavailable-color,var(--disabled-text-color,#8d9093));stroke-dasharray:3 2}
+    .consumption-bar.unavailable{fill:none;stroke:var(--carlinko-consumption-unavailable-color,var(--carlinko-neutral-color,var(--disabled-text-color,#8d9093)));stroke-dasharray:3 2}
     .trip-bar{cursor:pointer;outline:none}
-    .trip-bar:focus-visible .bar-hit,.trip-bar[aria-pressed="true"] .bar-hit{stroke:var(--primary-color,#03a9f4);stroke-width:1.5}
-    .bar-hit{fill:transparent}.bar-value{fill:var(--primary-text-color,#eee);font-size:11px}
+    .trip-bar:focus-visible .bar-hit,.trip-bar[aria-pressed="true"] .bar-hit{stroke:var(--cl-focus);stroke-width:2}
+    .bar-hit{fill:transparent}.bar-value{fill:var(--cl-text);font-size:11px}
   `;
   const fields={
     odometer:'Odometer',speed:'Vehicle speed',soc:'Battery SOC',
@@ -366,7 +367,7 @@ const tripGraphs = (() => {
       this.shadowRoot.innerHTML=`<style>${css}</style>
         <ha-card class="${this.cardClass}" part="card">
           <header class="card-header" part="header"><h2 class="card-title" part="title"></h2>
-            <button class="history-refresh" aria-label="Refresh Recorder history" title="Refresh Recorder history">↻</button></header>
+            <button class="history-refresh" part="history-refresh" aria-label="Refresh Recorder history" title="Refresh Recorder history"><ha-icon icon="mdi:refresh" aria-hidden="true"></ha-icon></button></header>
           <p class="diagnostics" part="diagnostics" role="status" hidden></p>
           <div class="card-content" part="content">${this.content}</div>
         </ha-card>`;

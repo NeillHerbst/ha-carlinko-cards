@@ -300,25 +300,25 @@ const output = process.env.TRIP_GRAPH_SCREENSHOTS;
       async function capture(card,name,height){
         const target=card.locator('ha-card');
         const bounds=await target.boundingBox();
-        assert.ok(bounds.height<=height, name+' exceeds the capture canvas');
+        assert.ok(bounds.height<=height, name+' exceeds the capture canvas: '+bounds.height+'px');
         await target.scrollIntoViewIfNeeded();
         const screenshot=await target.screenshot({animations:'disabled'});
         execFileSync('convert',['png:-','-background','#17191c','-gravity','north','-extent','840x'+height*2,'-quality','92',output+'/'+name+'.webp'],{input:screenshot});
       }
       await page.evaluate(()=>analysis.setConfig({...cardConfig,labels:{distance:'Journey Distance'},display:{duration:false}}));
-      await capture(analysis,'trip-analysis-styled',660);
+      await capture(analysis,'trip-analysis-styled',680);
       await page.evaluate(()=>{
         for(const key of ['speed-color','tile-background','soc-color'])analysis.style.removeProperty('--carlinko-'+key);
         analysis.setConfig(cardConfig);
       });
-      await capture(analysis,'trip-analysis',660);
+      await capture(analysis,'trip-analysis',680);
       await pickTrip('1');
-      await capture(analysis,'trip-analysis-unavailable',660);
+      await capture(analysis,'trip-analysis-unavailable',680);
       await pickTrip('6');
       await page.evaluate(()=>comparison.setConfig({...cardConfig,recent_trip_count:5,display:{bar_value_labels:true}}));
-      await capture(comparison,'trip-consumption',420);
+      await capture(comparison,'trip-consumption',440);
       await comparison.locator('.trip-bar').last().click();
-      await capture(comparison,'trip-consumption-selected',460);
+      await capture(comparison,'trip-consumption-selected',480);
       await comparison.locator('.trip-bar').last().press('Escape');
     }
     const started=await page.evaluate(()=>analysis.activeStart);
