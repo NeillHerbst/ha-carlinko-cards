@@ -5,6 +5,7 @@
   'use strict';
   const VERSION='0.1.5';
   const { REQUIRED,cfg,cleanConfig,choose,findEntities,extractHistory,mergeHistory,reconstruct,summaries,convert,format,esc,nonnegative }=tripEngine;
+  const METRIC_CLASSES={distance:'metric-distance',consumption:'metric-consumption',duration:'metric-duration',avg_speed:'metric-average-speed'};
   const TITLES={current:'Current / Last Trip',recent:'Recent Trips'};
   const METRICS={distance:['Distance','distance'],consumption:['Consumption','consumption'],duration:['Duration','duration'],avg_speed:['Average Speed','speed']};
   function formatDate(t,zone){
@@ -15,18 +16,19 @@
     }catch{return [new Date(t).toISOString().slice(0,10),new Date(t).toISOString().slice(11,16)]}
   }
   const CSS=`
-  :host{display:block}ha-card{display:block;background:var(--ha-card-background,var(--card-background-color,#1c1c1c));color:var(--primary-text-color,#eee);border-radius:20px;overflow:hidden;padding:17px;box-sizing:border-box;container-type:inline-size}
-  .header{display:flex;align-items:center;justify-content:space-between;gap:8px}.title{font-size:clamp(16px,4.8cqw,22px);line-height:1.25;font-weight:700;text-align:left;overflow-wrap:anywhere;min-width:0}.header>div{min-width:0}.hero-top{flex-wrap:wrap}.section-title,h3{overflow-wrap:anywhere}.source{font-size:11px;color:var(--secondary-text-color,#aaa);margin-top:4px}
-  button{font:inherit;color:var(--primary-text-color,#eee);border:1px solid var(--divider-color,#444);background:transparent;border-radius:12px;padding:8px;cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:2px solid var(--primary-color,#4eb3ff)}
-  .hero{margin-top:18px}.hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.section-title{font-weight:700;font-size:15px}
-  .chip{font-weight:600;padding:7px 10px;border-radius:99px;font-size:11px;white-space:nowrap;background:rgba(110,110,110,.16);color:var(--secondary-text-color,#aaa)}.chip.active{background:color-mix(in srgb,#3d94f2 20%,transparent);color:var(--primary-text-color,#eee)}
-  .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(3px,1.6cqw,8px)}
-  .tile{background:var(--secondary-background-color,#80808020);border-radius:12px;min-height:78px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px 2px;gap:3px;box-sizing:border-box}
-  .label{color:var(--secondary-text-color,#aaa);font-size:clamp(8.5px,2.7cqw,12px);line-height:1.15;display:flex;align-items:center;justify-content:center;max-width:100%;overflow-wrap:anywhere}
-  .value{font-size:clamp(14px,4.5cqw,23px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;max-width:100%;overflow-wrap:anywhere}
-  .unit{color:var(--secondary-text-color,#aaa);font-size:clamp(8px,2.3cqw,11px);line-height:1.15;display:flex;align-items:center;justify-content:center;max-width:100%;overflow-wrap:anywhere}
-  .block{margin-top:18px}.block h3{margin:0 0 10px;font-size:15px;font-weight:700}.table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.table th{font-size:11px;color:var(--secondary-text-color,#aaa);font-weight:500;text-align:right}.table th:first-child,.table td:first-child{text-align:left;width:27%}.table th:nth-child(2),.table td:nth-child(2){width:20%}.table th:nth-child(3),.table td:nth-child(3){width:28%}.table th,.table td{overflow-wrap:anywhere}.table td small{white-space:normal}.table td{text-align:right;padding:9px 1px;border-bottom:1px solid var(--divider-color,#333)}.table tr:last-child td{border:0}.table td small{display:block;color:var(--secondary-text-color,#aaa);font-size:10px}.notice{font-size:12px;color:var(--secondary-text-color,#aaa);line-height:1.4;margin-top:10px}.warn{color:#e3a24f}.empty{padding:14px 0;color:var(--secondary-text-color,#aaa);font-size:13px}
-  @container(max-width:310px){.tile{padding:7px 1px;border-radius:8px}.table{font-size:10px}.table th{font-size:9px}.table td small{font-size:9px}}
+  ${cardStyles}
+  ha-card{overflow:hidden;padding:var(--cl-padding);container-type:inline-size}
+  .header{display:flex;align-items:center;justify-content:space-between;gap:8px}.header>div{min-width:0}.hero-top{flex-wrap:wrap}.section-title{margin:0}.source{font-size:11px;color:var(--cl-secondary);margin-top:4px}
+
+  .hero{margin-top:18px}.hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+  .chip{font-weight:600;padding:7px 10px;border-radius:99px;font-size:11px;white-space:nowrap;background:rgba(110,110,110,.16);color:var(--cl-secondary)}.chip.active{background:color-mix(in srgb,var(--cl-info) 20%,transparent);color:var(--cl-text)}
+  .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--carlinko-tile-gap,clamp(4px,2.8cqw,var(--cl-gap)))}
+  .tile{min-height:78px}
+
+
+
+  .block{margin-top:18px}.block h3{margin:0 0 10px}.table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.table th{font-size:11px;color:var(--cl-secondary);font-weight:500;text-align:right}.table th:first-child,.table td:first-child{text-align:left;width:27%}.table th:nth-child(2),.table td:nth-child(2){width:20%}.table th:nth-child(3),.table td:nth-child(3){width:28%}.table th,.table td{overflow-wrap:anywhere}.table td small{white-space:normal}.table td{text-align:right;padding:9px 1px;border-bottom:1px solid var(--divider-color,#333)}.table tr:last-child td{border:0}.table td small{display:block;color:var(--cl-secondary);font-size:10px}.notice{font-size:12px;color:var(--cl-secondary);line-height:1.4;margin-top:10px}.warn{color:var(--cl-text);background:color-mix(in srgb,var(--cl-warning) 18%,transparent);padding:4px 6px;border-radius:6px}.empty{padding:14px 0;color:var(--cl-secondary);font-size:13px}
+  @container(max-width:310px){.tile{padding-inline:2px}.table{font-size:10px}.table th{font-size:9px}.table td small{font-size:9px}}
   `;
   const shown=(c,k)=>c.display?.[k]!==false;
   const label=(c,k,f)=>c.labels?.[k]||f;
@@ -41,15 +43,15 @@
   }
   function tile(c,k,row){
     const [title]=METRICS[k];const [v,u]=formatMetric(row,k,c);
-    return '<div class="tile"><div class="label">'+esc(label(c,k,title))+'</div><div class="value"'+confidenceTitle(row,k)+'>'+esc(v)+'</div><div class="unit">'+esc(u)+'</div></div>';
+    return '<div class="tile metric-tile '+METRIC_CLASSES[k]+'" part="metric-tile '+METRIC_CLASSES[k]+'"><div class="label metric-label" part="metric-label">'+esc(label(c,k,title))+'</div><div class="value metric-value" part="metric-value"'+confidenceTitle(row,k)+'>'+esc(v)+'</div><div class="unit metric-unit" part="metric-unit">'+esc(u)+'</div></div>';
   }
-  function grid(c,keys,row){return '<div class="grid">'+keys.map(k=>tile(c,k,row)).join('')+'</div>';}
+  function grid(c,keys,row){return '<div class="grid metrics-grid" part="metrics">'+keys.map(k=>tile(c,k,row)).join('')+'</div>';}
   function table(c,rows,zone){
     if(!rows.length)return '<div class="empty">No completed trips available.</div>';
     const cols=['distance','consumption','avg_speed'];
-    return '<table class="table"><thead><tr><th>'+esc(label(c,'date','Date'))+'</th>'+cols.map(k=>'<th>'+esc(label(c,k,METRICS[k][0]))+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>{
+    return '<table class="table trip-table" part="trip-table"><thead><tr><th>'+esc(label(c,'date','Date'))+'</th>'+cols.map(k=>'<th>'+esc(label(c,k,METRICS[k][0]))+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>{
       const [date,time]=formatDate(r.end??r.start,zone);
-      return '<tr><td>'+esc(date)+(time?'<small>'+esc(time)+'</small>':'')+'</td>'+cols.map(k=>{const [v,u]=formatMetric(r,k,c);return '<td'+confidenceTitle(r,k)+'>'+esc(v)+(u?'<small>'+esc(u)+'</small>':'')+'</td>'}).join('')+'</tr>';
+      return '<tr><td class="trip-date" part="trip-date">'+esc(date)+(time?'<small>'+esc(time)+'</small>':'')+'</td>'+cols.map(k=>{const [v,u]=formatMetric(r,k,c);return '<td'+confidenceTitle(r,k)+'>'+esc(v)+(u?'<small>'+esc(u)+'</small>':'')+'</td>'}).join('')+'</tr>';
     }).join('')+'</tbody></table>';
   }
   class TripsCard extends HTMLElement{
@@ -102,15 +104,15 @@
     }
     render(){
       const c=this._c,d=this._data||{},missing=this.missing();
-      let html='<style>'+CSS+'</style><ha-card><div class="header"><div>'+(c.show_title===false?'':'<div class="title" role="heading" aria-level="2">'+esc(c.name||'Vehicle Trips')+'</div>')+'<div class="source">Recorded History · Estimated</div></div>'+'<button data-action="refresh" '+(this._loading||missing.length?'disabled':'')+' aria-label="Refresh history"><ha-icon icon="mdi:refresh"></ha-icon></button></div>';
-      if(missing.length)html+='<div class="notice warn">Select '+esc(missing.join(', '))+' in the card editor.</div>';
-      if(this._error)html+='<div class="notice warn">'+esc(this._error)+'</div>';
+      let html='<style>'+CSS+'</style><ha-card part="card content"><header class="header card-header" part="header"><div>'+(c.show_title===false?'':'<h2 class="title card-title" part="title">'+esc(c.name||'Vehicle Trips')+'</h2>')+'<div class="source">Recorded History · Estimated</div></div>'+'<button class="history-refresh" part="history-refresh" data-action="refresh" '+(this._loading||missing.length?'disabled':'')+' aria-label="Refresh history"><ha-icon icon="mdi:refresh"></ha-icon></button></header>';
+      if(missing.length)html+='<div class="notice warn diagnostics" part="diagnostics">Select '+esc(missing.join(', '))+' in the card editor.</div>';
+      if(this._error)html+='<div class="notice warn diagnostics" part="diagnostics">'+esc(this._error)+'</div>';
       if(this._loading&&!d.trip)html+='<div class="notice">Loading Recorder history…</div>';
       if(shown(c,'current')&&(hasValue(d.trip)||!missing.length)){
         const row=d.trip||{};
-        html+='<div class="hero"><div class="hero-top"><span class="section-title">'+esc(label(c,'current',row.active===true?'Current Trip':row.active===false?'Last Trip':TITLES.current))+'</span>'+(row.active===true?'<span class="chip active">In Progress</span>':row.active===false?'<span class="chip">Completed</span>':'')+'</div>'+grid(c,['distance','consumption','duration','avg_speed'],row)+'</div>';
+        html+='<section class="hero trip-summary" part="trip-summary"><div class="hero-top"><h3 class="section-title">'+esc(label(c,'current',row.active===true?'Current Trip':row.active===false?'Last Trip':TITLES.current))+'</h3>'+(row.active===true?'<span class="chip active">In Progress</span>':row.active===false?'<span class="chip">Completed</span>':'')+'</div>'+grid(c,['distance','consumption','duration','avg_speed'],row)+'</section>';
       }
-      if(shown(c,'recent'))html+='<div class="block"><h3>'+esc(label(c,'recent',TITLES.recent))+'</h3>'+table(c,d.recent||[],this._hass?.config?.time_zone)+'</div>';
+      if(shown(c,'recent'))html+='<section class="block recent-trips" part="recent-trips"><h3 class="section-title">'+esc(label(c,'recent',TITLES.recent))+'</h3>'+table(c,d.recent||[],this._hass?.config?.time_zone)+'</section>';
       html+='</ha-card>';if(html!==this._html){this._html=html;this.shadowRoot.innerHTML=html;}
     }
   }

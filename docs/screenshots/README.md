@@ -40,3 +40,13 @@ The Trip Analysis selector captures use the same 20 fictional trips. The desktop
 [Trip selector before](trip-selector-desktop-before.png) · [Desktop after](trip-selector-desktop-after.png) · [Mobile after](trip-selector-mobile.png)
 
 [Chery Q EV colours](colour-chery_q_ev.png) · [Jaecoo J5 EV colours](colour-jaecoo_j5_ev.png) · [OMODA E5 colours](colour-omoda_e5.png)
+
+## Shared card styling
+
+The [before-and-after comparison](card-styling/README.md) shows all five cards in both themes, three narrow vehicle scenarios and mobile and wide trip layouts. The wide Trip Analysis render uses CSS equivalent to Card-mod customisation. The fixture checks computed styles and container widths without requiring a live Home Assistant or Card-mod installation.
+
+```sh
+git show 01b27fe:dist/ha-carlinko-cards.js > /tmp/carlinko-styling-before.js
+npm run build
+MDI_DIR=/path/to/svg node scripts/check-card-styling.cjs /tmp/carlinko-styling-before.js docs/screenshots/card-styling
+```

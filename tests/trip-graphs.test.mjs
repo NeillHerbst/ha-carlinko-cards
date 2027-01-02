@@ -7,7 +7,7 @@ const load = name => readFileSync(new URL('../src/'+name+'.js',import.meta.url),
 function engineContext(){
   let now=Date.UTC(2026,5,18,14);
   class Clock extends Date {static now(){return now;}}
-  const api=runInNewContext(['trip-engine','trip-history','trip-graphs'].map(load).join('\n')+
+  const api=runInNewContext(['card-styles','trip-engine','trip-history','trip-graphs'].map(load).join('\n')+
     '\n({tripEngine,tripHistory,tripGraphs})',{Date:Clock,URLSearchParams,HTMLElement:class{}});
   return {...api,now:()=>now,advance:ms=>now+=ms};
 }

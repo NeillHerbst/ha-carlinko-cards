@@ -1,5 +1,7 @@
 # Styling the trip graph cards
 
+See the [shared styling guide](card-styling.md) for all five cards, property defaults and additional Card-mod examples.
+
 Both graph cards inherit Home Assistant theme colours and accept the following custom properties through a theme or Card-mod. The properties work on the card host and inherit into the open shadow root. Dashboard screenshots use synthetic Recorder data.
 
 | CSS property | Purpose |
@@ -18,7 +20,7 @@ The `ha-card` carries `.trip-analysis-card` or `.trip-consumption-card`. Shared 
 
 Analysis also exposes `.trip-selector`, `.trip-navigation`, `.speed-chart`, `.speed-line`, `.speed-area`, `.soc-chart`, `.soc-line` and `.chart-cursor`. Comparison exposes `.consumption-chart` and `.consumption-bar` with `.good`, `.high` or `.unavailable` modifiers.
 
-Host-level selectors can use `::part()` with `card`, `header`, `title`, `content`, `trip-selector`, `metrics`, `metric-tile`, `metric-label`, `metric-value`, `metric-unit`, `speed-chart`, `soc-chart`, `consumption-chart`, `chart-tooltip` and `diagnostics` where present. Class selectors apply inside the shadow root.
+Host-level selectors can use `::part()` with `card`, `header`, `title`, `content`, `trip-selector`, `metrics`, `metric-tile`, `metric-label`, `metric-value`, `metric-unit`, `speed-chart`, `soc-chart`, `consumption-chart`, `chart-tooltip`, `history-refresh` and `diagnostics` where present. Class selectors apply inside the shadow root.
 
 Metric tiles also expose stable classes and matching shadow parts. Target `.metric-distance`, `.metric-consumption`, `.metric-duration`, `.metric-average-speed`, `.metric-average`, `.metric-best-trip` and `.metric-total-distance` independently of tile labels or visibility. The summary groups use `.trip-analysis-metrics` and `.trip-consumption-metrics` with matching parts. Use `.speed-section`, `.soc-section`, or `.consumption-section` and their corresponding parts for individual chart sections. The `previous-trip`, `next-trip`, and `trip-list` parts target the trip controls.
 

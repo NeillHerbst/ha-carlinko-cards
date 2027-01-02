@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- All five cards share theme-aware typography, metric spacing and focus styles, with responsive sizing based on the card width.
+
+### Added
+
+- The [Card-mod styling guide](docs/card-styling.md) covers shared CSS variables, descriptive classes and shadow parts for all five cards.
+
 ## v0.2.0-rc5
 
 RC5 supersedes RC4. The RC4 tag pointed to a commit with package version `0.2.0-rc3`, so release validation stopped before the JavaScript bundle could be attached. **v0.1.1** remains the latest stable release.

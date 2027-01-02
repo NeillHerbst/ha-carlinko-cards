@@ -47,26 +47,28 @@
   const tyreState=s=>own(TYRE_STATES,norm(s))?TYRE_STATES[norm(s)]:['Unknown','unknown'];
   const warn=s=>s==='critical'||s==='warning';
   const CSS=`
-  :host{display:block}ha-card{background:var(--ha-card-background,var(--card-background-color,#1c1c1c));color:var(--primary-text-color,#eee);border-radius:20px;overflow:hidden;box-sizing:border-box;padding:0;position:relative;container-type:inline-size}
-  .scene{position:relative;isolation:isolate;color:#eee;background:#1c1c1c;padding:16px 16px 12px;min-height:98cqw;box-sizing:border-box;display:flex;flex-direction:column}
+  ${cardStyles}
+  ha-card{overflow:hidden;position:relative;container-type:inline-size}
+  .scene{position:relative;isolation:isolate;color:#eee;background:#1c1c1c;padding:var(--cl-padding) var(--cl-padding) 12px;min-height:98cqw;box-sizing:border-box;display:flex;flex-direction:column}
   .scene::before{content:"";position:absolute;inset:0;z-index:-2;background-image:var(--driveway);background-size:cover;background-position:center;opacity:.93}
-  .scene::after{content:"";position:absolute;inset:0 0 -1px;z-index:-1;background:linear-gradient(180deg,#1c1c1c 0%,transparent 18%,transparent calc(100% - 7cqw),var(--ha-card-background,var(--card-background-color,#1c1c1c)) calc(100% - 2px))}
+  .scene::after{content:"";position:absolute;inset:0 0 -1px;z-index:-1;background:linear-gradient(180deg,#1c1c1c 0%,transparent 18%,transparent calc(100% - 7cqw),var(--cl-surface) calc(100% - 2px))}
   .scene.studio::before{background:radial-gradient(ellipse at 50% 46%,#424243 0%,#29292b 30%,#1c1c1c 75%)}
-  .head{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:28px;position:relative;z-index:4}.title{font-size:clamp(16px,4.8cqw,22px);line-height:1.25;font-weight:700;text-align:left;overflow-wrap:anywhere;min-width:0}.locks{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}.head{flex-wrap:wrap}.head .title{flex:1 1 48%}
+  .head{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:28px;position:relative;z-index:4}.locks{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}.head{flex-wrap:wrap}.head .title{flex:1 1 48%}
   .field{position:relative;flex:1;min-height:74cqw;margin-top:8px}.car{position:absolute;width:var(--vehicle-width,31%);height:var(--vehicle-height,90%);left:50%;top:50%;transform:translate(-50%,-50%);object-fit:contain;filter:drop-shadow(4px 8px 8px #0009);pointer-events:none}
   /* The wall light is above and left of the parked vehicle. Cast the shadow down-right. */
   .scene.night .car{filter:var(--vehicle-night-light,) drop-shadow(1px 2px 2px #0007) drop-shadow(2.8cqw 1.8cqw 1.35cqw rgba(0,0,0,.58))}
-  .tyre{position:absolute;width:29%;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.15;text-shadow:0 1px 5px #000;box-sizing:border-box}.tyre .label{font-size:clamp(10px,3.1cqw,15px);color:#d2d2d2}.value{font-size:clamp(17px,6cqw,30px);font-weight:700;white-space:nowrap}.value.status{font-size:clamp(11px,3.6cqw,18px)}.unit{font-size:clamp(9px,2.7cqw,13px);font-weight:400;color:#ddd;margin-left:3px}.temperature{font-size:clamp(11px,3.4cqw,17px)}.tyre hr{width:78%;margin:2px 0;border:0;border-bottom:1px solid #ffffff30}.tl,.bl{left:0}.tr,.br{right:0}.tl,.tr{top:var(--front-tyres,12%)}.bl,.br{bottom:var(--rear-tyres,12%)}
-  .unknown{color:#a7a7a7}.warning{color:#ffab40}.critical{color:#ff6565}.normal{color:#f0f0f0}.ok{color:#45ca70}
-  .chips{position:relative;display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding:0 12px 8px}.chip{display:inline-flex;align-items:center;gap:5px;font-size:clamp(10px,3.05cqw,14px);line-height:1.15;font-weight:600;padding:7px 10px;border-radius:100px;background:#292929;white-space:nowrap;border:0;font-family:inherit}.chip.warning{background:#533b20}.chip.critical{background:#572c2c}.chip.ok{background:#24332a}.dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}.chip ha-icon{--mdc-icon-size:16px}.chip.unknown{background:#292929}.chips .chip{background:color-mix(in srgb,currentColor 14%,transparent);color:var(--primary-text-color,#eee)}.chips .ok{background:color-mix(in srgb,#22b455 18%,transparent)}.chips .ok .dot{color:#22b455}.chips .warning{background:color-mix(in srgb,#ffab40 20%,transparent)}.chips .warning :is(.dot,ha-icon){color:#ffab40}.chips .critical{background:#ac2323;color:white}
-  .marker{position:absolute;z-index:3;display:flex;align-items:center;gap:2px;max-width:32%;transform:translateY(-50%);color:#ffad38;font-size:clamp(8px,2.45cqw,12px);font-weight:700;text-shadow:0 1px 4px black}.marker.left{right:var(--marker-edge,64%);flex-direction:row-reverse}.marker.right{left:var(--marker-edge,64%)}.marker i{width:clamp(8px,3cqw,20px);height:1px;background:currentColor;flex-shrink:1}.marker button,.roof-marker{border:1px solid #ff9b32;background:#49301ce8;color:inherit;border-radius:8px;padding:4px;display:grid;place-items:center;flex:none}:is(.marker,.roof-marker) ha-icon{--mdc-icon-size:clamp(14px,4.1cqw,21px)}.marker .words{line-height:1.05}.roof-marker{position:absolute;z-index:3;left:50%;top:56%;transform:translate(-50%,-50%);color:#ffad38}.boot-marker{position:absolute;z-index:4;left:50%;bottom:var(--boot-bottom,1%);transform:translateX(-50%);max-width:100%}
-  .diag{font-size:12px;color:var(--secondary-text-color,#aaa);padding:4px 16px 14px}.diag.warning{color:var(--primary-text-color,#eee);background:color-mix(in srgb,#ffab40 20%,transparent)}.empty{padding:14px;font-size:13px;color:var(--secondary-text-color,#aaa)}[data-e]{cursor:pointer} [data-e]:focus-visible{outline:2px solid #4eb3ff;outline-offset:2px}:is(.value,.temperature):focus-visible{border-radius:4px}.diag:focus-visible{outline-offset:-2px;border-radius:0 0 20px 20px} button{cursor:pointer}
-  @container (max-width:290px){.scene{padding:12px 8px 8px;min-height:104cqw}.marker .words{display:none}.chip{padding:6px 7px}.chips{gap:4px}}
+  .tyre{position:absolute;width:29%;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.15;text-shadow:0 1px 5px #000;box-sizing:border-box}.tyre .label{font-size:var(--carlinko-label-font-size,clamp(10px,3.1cqw,15px));color:#d2d2d2}.value{font-size:var(--carlinko-value-font-size,clamp(17px,5.7cqw,30px));font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}.value.status{font-size:var(--carlinko-value-font-size,clamp(11px,3.6cqw,18px))}.unit{font-size:var(--carlinko-unit-font-size,clamp(9px,2.7cqw,13px));font-weight:400;color:#ddd;margin-left:3px}.temperature{font-size:clamp(11px,3.4cqw,17px)}.tyre hr{width:78%;margin:2px 0;border:0;border-bottom:1px solid #ffffff30}.tl,.bl{left:0}.tr,.br{right:0}.tl,.tr{top:var(--front-tyres,12%)}.bl,.br{bottom:var(--rear-tyres,12%)}
+  .unknown{color:var(--carlinko-neutral-color,#aab6c4)}.warning{color:var(--carlinko-warning-color,#ffab40)}.critical{color:var(--carlinko-critical-color,#ff6565)}.normal{color:#f0f0f0}.ok{color:var(--carlinko-success-color,#45ca70)}
+  .chips{position:relative;display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding:0 var(--cl-padding) 8px}.chip{display:inline-flex;align-items:center;gap:5px;font-size:clamp(10px,3.05cqw,14px);line-height:1.15;font-weight:600;padding:7px 10px;border-radius:100px;background:#292929;white-space:nowrap;border:0;font-family:inherit}.chip.warning{background:#533b20}.chip.critical{background:#572c2c}.chip.ok{background:#24332a}.dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}.chip ha-icon{--mdc-icon-size:16px}.chip.unknown{background:#292929}.chips .chip{background:color-mix(in srgb,currentColor 14%,transparent);color:var(--cl-text)}.chips .ok{background:color-mix(in srgb,var(--cl-success) 18%,transparent)}.chips .ok .dot{color:var(--cl-success)}.chips .warning{background:color-mix(in srgb,var(--cl-warning) 20%,transparent)}.chips .warning :is(.dot,ha-icon){color:var(--cl-warning)}.chips .critical{background:color-mix(in srgb,var(--cl-critical) 55%,transparent);color:var(--cl-text)}
+  .marker{position:absolute;z-index:3;display:flex;align-items:center;gap:2px;max-width:32%;transform:translateY(-50%);color:var(--carlinko-warning-color,#ffad38);font-size:clamp(8px,2.45cqw,12px);font-weight:700;text-shadow:0 1px 4px black}.marker.left{right:var(--marker-edge,64%);flex-direction:row-reverse}.marker.right{left:var(--marker-edge,64%)}.marker i{width:clamp(8px,3cqw,20px);height:1px;background:currentColor;flex-shrink:1}.marker button,.roof-marker{border:1px solid var(--carlinko-warning-color,#ff9b32);background:#49301ce8;color:inherit;border-radius:8px;padding:4px;display:grid;place-items:center;flex:none}:is(.marker,.roof-marker) ha-icon{--mdc-icon-size:clamp(14px,4.1cqw,21px)}.marker .words{line-height:1.05}.roof-marker{position:absolute;z-index:3;left:50%;top:56%;transform:translate(-50%,-50%);color:var(--carlinko-warning-color,#ffad38)}.boot-marker{position:absolute;z-index:4;left:50%;bottom:var(--boot-bottom,1%);transform:translateX(-50%);max-width:100%}
+  .diag{font-size:12px;color:var(--cl-secondary);padding:4px var(--cl-padding) var(--cl-padding)}.diag.warning{color:var(--cl-text);background:color-mix(in srgb,var(--cl-warning) 20%,transparent)}.empty{padding:14px;font-size:13px;color:var(--cl-secondary)}[data-e]{cursor:pointer}:is(.value,.temperature):focus-visible{border-radius:4px}.diag:focus-visible{outline-offset:-2px;border-radius:0 0 var(--cl-radius) var(--cl-radius)} button{cursor:pointer}
+  @container (max-width:290px){.scene{padding:var(--carlinko-card-padding,12px 8px 8px);min-height:104cqw}.marker .words{display:none}.chip{padding:6px 7px}.chips{gap:4px}}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   `;
   const icon=(i)=>'<ha-icon icon="mdi:'+i+'"></ha-icon>';
   const tap=(id,key)=>id?' data-e="'+esc(id)+'" data-focus-key="'+key+'" tabindex="0" role="button"':'';
-  const chip=(key,text,cls,id,i)=>'<span class="chip '+cls+'"'+tap(id,key)+'>'+ (i?icon(i):'<span class="dot"></span>')+esc(text)+'</span>';
+  const statusHooks={lock:'lock-status',location:'location-status',climate:'climate-status',voltage:'auxiliary-battery-voltage'};
+  const chip=(key,text,cls,id,i)=>'<span class="chip condition-chip '+cls+(statusHooks[key]?' '+statusHooks[key]:'')+'" part="condition-chip'+(statusHooks[key]?' '+statusHooks[key]:'')+'"'+tap(id,key)+'>'+ (i?icon(i):'<span class="dot"></span>')+esc(text)+'</span>';
   class ConditionCard extends HTMLElement{
     _artwork=new VehicleArtwork();
     _clockTimer=new VehicleUpdateTimer();
@@ -97,7 +99,7 @@
       const reading=vehicleReading(this._hass.states[entity]?.state,num(config.stale_after_minutes),now);
       const display=mode(config,'diagnostics','always');
       const visible=show(display,reading.stale)&&Boolean(entity);
-      updateVehicleDiagnostic(card,visible,reading.text,reading.stale?'diag warning':'diag',entity);
+      updateVehicleDiagnostic(card,visible,reading.text,reading.stale?'diag warning vehicle-diagnostics last-reading':'diag vehicle-diagnostics last-reading',entity);
       const next=Math.min(visible?reading.nextAge:Infinity,display==='hidden'?Infinity:reading.nextStale);
       this._clockTimer.schedule(this,next,now);
     }
@@ -125,26 +127,26 @@
         if(!pvshow&&!tvshow&&!svshow)return '';
         const pu=c.pressure_unit==='psi'?'psi':c.pressure_unit==='kPa'?'kPa':'bar',val=pv===null?'–':(pv*(pu==='psi'?14.5037738:pu==='kPa'?100:1)).toFixed(pu==='bar'?1:0);
         const tu=c.temperature_unit==='°F'?'°F':'°C',temp=tv===null?'–':Math.round(tu==='°F'?tv*9/5+32:tv)+tu;
-        return '<div class="tyre '+['tl','tr','bl','br'][i]+'"><span class="label">'+NAMES[i]+'</span>'+(pvshow?'<span class="value '+ps+'"'+tap(E[pk],pk)+'>'+val+'<span class="unit">'+(pv===null?'':pu)+'</span></span>':'')+(svshow?'<span class="value status '+ss+'"'+tap(E[sk],sk)+'>'+label+'</span>':'')+(tvshow?'<span class="temperature '+ts+'"'+tap(E[tk],tk)+'>'+temp+'</span>':'')+'<hr></div>';
+        return '<div class="tyre '+['tl','tr','bl','br'][i]+' tyre-'+p.replace('_','-')+'" part="tyre tyre-'+p.replace('_','-')+'"><span class="label">'+NAMES[i]+'</span>'+(pvshow?'<span class="value tyre-pressure '+ps+'" part="tyre-pressure"'+tap(E[pk],pk)+'>'+val+'<span class="unit">'+(pv===null?'':pu)+'</span></span>':'')+(svshow?'<span class="value status tyre-status '+ss+'" part="tyre-status"'+tap(E[sk],sk)+'>'+label+'</span>':'')+(tvshow?'<span class="temperature tyre-temperature '+ts+'" part="tyre-temperature"'+tap(E[tk],tk)+'>'+temp+'</span>':'')+'<hr></div>';
       });
       const markers=POS.map((p,i)=>{
         const d=dm!=='hidden'&&dr[i]===true,w=wm!=='hidden'&&wr[i]===true;if(!d&&!w)return '';
-        const mk=(kind,key,ico)=>'<button type="button" data-e="'+esc(E[key])+'" data-focus-key="marker-'+key+'" title="'+NAMES[i]+' '+kind+' Open" aria-label="'+NAMES[i]+' '+kind+' Open">'+icon(ico)+'</button>';
-        return '<div class="marker '+(i%2?'right':'left')+'" data-wheel="'+p+'" style="top:'+pack.markerRows[i<2?0:1]+'%">'+(d?mk('Door','door_'+p,'car-door'): '')+(w?mk('Window','window_'+p,'car-door-lock'): '')+'<i></i><span class="words">'+(d&&w?'Door / Window':d?'Door Open':'Window Open')+'</span></div>';
+        const mk=(kind,key,ico)=>'<button type="button" class="'+kind.toLowerCase()+'-marker" part="'+kind.toLowerCase()+'-marker" data-e="'+esc(E[key])+'" data-focus-key="marker-'+key+'" title="'+NAMES[i]+' '+kind+' Open" aria-label="'+NAMES[i]+' '+kind+' Open">'+icon(ico)+'</button>';
+        return '<div part="opening-marker" class="marker opening-marker '+(i%2?'right':'left')+'" data-wheel="'+p+'" style="top:'+pack.markerRows[i<2?0:1]+'%">'+(d?mk('Door','door_'+p,'car-door'): '')+(w?mk('Window','window_'+p,'car-door-lock'): '')+'<i></i><span class="words">'+(d&&w?'Door / Window':d?'Door Open':'Window Open')+'</span></div>';
       });
-      const roof=rs===true&&rm!=='hidden'?'<button type="button" class="roof-marker" data-e="'+esc(E.sunroof)+'" data-focus-key="roof-marker" title="Sunroof Open" aria-label="Sunroof Open">'+icon('window-open-variant')+'</button>':'';
-      const boot=bs===true&&bm!=='hidden'?'<div class="boot-marker">'+chip('boot-marker','Boot Open','warning',E.boot,'car-back')+'</div>':'';
+      const roof=rs===true&&rm!=='hidden'?'<button type="button" class="roof-marker sunroof-marker" part="sunroof-marker" data-e="'+esc(E.sunroof)+'" data-focus-key="roof-marker" title="Sunroof Open" aria-label="Sunroof Open">'+icon('window-open-variant')+'</button>':'';
+      const boot=bs===true&&bm!=='hidden'?'<div class="boot-marker boot-warning-marker" part="boot-marker">'+chip('boot-marker','Boot Open','warning',E.boot,'car-back')+'</div>':'';
       const v=volts(n('voltage'),u('voltage')),vs=severity(v,t.voltage_low,t.voltage_critical_low,t.voltage_high,t.voltage_critical_high);
       let chips=summary('Door',ds,dCount,ids('door',dr),dm)+summary('Window',ws,wCount,ids('window',wr),wm)+summary('Sunroof',rs,0,E.sunroof,rm)+summary('Boot',bs,0,E.boot,bm);
       if(E.voltage&&show(vm,warn(vs)))chips+=chip('voltage',v===null?'12 V Unknown':v.toFixed(1)+' V',vs,E.voltage);
       if(E.climate&&show(cm,cs===true))chips+=chip('climate',cs===true?'Climate On':cs===false?'Climate Off':'Climate Unknown',cs===true?'warning':cs===false?'ok':'unknown',E.climate,'fan');
       const empty=!Object.values(E).some(Boolean)?'<div class="empty">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'Select a CarLinko vehicle or manually select sensors.')+'</div>':'';
-      const header=c.show_title!==false||lock?'<header class="head">'+(c.show_title===false?'':'<span class="title" role="heading" aria-level="2">'+esc(c.name||'Vehicle Condition')+'</span>')+'<div class="locks">'+lock+'</div></header>':'';
+      const header=c.show_title!==false||lock?'<header class="head card-header" part="header">'+(c.show_title===false?'':'<h2 class="title card-title" part="title">'+esc(c.name||'Vehicle Condition')+'</h2>')+'<div class="locks">'+lock+'</div></header>':'';
       const artwork=this._artwork.select(image.src,[pack,image,paint,night],
         paint?(img,reference)=>image.mask?vehiclePacks.paint(img,image.mask,paint,night):
           this.paintChery(img,reference,pack,paint,night):null,
         paint&&night&&!image.mask?conditionArtwork.car:null);
-      artwork.markup??='<img class="car" alt="Vehicle top view" src="'+artwork.url+'"'+lighting+' data-paint="'+esc(paint||'')+'" data-artwork="'+artwork.revision+'">';
+      artwork.markup??='<img class="car top-view-image" part="vehicle-image top-view-image" alt="Vehicle top view" src="'+artwork.url+'"'+lighting+' data-paint="'+esc(paint||'')+'" data-artwork="'+artwork.revision+'">';
       const field=[
         ['.car',artwork.markup],
         ...['tl','tr','bl','br'].map((position,i)=>['.tyre.'+position,tyreParts[i]]),
@@ -154,10 +156,10 @@
       ];
       const sections=[
         ['.scene',''], // Update the existing scene and its overlays separately.
-        ['.chips',chips?'<div class="chips">'+chips+'</div>':''],
+        ['.chips',chips?'<div class="chips vehicle-warnings" part="warnings">'+chips+'</div>':''],
         ['.empty',empty],
       ];
-      const sceneClass='scene '+(studio?'studio':night?'night':'');
+      const sceneClass='scene vehicle-scene '+(studio?'studio':night?'night':'');
       const sceneStyle='--driveway:'+background+layout;
       const card=this.shadowRoot.querySelector('ha-card');
       if(card&&this._sections){
@@ -171,8 +173,8 @@
           updateVehicleSections(fieldNode,field,this._field);
         });
       }else{
-        const scene='<div class="'+sceneClass+'" style=\''+sceneStyle+'\'>'+header+'<div class="field">'+vehicleMarkup(field)+'</div></div>';
-        this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card>'+scene+vehicleMarkup(sections)+'</ha-card>';
+        const scene='<section part="vehicle-artwork vehicle-scene" class="'+sceneClass+'" style=\''+sceneStyle+'\'>'+header+'<div class="field vehicle-condition-field" part="vehicle-condition-field">'+vehicleMarkup(field)+'</div></section>';
+        this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card part="card content">'+scene+vehicleMarkup(sections)+'</ha-card>';
       }
       this._sections=sections;
       this._sceneStyle=sceneStyle;

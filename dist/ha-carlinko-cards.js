@@ -367,6 +367,57 @@ const vehiclePacks = (() => {
   };
 })();
 
+// Shared dashboard styles. Public overrides are inherited from the card host.
+const cardStyles = `
+  :host{display:block;min-width:0;container-type:inline-size}
+  ha-card{
+    --cl-radius:var(--carlinko-card-radius,var(--ha-card-border-radius,20px));
+    --cl-padding:var(--carlinko-card-padding,16px);
+    --cl-surface:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#1c1c1c)));
+    --cl-text:var(--carlinko-primary-text-color,var(--primary-text-color,#eee));
+    --cl-secondary:var(--carlinko-secondary-text-color,var(--secondary-text-color,#aaa));
+    --cl-tile:var(--carlinko-tile-background,var(--secondary-background-color,#80808020));
+    --cl-tile-radius:var(--carlinko-tile-radius,12px);
+    --cl-gap:var(--carlinko-tile-gap,8px);
+    --cl-section-size:var(--carlinko-section-title-font-size,14px);
+    --cl-success:var(--carlinko-success-color,var(--success-color,#22b455));
+    --cl-warning:var(--carlinko-warning-color,var(--warning-color,#ffab40));
+    --cl-critical:var(--carlinko-critical-color,var(--error-color,#eb5757));
+    --cl-info:var(--carlinko-info-color,var(--info-color,#3d94f2));
+    --cl-neutral:var(--carlinko-neutral-color,var(--disabled-text-color,#aab6c4));
+    --cl-soc:var(--carlinko-soc-color,#c9b98f);
+    --cl-focus:var(--carlinko-focus-color,var(--primary-color,#4eb3ff));
+    display:block;box-sizing:border-box;min-width:0;
+    background:var(--cl-surface);border-radius:var(--cl-radius);color:var(--cl-text);
+  }
+  :is(.title,.card-title){
+    margin:0;min-width:0;text-align:start;font-weight:700;line-height:1.25;
+    font-size:var(--carlinko-title-font-size,clamp(16px,4.8cqw,22px));overflow-wrap:anywhere;
+  }
+  :is(.section-title,.chart-title,.tile-heading){
+    font-size:var(--cl-section-size);font-weight:650;overflow-wrap:anywhere;
+  }
+  :focus-visible{outline:2px solid var(--cl-focus);outline-offset:2px}
+  .metric-tile{
+    display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:1fr auto 1fr;
+    align-items:center;justify-items:center;text-align:center;gap:3px;
+    box-sizing:border-box;min-width:0;padding:8px 3px;
+    background:var(--cl-tile);border-radius:var(--cl-tile-radius);
+  }
+  :is(.metric-label,.metric-value,.metric-unit){max-width:100%;overflow-wrap:anywhere}
+  .metric-label{color:var(--cl-secondary);font-size:var(--carlinko-label-font-size,clamp(9px,3cqw,12px));line-height:1.15}
+  .metric-value{font-size:var(--carlinko-value-font-size,clamp(13px,5cqw,23px));font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums}
+  .metric-unit{color:var(--cl-secondary);font-size:var(--carlinko-unit-font-size,clamp(8px,2.8cqw,11px));line-height:1.2}
+  button.history-refresh{
+    box-sizing:border-box;display:grid;place-items:center;flex:none;width:36px;height:36px;padding:0;
+    font:inherit;color:inherit;background:var(--cl-tile);border:1px solid var(--divider-color,#80808055);
+    border-radius:var(--cl-tile-radius);cursor:pointer;
+  }
+  button.history-refresh ha-icon{--mdc-icon-size:18px}
+  button.history-refresh:is(:disabled,[aria-disabled="true"]){opacity:.4;cursor:default}
+`;
+
+;
 // Vehicle entities shared by every card. Each card asks for the roles it needs.
 const vehicleDiscovery = (() => {
   const positions = ['front_left', 'front_right', 'rear_left', 'rear_right'];
@@ -605,6 +656,7 @@ function updateVehicleDiagnostic(parent, visible, text, className, entity) {
   if (!node) {
     node = parent.ownerDocument.createElement('div');
     node.className = className;
+    node.setAttribute('part', 'diagnostics last-reading');
     parent.append(node);
   }
   if (node.className !== className) node.className = className;
@@ -735,6 +787,8 @@ class VehicleArtwork {
   showCanvas(node, request) {
     request.canvas.dataset.artwork = request.revision;
     request.canvas.setAttribute('aria-hidden', 'true');
+    request.canvas.className = 'vehicle-image';
+    request.canvas.setAttribute('part', 'vehicle-image');
     node.replaceWith(request.canvas);
   }
 }
@@ -1195,67 +1249,68 @@ const tripCardEditor = {};
 const tripGraphs = (() => {
   const {MILE,REQUIRED,cfg,choose,stateValue,format,esc}=tripEngine;
   const css=`
-    :host{display:block;color:var(--primary-text-color,#eee)}
-    ha-card{display:block;container-type:inline-size;padding:var(--carlinko-card-padding,14px);border-radius:var(--carlinko-card-radius,var(--ha-card-border-radius,12px));background:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#1c1c1c)))}
+    ${cardStyles}
+    ha-card{container-type:inline-size;padding:var(--cl-padding)}
+
     .card-header,.trip-navigation{display:flex;gap:8px;align-items:center;justify-content:space-between}
     .card-header:has(.card-title[hidden]){justify-content:flex-end}
-    .card-title{font-size:var(--carlinko-title-font-size,18px);margin:0;overflow-wrap:anywhere}
-    button,select{font:inherit;color:inherit;background:var(--carlinko-tile-background,var(--secondary-background-color,#80808020));border:1px solid var(--divider-color,#80808055);border-radius:8px;min-height:36px}
+
+    button,select{font:inherit;color:inherit;background:var(--cl-tile);border:1px solid var(--divider-color,#80808055);border-radius:8px;min-height:36px}
     button{min-width:36px;cursor:pointer}button:disabled,button[aria-disabled="true"]{opacity:.4;cursor:default}
     option{background:var(--card-background-color,#222)}
-    :focus-visible{outline:2px solid var(--primary-color,#03a9f4);outline-offset:2px}
+
     .trip-selector{margin:10px 0}.trip-selector select{flex:1;min-width:0;padding:0 8px}
     .trip-list-trigger{flex:1;min-width:0;padding:0 8px;display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:start}
     .trip-list-trigger span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
     .trip-list-menu{position:fixed;box-sizing:border-box;margin:0;padding:4px;overflow-y:auto;overscroll-behavior:contain;
       background:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#202225)));
-      color:var(--primary-text-color,#eee);border:1px solid var(--divider-color,#80808055);border-radius:8px;
+      color:var(--cl-text);border:1px solid var(--divider-color,#80808055);border-radius:8px;
       box-shadow:0 4px 16px #0005}
     .trip-list-option{display:block;width:100%;text-align:start;padding:6px 9px;border:0;background:transparent;min-height:38px}
     .trip-list-option[aria-selected="true"]{background:color-mix(in srgb,var(--primary-color,#03a9f4) 22%,transparent);font-weight:600}
     .trip-list-option:hover{background:var(--secondary-background-color,#80808030)}
     .trip-list-option:focus-visible{outline-offset:-2px}
-    .metrics-grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--carlinko-tile-gap,6px);margin:10px 0 12px}
-    .metric-tile{display:grid;grid-template-rows:1fr auto 1fr;align-items:center;justify-items:center;gap:3px;text-align:center;padding:8px 3px;background:var(--carlinko-tile-background,var(--secondary-background-color,#80808020));border-radius:var(--carlinko-tile-radius,10px)}
-    .metric-label,.metric-unit{font-size:var(--carlinko-label-font-size,clamp(9px,3cqw,12px));color:var(--secondary-text-color,#aaa);overflow-wrap:anywhere;max-width:100%}
+    .metrics-grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:var(--cl-gap);margin:10px 0 12px}
+
+
     .metric-estimate{white-space:nowrap}
-    .metric-unit{font-size:var(--carlinko-unit-font-size,clamp(8px,2.8cqw,11px))}
-    .metric-value{font-size:var(--carlinko-value-font-size,clamp(13px,5cqw,23px));font-weight:700;line-height:1.2;overflow-wrap:anywhere;max-width:100%;font-variant-numeric:tabular-nums}
-    .chart-container{margin:12px 0 0;min-width:0}.chart-title{font-size:13px;margin:0 0 5px;font-weight:600}
-    .chart-axis,.axis-label{fill:var(--carlinko-chart-axis-color,var(--secondary-text-color,#aaa));font-size:11px}
+
+
+    .chart-container{margin:12px 0 0;min-width:0}.chart-title{margin:0 0 5px}
+    .chart-axis,.axis-label{fill:var(--carlinko-chart-axis-color,var(--cl-secondary));font-size:11px}
     .chart-grid{stroke:var(--carlinko-chart-grid-color,var(--divider-color,#80808038));stroke-width:1}
-    .average-line{stroke:var(--carlinko-chart-average-color,var(--secondary-text-color,#aaa));stroke-dasharray:5 4;stroke-width:1.25}
+    .average-line{stroke:var(--carlinko-chart-average-color,var(--cl-secondary));stroke-dasharray:5 4;stroke-width:1.25}
     svg{display:block;width:100%;height:var(--carlinko-chart-height,150px);overflow:visible}
     .speed-line,.soc-line{fill:none;stroke-width:2.3;stroke-linecap:round;stroke-linejoin:round}
-    .speed-line{stroke:var(--carlinko-speed-color,var(--info-color,#42a5f5))}
+    .speed-line{stroke:var(--carlinko-speed-color,var(--cl-info))}
     .speed-area{fill:var(--carlinko-speed-fill-color,#42a5f526)}
-    .soc-line{stroke:var(--carlinko-soc-color,#c6ad76)}
-    .speed-point{fill:var(--carlinko-speed-color,var(--info-color,#42a5f5))}
-    .soc-point{fill:var(--carlinko-soc-color,#c6ad76)}
+    .soc-line{stroke:var(--cl-soc)}
+    .speed-point{fill:var(--carlinko-speed-color,var(--cl-info))}
+    .soc-point{fill:var(--cl-soc)}
     .trip-analysis-card .svg-host{touch-action:pan-y}
-    .speed-cursor-marker,.soc-cursor-marker{pointer-events:none;stroke:var(--carlinko-card-background,var(--ha-card-background,var(--card-background-color,#1c1c1c)));stroke-width:1;vector-effect:non-scaling-stroke}
-    .chart-cursor{stroke:var(--carlinko-chart-axis-color,var(--secondary-text-color,#aaa));pointer-events:none;stroke-dasharray:3 3}
+    .speed-cursor-marker,.soc-cursor-marker{pointer-events:none;stroke:var(--cl-surface);stroke-width:1;vector-effect:non-scaling-stroke}
+    .chart-cursor{stroke:var(--carlinko-chart-axis-color,var(--cl-secondary));pointer-events:none;stroke-dasharray:3 3}
     .chart-tooltip{padding:7px 9px;margin-top:8px;background:var(--carlinko-chart-tooltip-background,var(--secondary-background-color,#80808020));border-radius:8px;font-size:12px;overflow-wrap:anywhere}
-    .chart-legend,.diagnostics,.empty-state{color:var(--secondary-text-color,#aaa);font-size:12px;margin:8px 0 0}
+    .chart-legend,.diagnostics,.empty-state{color:var(--cl-secondary);font-size:12px;margin:8px 0 0}
     .diagnostics[hidden],.empty-state[hidden],[hidden]{display:none}
     /* Keep chronological SVG coordinates and scrolling aligned in RTL dashboards. */
     .chart-scroll{overflow-x:auto;padding:3px;min-width:0;direction:ltr}
-    .chart-scroll-hint{color:var(--secondary-text-color,#aaa);font-size:12px;margin:4px 3px 0}
-    .consumption-section .chart-title{font-size:14px;font-weight:650;margin-bottom:7px}
+    .chart-scroll-hint{color:var(--cl-secondary);font-size:12px;margin:4px 3px 0}
+    .consumption-section .chart-title{margin-bottom:7px}
     .consumption-chart{height:var(--carlinko-chart-height,180px);font-variant-numeric:tabular-nums}
     .consumption-chart .chart-axis{font-size:11px}
     .consumption-chart > .axis-label{font-size:12px;font-weight:600}
     .consumption-chart .trip-date-label{font-size:11px}
-    .consumption-chart .trip-distance-label{font-size:12px;fill:var(--primary-text-color,#eee);font-weight:600}
+    .consumption-chart .trip-distance-label{font-size:12px;fill:var(--cl-text);font-weight:600}
     .consumption-chart .bar-value{font-size:12px;font-weight:600}
     .weighted-average-legend:not([hidden]){display:flex;align-items:center;gap:7px}
-    .weighted-average-sample{width:20px;border-top:2px dashed var(--carlinko-chart-average-color,var(--secondary-text-color,#aaa))}
-    .consumption-bar{fill:var(--carlinko-consumption-good-color,var(--success-color,#5aab7a))}
+    .weighted-average-sample{width:20px;border-top:2px dashed var(--carlinko-chart-average-color,var(--cl-secondary))}
+    .consumption-bar{fill:var(--carlinko-consumption-good-color,var(--cl-success))}
     .consumption-bar.high{fill:var(--carlinko-consumption-high-color,#be9b5c)}
-    .consumption-bar.unavailable{fill:none;stroke:var(--carlinko-consumption-unavailable-color,var(--disabled-text-color,#8d9093));stroke-dasharray:3 2}
+    .consumption-bar.unavailable{fill:none;stroke:var(--carlinko-consumption-unavailable-color,var(--carlinko-neutral-color,var(--disabled-text-color,#8d9093)));stroke-dasharray:3 2}
     .trip-bar{cursor:pointer;outline:none}
-    .trip-bar:focus-visible .bar-hit,.trip-bar[aria-pressed="true"] .bar-hit{stroke:var(--primary-color,#03a9f4);stroke-width:1.5}
-    .bar-hit{fill:transparent}.bar-value{fill:var(--primary-text-color,#eee);font-size:11px}
+    .trip-bar:focus-visible .bar-hit,.trip-bar[aria-pressed="true"] .bar-hit{stroke:var(--cl-focus);stroke-width:2}
+    .bar-hit{fill:transparent}.bar-value{fill:var(--cl-text);font-size:11px}
   `;
   const fields={
     odometer:'Odometer',speed:'Vehicle speed',soc:'Battery SOC',
@@ -1558,7 +1613,7 @@ const tripGraphs = (() => {
       this.shadowRoot.innerHTML=`<style>${css}</style>
         <ha-card class="${this.cardClass}" part="card">
           <header class="card-header" part="header"><h2 class="card-title" part="title"></h2>
-            <button class="history-refresh" aria-label="Refresh Recorder history" title="Refresh Recorder history">↻</button></header>
+            <button class="history-refresh" part="history-refresh" aria-label="Refresh Recorder history" title="Refresh Recorder history"><ha-icon icon="mdi:refresh" aria-hidden="true"></ha-icon></button></header>
           <p class="diagnostics" part="diagnostics" role="status" hidden></p>
           <div class="card-content" part="content">${this.content}</div>
         </ha-card>`;
@@ -1755,7 +1810,7 @@ const tripGraphs = (() => {
       const rawUnit=x.unit??st?.attributes?.unit_of_measurement??'';
       const unit=String(rawUnit).replace(/kwh\s*\/\s*100\s*(km|mi)/i,'kWh/100 $1');
       const label=x.name||st?.attributes?.friendly_name||x.entity;
-      return `<div class="tile" data-e="${esc(x.entity)}" data-focus-key="${esc(key)}" tabindex="0" role="button" aria-label="${esc(label+' '+val+' '+unit)}"><span class="soft tile-label" title="${esc(label)}">${x.icon?`<ha-icon icon="${esc(x.icon)}"></ha-icon> `:''}${esc(label)}</span><b class="tile-value">${esc(val)}</b><span class="tile-unit soft">${val==='–'?'':esc(unit)}</span></div>`;
+      return `<div class="tile metric-tile ${consumption?'consumption-metric':'additional-metric'}" part="metric-tile ${consumption?'metric-consumption':'metric-additional'}" data-e="${esc(x.entity)}" data-focus-key="${esc(key)}" tabindex="0" role="button" aria-label="${esc(label+' '+val+' '+unit)}"><span class="soft tile-label secondary-text metric-label" part="metric-label" title="${esc(label)}">${x.icon?`<ha-icon icon="${esc(x.icon)}"></ha-icon> `:''}${esc(label)}</span><b class="tile-value metric-value" part="metric-value">${esc(val)}</b><span class="tile-unit soft metric-unit secondary-text" part="metric-unit">${val==='–'?'':esc(unit)}</span></div>`;
     }
     clock(h,now){const l=this._hass.locale||{},tz=l.time_zone==='server'?this._hass.config?.time_zone:undefined;return new Date(now+h*36e5).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:tz});}
     updateTime(){
@@ -1763,7 +1818,7 @@ const tripGraphs = (() => {
       if(!card||!this._e?.battery)return;
       const now=Date.now(),C=this._c,reading=vehicleReading(this.value('last_reading'),num(C.stale_after_minutes),now);
       const visible=C.show_diagnostics===true||reading.stale;
-      updateVehicleDiagnostic(card,visible,reading.text,'soft diag');
+      updateVehicleDiagnostic(card,visible,reading.text,'soft diag secondary-text vehicle-diagnostics last-reading');
       let next=Math.min(visible?reading.nextAge:Infinity,reading.nextStale);
       const tile=card.querySelector('[data-ready-at]');
       if(tile&&this._readyAt){
@@ -1779,12 +1834,12 @@ const tripGraphs = (() => {
     }
     draw(){
       const E=this._e,C=this._c;
-      const cardHeading=C.show_title===true?`<div class="title" role="heading" aria-level="2">${esc(C.name||'Vehicle Overview')}</div>`:'';
+      const cardHeading=C.show_title===true?`<h2 class="title card-title card-header" part="title header">${esc(C.name||'Vehicle Overview')}</h2>`:'';
       if(!E.battery){
         this._sections=null;
         this._clockTimer.stop();
         this._artwork.select(null,[]);
-        const html='<style>'+CSS+'</style><ha-card>'+cardHeading+'<div style="padding:16px">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'No car found. Select a device or manually configure entities.battery.')+'</div></ha-card>';
+        const html='<style>'+CSS+'</style><ha-card part="card content">'+cardHeading+'<div style="padding-block:var(--cl-padding)">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'No car found. Select a device or manually configure entities.battery.')+'</div></ha-card>';
         if(html!==this._emptyHtml){this._emptyHtml=html;this.shadowRoot.innerHTML=html;}
         return;
       }
@@ -1852,8 +1907,8 @@ const tripGraphs = (() => {
       const pic=pack.images[scenario+suffix]?scenario+suffix:parked+suffix;
       const builtIn=vehiclePacks.sideImage(pack,scenario,{driving,location,lighting:night?'night':'day'})||pack.images[pic];
       const img=C.show_image===false?null:safeLocal||(C.image_pack!=='none'?builtIn?.src:null);
-      const dot=isCharging?'#22b455':driving?'#3d94f2':complete?'#22b455':connected?(charging===false?'#ffab40':'#aab6c4'):charging===null?'#aab6c4':ready?'#2dd4bf':pct===null?'#ebae57':'#aab6c4';
-      const screen=kw===null||C.show_charging===false?'':`<div class="mt ${connector==='dc'?'far':''}" data-e="${esc(powerId)}" data-focus-key="charging-power" tabindex="0" role="button"><b>${kw>=10?Math.round(kw):kw.toFixed(1)}<small> kW</small></b><span>${esc({'Wall power':'Wall Power','Vehicle power':'Vehicle Power','Estimated battery power':'Estimated Battery Power'}[powerKind]||powerKind)}</span>${amps!==null?`<span>${Math.round(amps)} A${volts>90?' at '+Math.round(volts)+' V':''}</span>`:''}</div>`;
+      const dot=isCharging?'var(--cl-success)':driving?'var(--cl-info)':complete?'var(--cl-success)':connected?(charging===false?'var(--cl-warning)':'var(--cl-neutral)'):charging===null?'var(--cl-neutral)':ready?'#2dd4bf':pct===null?'var(--cl-warning)':'var(--cl-neutral)';
+      const screen=kw===null||C.show_charging===false?'':`<div part="charging-power" class="mt charging-power-badge ${connector==='dc'?'far':''}" data-e="${esc(powerId)}" data-focus-key="charging-power" tabindex="0" role="button"><b>${kw>=10?Math.round(kw):kw.toFixed(1)}<small> kW</small></b><span>${esc({'Wall power':'Wall Power','Vehicle power':'Vehicle Power','Estimated battery power':'Estimated Battery Power'}[powerKind]||powerKind)}</span>${amps!==null?`<span>${Math.round(amps)} A${volts>90?' at '+Math.round(volts)+' V':''}</span>`:''}</div>`;
       const charged=this.read('charged','energy');
       const label=(key,def)=>typeof C.labels?.[key]==='string'&&C.labels[key].trim()?C.labels[key]:def;
       const cells=isCharging?[
@@ -1861,7 +1916,7 @@ const tripGraphs = (() => {
         charged!==null&&charged>=0&&meterAllowed?{key:'energy-charged',value:'+'+charged.toFixed(1),label:label('charged','Energy Charged'),unit:'kWh',entity:E.charged}:null,
         t?{key:'ready-at',hours:t,value:'',label:label('charge_complete','Ready at'),unit:'Estimated',entity:E.charge_remaining}:null
       ].filter(Boolean):[];
-      const chip=(key,id,label,icon)=>`<span class="chip" data-e="${esc(id)}" data-focus-key="${key}" tabindex="0" role="button"><ha-icon icon="${icon}"></ha-icon>${label}</span>`;
+      const chip=(key,id,label,icon)=>`<span class="chip vehicle-warning" part="warning" data-e="${esc(id)}" data-focus-key="${key}" tabindex="0" role="button"><ha-icon icon="${icon}"></ha-icon>${label}</span>`;
       const chips=[],door=this._doors.find(x=>vehicleOpenState(this.s(x))),win=this._windows.find(x=>vehicleOpenState(this.s(x)));
       if(door)chips.push(chip('door',door,'Door Open','mdi:car-door'));
       if(win)chips.push(chip('window',win,'Window Open','mdi:car-door'));
@@ -1878,23 +1933,23 @@ const tripGraphs = (() => {
       const hex=img&&!safeLocal?paintHex(C):null;
       const artwork=this._artwork.select(img,hex?[pack,builtIn,pic,hex,night]:[],
         hex?node=>builtIn.mask?vehiclePacks.paint(node,builtIn.mask,hex,night):pack.paint(node,pic,hex):null);
-      artwork.markup??=img?(artwork.canvas?`<span data-artwork="${artwork.revision}"></span>`:
-        `<img data-paint="${hex||''}" data-artwork="${artwork.revision}" src="${esc(artwork.url)}" alt="">`):'';
+      artwork.markup??=img?(artwork.canvas?`<span class="vehicle-image" part="vehicle-image" data-artwork="${artwork.revision}"></span>`:
+        `<img class="vehicle-image" part="vehicle-image" data-paint="${hex||''}" data-artwork="${artwork.revision}" src="${esc(artwork.url)}" alt="">`):'';
       const hero=[
         ['[data-artwork]',artwork.markup],
-        ['.st',`<div class="st"><i class="${isCharging?'pulse':''}" style="background:${dot}"></i>${esc(head)}${locLabel}</div>`],
+        ['.st',`<div class="st vehicle-status-badge" part="vehicle-status"><i class="${isCharging?'pulse':''}" style="background:${dot}"></i>${esc(head)}${locLabel}</div>`],
         ['.mt',screen],
       ];
       const sections=[
         ['.title',cardHeading],
         ['.hero',''], // The hero is updated separately so its artwork and focus stay in place.
-        ['.charging-tiles',C.show_charging!==false&&cells.length?`<div class="fg tiles charging-tiles">${cells.map(x=>`<div class="tile" data-e="${esc(x.entity)}" data-focus-key="${x.key}" ${x.hours?'data-ready-at ':''}tabindex="0" role="button" aria-label="${esc(x.label+' '+x.value+' '+x.unit)}"><span class="soft tile-label">${esc(x.label)}</span><b class="tile-value">${esc(x.value)}</b><span class="soft tile-unit">${esc(x.unit)}</span></div>`).join('')}</div>`:''],
-        ['.nums',`<div class="nums"><div class="big" data-e="${esc(rangeId||E.battery)}" data-focus-key="main-range" tabindex="0" role="button">${d(km)}<small>${distUnit}</small></div><div class="rng"><b>${pct===null?'Battery Unavailable':Math.round(pct)+'% Battery'}</b><span class="soft">${esc(source)}${C.show_oem_range!==false&&rangeId!==E.range&&oem!==null?' · Vehicle '+d(oem)+' '+distUnit:''}</span>${C.show_energy===true&&energy!==null?`<span class="soft">${energy.toFixed(1)} kWh Remaining</span>`:''}</div></div>`],
-        ['.bar',`<div class="bar" aria-label="${pct===null?'Battery Unavailable':pct+'% Battery'}"><i class="${isCharging?'chg':''}" style="width:${pct??0}%;background-color:${pct!==null&&pct<12?'#eb5757':'#c9b98f'}"></i></div>`],
-        ['.consumption-block',C.show_tiles!==false&&consumptionHtml.length?`<div class="consumption-block">${heading?`<div class="tile-heading">${esc(heading)}</div>`:''}<div class="tiles consumption-tiles">${consumptionHtml.join('')}</div></div>`:''],
-        ['.tiles:not(.charging-tiles)',C.show_tiles!==false&&tileHtml.length?`<div class="tiles">${tileHtml.join('')}</div>`:''],
+        ['.charging-tiles',C.show_charging!==false&&cells.length?`<div class="fg tiles charging-tiles charging-metrics" part="metrics charging-metrics">${cells.map(x=>`<div class="tile metric-tile charging-metric" part="metric-tile metric-charging" data-e="${esc(x.entity)}" data-focus-key="${x.key}" ${x.hours?'data-ready-at ':''}tabindex="0" role="button" aria-label="${esc(x.label+' '+x.value+' '+x.unit)}"><span class="soft tile-label secondary-text metric-label" part="metric-label">${esc(x.label)}</span><b class="tile-value metric-value" part="metric-value">${esc(x.value)}</b><span class="soft tile-unit metric-unit secondary-text" part="metric-unit">${esc(x.unit)}</span></div>`).join('')}</div>`:''],
+        ['.nums',`<div class="nums"><div class="big range-value" part="range-value" data-e="${esc(rangeId||E.battery)}" data-focus-key="main-range" tabindex="0" role="button">${d(km)}<small>${distUnit}</small></div><div class="rng battery-details" part="battery-details"><b class="battery-soc" part="battery-soc">${pct===null?'Battery Unavailable':Math.round(pct)+'% Battery'}</b><span class="soft secondary-text range-source" part="range-source">${esc(source)}${C.show_oem_range!==false&&rangeId!==E.range&&oem!==null?' · Vehicle '+d(oem)+' '+distUnit:''}</span>${C.show_energy===true&&energy!==null?`<span class="soft secondary-text remaining-energy" part="remaining-energy">${energy.toFixed(1)} kWh Remaining</span>`:''}</div></div>`],
+        ['.bar',`<div class="bar battery-progress-bar" part="battery-progress-bar" aria-label="${pct===null?'Battery Unavailable':pct+'% Battery'}"><i class="${isCharging?'chg':''}" style="width:${pct??0}%;background-color:${pct!==null&&pct<12?'var(--cl-critical)':'var(--cl-soc)'}"></i></div>`],
+        ['.consumption-block',C.show_tiles!==false&&consumptionHtml.length?`<section class="consumption-block consumption-section" part="consumption">${heading?`<h3 class="tile-heading">${esc(heading)}</h3>`:''}<div class="tiles consumption-tiles consumption-metrics" part="metrics consumption-metrics">${consumptionHtml.join('')}</div></section>`:''],
+        ['.tiles:not(.charging-tiles)',C.show_tiles!==false&&tileHtml.length?`<div class="tiles additional-metrics" part="metrics additional-metrics">${tileHtml.join('')}</div>`:''],
         ['.msg',this.ok('message')?`<div class="msg">${esc(this.value('message'))}</div>`:''],
-        ['.chips',C.show_condition!==false&&chips.length?`<div class="chips">${chips.join('')}</div>`:''],
+        ['.chips',C.show_condition!==false&&chips.length?`<div class="chips vehicle-warnings" part="warnings">${chips.join('')}</div>`:''],
         ['button[data-toggle]',C.show_controls!==false&&this.binary('toggle')!==null?`<button data-toggle="${esc(E.toggle)}" data-focus-key="vehicle-switch" role="switch" aria-checked="${this.binary('toggle')}">${esc(C.toggle_name||this.state(E.toggle)?.attributes?.friendly_name||'Switch')}<i></i></button>`:''],
       ];
       const card=this.shadowRoot.querySelector('ha-card');
@@ -1908,8 +1963,8 @@ const tripGraphs = (() => {
         });
       }else{
         const initial=sections.slice();
-        initial[1]=['.hero',`<div class="hero ${img?'':'plain'}" data-e="${esc(E.battery)}" data-focus-key="vehicle-status" tabindex="0" role="button">${vehicleMarkup(hero)}</div>`];
-        this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card>'+vehicleMarkup(initial)+'</ha-card>';
+        initial[1]=['.hero',`<div part="vehicle-artwork" class="hero vehicle-artwork ${img?'':'plain'}" data-e="${esc(E.battery)}" data-focus-key="vehicle-status" tabindex="0" role="button">${vehicleMarkup(hero)}</div>`];
+        this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card part="card content">'+vehicleMarkup(initial)+'</ha-card>';
       }
       this._sections=sections;
       this._hero=hero;
@@ -1918,26 +1973,26 @@ const tripGraphs = (() => {
     }
   }
   const CSS = `
-    :host{display:block;container-type:inline-size;} .title{font-size:clamp(16px,4.8cqw,22px);line-height:1.25;font-weight:700;text-align:left;overflow-wrap:anywhere;min-width:0} .title{padding:16px 0 12px} ha-card{background:var(--ha-card-background,var(--card-background-color,#1c1c1c));display:flex;flex-direction:column;overflow:hidden;border-radius:20px;height:100%;box-sizing:border-box;padding:0 18px 16px;color:var(--primary-text-color,#eee);}
-    [data-e],[data-toggle]{cursor:pointer;} :is([data-e],[data-toggle]):focus-visible{outline:2px solid #4eb3ff;outline-offset:2px;} .big:focus-visible,button:focus-visible{border-radius:4px;}
+    ${cardStyles} .title{padding:var(--cl-padding) 0 12px} ha-card{display:flex;flex-direction:column;overflow:hidden;height:100%;box-sizing:border-box;padding:0 var(--cl-padding) var(--cl-padding);}
+    [data-e],[data-toggle]{cursor:pointer;} .big:focus-visible,button:focus-visible{border-radius:4px;}
     /* The card clips its edges, so the image draws its focus outline inside. */
-    .hero:focus-visible{outline:none;} .hero:focus-visible::before{content:"";position:absolute;inset:4px;z-index:2;border:2px solid #4eb3ff;border-radius:16px;pointer-events:none;}
-    .soft{color:var(--secondary-text-color,#aaa);} button{font:inherit;}
-    .hero{position:relative;margin:0 -18px;aspect-ratio:1280/708;background:#1a2230;} .hero img,.hero canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
-    .hero::after{content:"";position:absolute;inset:auto 0 -1px;height:7cqw;background:linear-gradient(transparent,var(--ha-card-background,var(--card-background-color,#1c1c1c)) calc(100% - 2px));}
-    .st{position:absolute;left:12px;top:12px;font-size:12.5px;font-weight:600;color:#fff;display:flex;align-items:center;gap:8px;padding:5px 11px 5px 9px;border-radius:15px;background:rgba(10,16,26,.68);} .st i{width:10px;height:10px;border-radius:50%;} .pulse{animation:pu 1.8s ease-in-out infinite;} @keyframes pu{50%{box-shadow:0 0 0 7px rgba(34,180,85,.22);}}
-    .mt{position:absolute;right:21%;top:3%;display:flex;flex-direction:column;align-items:flex-end;padding:4px 10px 5px;border-radius:12px;background:rgba(9,15,26,.82);color:#fff;font-size:11px;line-height:1.2;} .mt.far{right:12%;} .mt b{font-size:18px;line-height:1.1;} .mt small{font-size:12px;font-weight:600;} .mt span{color:#dbe3ee;white-space:nowrap;}
-    .fg.charging-tiles{margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,86px),1fr));} .fg.charging-tiles .tile{background:color-mix(in srgb,#22b455 14%,var(--secondary-background-color,#80808020));}
-    .nums{display:flex;align-items:flex-end;gap:16px;margin-top:14px;} .big{font-size:56px;font-weight:700;line-height:.95;letter-spacing:-.02em;} .big small{font-size:26px;font-weight:500;margin-left:2px;} .rng{display:flex;flex-direction:column;font-size:14px;line-height:1.3;} .rng b{font-size:19px;font-weight:600;}
+    .hero:focus-visible{outline:none;} .hero:focus-visible::before{content:"";position:absolute;inset:4px;z-index:2;border:2px solid var(--cl-focus);border-radius:16px;pointer-events:none;}
+    .soft{color:var(--cl-secondary);} button{font:inherit;}
+    .hero{position:relative;margin:0 calc(-1 * var(--cl-padding));aspect-ratio:1280/708;background:#1a2230;} .hero img,.hero canvas{position:absolute;inset:0;width:100%;height:100%;display:block;}
+    .hero::after{content:"";position:absolute;inset:auto 0 -1px;height:7cqw;background:linear-gradient(transparent,var(--cl-surface) calc(100% - 2px));}
+    .st{position:absolute;left:12px;top:12px;font-size:12.5px;font-weight:600;color:#fff;display:flex;align-items:center;gap:8px;padding:5px 11px 5px 9px;border-radius:15px;background:rgba(10,16,26,.68);} .st i{width:10px;height:10px;border-radius:50%;} .pulse{animation:pu 1.8s ease-in-out infinite;} @keyframes pu{50%{box-shadow:0 0 0 7px color-mix(in srgb,var(--cl-success) 22%,transparent);}}
+    .mt{position:absolute;z-index:1;right:10px;top:49px;display:flex;flex-direction:column;align-items:flex-end;padding:4px 10px 5px;border-radius:12px;background:rgba(9,15,26,.82);color:#fff;font-size:11px;line-height:1.2;} .mt.far{right:10px;} .mt b{font-size:18px;line-height:1.1;} .mt small{font-size:12px;font-weight:600;} .mt span{color:#dbe3ee;white-space:nowrap;}
+    .fg.charging-tiles{margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,86px),1fr));} .fg.charging-tiles .tile{background:color-mix(in srgb,var(--cl-success) 14%,var(--cl-tile));}
+    .nums{display:flex;align-items:flex-end;gap:clamp(8px,4cqw,16px);margin-top:14px;} .big{font-size:clamp(36px,12cqw,56px);font-weight:700;line-height:.95;letter-spacing:-.02em;} .big small{font-size:clamp(17px,5.5cqw,26px);font-weight:500;margin-left:2px;} .rng{display:flex;flex-direction:column;font-size:14px;line-height:1.3;} .rng b{font-size:19px;font-weight:600;}
     .bar{height:14px;border-radius:7px;background:var(--divider-color,#8886);margin-top:8px;overflow:hidden;} .bar i{display:block;height:100%;border-radius:7px;transition:width .6s;} .chg{background-image:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.55) 50%,transparent 70%);background-size:200% 100%;animation:sh 1.8s linear infinite;} @keyframes sh{from{background-position:150% 0;}to{background-position:-50% 0;}}
-    .msg{margin-top:14px;font-size:15px;line-height:1.45;} .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;} .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:7px 10px;border-radius:99px;background:color-mix(in srgb,#f0932b 18%,transparent);} .chip ha-icon{--mdc-icon-size:18px;color:#f0932b;}
-    button{width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:14px;border:0;border-top:1px solid var(--divider-color,#8886);background:none;color:inherit;font-size:15px;min-height:50px;padding:6px 0 0;} button i{flex:none;width:42px;height:25px;border-radius:13px;background:var(--divider-color,#8886);position:relative;} button i::after{content:"";position:absolute;width:19px;height:19px;border-radius:50%;background:#fff;top:3px;left:3px;box-shadow:0 1px 3px rgba(0,0,0,.4);} button[aria-checked=true] i{background:#3d94f2;} button[aria-checked=true] i::after{left:20px;}
+    .msg{margin-top:14px;font-size:15px;line-height:1.45;} .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;} .chip{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;padding:7px 10px;border-radius:99px;background:color-mix(in srgb,var(--cl-warning) 18%,transparent);} .chip ha-icon{--mdc-icon-size:18px;color:var(--cl-warning);}
+    button{width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:14px;border:0;border-top:1px solid var(--divider-color,#8886);background:none;color:inherit;font-size:15px;min-height:50px;padding:6px 0 0;} button i{flex:none;width:42px;height:25px;border-radius:13px;background:var(--divider-color,#8886);position:relative;} button i::after{content:"";position:absolute;width:19px;height:19px;border-radius:50%;background:#fff;top:3px;left:3px;box-shadow:0 1px 3px rgba(0,0,0,.4);} button[aria-checked=true] i{background:var(--cl-info);} button[aria-checked=true] i::after{left:20px;}
     .hero.plain{aspect-ratio:auto;min-height:78px;background:var(--secondary-background-color,#80808020);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;padding:12px;gap:8px;box-sizing:border-box;} .hero.plain .st,.hero.plain .mt{position:static;} .hero.plain::after{display:none;}
-    .consumption-block{margin-top:12px;} .tile-heading{font-size:14px;font-weight:600;margin:0 0 6px;}
-    .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,82px),1fr));gap:8px;margin-top:12px;} .consumption-block .tiles{margin-top:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,86px),1fr));}
-    .tile{display:grid;grid-template-rows:auto auto auto;align-content:center;justify-items:center;text-align:center;gap:3px;border-radius:12px;padding:12px 5px;background:var(--secondary-background-color,#80808020);min-width:0;}
-    .tile-label{font-size:12px;line-height:1.15;align-self:center;overflow-wrap:anywhere;max-width:100%;} .tile-value{font-size:20px;line-height:1.2;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%;} .tile-unit{font-size:10px;line-height:1.2;overflow-wrap:anywhere;letter-spacing:-.15px;max-width:100%;} .tile ha-icon{--mdc-icon-size:14px;vertical-align:middle;} .diag{font-size:12px;margin-top:10px;}
-    .mt{z-index:1;right:10px;top:49px;} .mt.far{right:10px;} .st{z-index:1;max-width:calc(100% - 44px);overflow-wrap:anywhere;} .nums{flex-wrap:wrap;} .msg,.rng{overflow-wrap:anywhere;min-width:0} .hero.plain .st{max-width:100%} .tile{grid-template-columns:minmax(0,1fr)} .big{font-size:clamp(36px,8vw,56px);}
+    .consumption-block{margin-top:12px;} .tile-heading{margin:0 0 6px;}
+    .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,82px),1fr));gap:var(--cl-gap);margin-top:12px;} .consumption-block .tiles{margin-top:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,86px),1fr));}
+    .tile{padding:10px 4px;}
+    .tile ha-icon{--mdc-icon-size:14px;vertical-align:middle;} .diag{font-size:12px;margin-top:10px;}
+    .st{z-index:1;max-width:calc(100% - 44px);overflow-wrap:anywhere;} .nums{flex-wrap:wrap;} .msg,.rng{overflow-wrap:anywhere;min-width:0} .hero.plain .st{max-width:100%}
     @container(max-width:355px){.hero:not(.plain) .mt{top:auto;bottom:8px}.st{font-size:11px;top:8px;left:8px}}
     @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;}}`;
 
@@ -2401,26 +2456,28 @@ const tripGraphs = (() => {
   const tyreState=s=>own(TYRE_STATES,norm(s))?TYRE_STATES[norm(s)]:['Unknown','unknown'];
   const warn=s=>s==='critical'||s==='warning';
   const CSS=`
-  :host{display:block}ha-card{background:var(--ha-card-background,var(--card-background-color,#1c1c1c));color:var(--primary-text-color,#eee);border-radius:20px;overflow:hidden;box-sizing:border-box;padding:0;position:relative;container-type:inline-size}
-  .scene{position:relative;isolation:isolate;color:#eee;background:#1c1c1c;padding:16px 16px 12px;min-height:98cqw;box-sizing:border-box;display:flex;flex-direction:column}
+  ${cardStyles}
+  ha-card{overflow:hidden;position:relative;container-type:inline-size}
+  .scene{position:relative;isolation:isolate;color:#eee;background:#1c1c1c;padding:var(--cl-padding) var(--cl-padding) 12px;min-height:98cqw;box-sizing:border-box;display:flex;flex-direction:column}
   .scene::before{content:"";position:absolute;inset:0;z-index:-2;background-image:var(--driveway);background-size:cover;background-position:center;opacity:.93}
-  .scene::after{content:"";position:absolute;inset:0 0 -1px;z-index:-1;background:linear-gradient(180deg,#1c1c1c 0%,transparent 18%,transparent calc(100% - 7cqw),var(--ha-card-background,var(--card-background-color,#1c1c1c)) calc(100% - 2px))}
+  .scene::after{content:"";position:absolute;inset:0 0 -1px;z-index:-1;background:linear-gradient(180deg,#1c1c1c 0%,transparent 18%,transparent calc(100% - 7cqw),var(--cl-surface) calc(100% - 2px))}
   .scene.studio::before{background:radial-gradient(ellipse at 50% 46%,#424243 0%,#29292b 30%,#1c1c1c 75%)}
-  .head{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:28px;position:relative;z-index:4}.title{font-size:clamp(16px,4.8cqw,22px);line-height:1.25;font-weight:700;text-align:left;overflow-wrap:anywhere;min-width:0}.locks{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}.head{flex-wrap:wrap}.head .title{flex:1 1 48%}
+  .head{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:28px;position:relative;z-index:4}.locks{margin-left:auto;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}.head{flex-wrap:wrap}.head .title{flex:1 1 48%}
   .field{position:relative;flex:1;min-height:74cqw;margin-top:8px}.car{position:absolute;width:var(--vehicle-width,31%);height:var(--vehicle-height,90%);left:50%;top:50%;transform:translate(-50%,-50%);object-fit:contain;filter:drop-shadow(4px 8px 8px #0009);pointer-events:none}
   /* The wall light is above and left of the parked vehicle. Cast the shadow down-right. */
   .scene.night .car{filter:var(--vehicle-night-light,) drop-shadow(1px 2px 2px #0007) drop-shadow(2.8cqw 1.8cqw 1.35cqw rgba(0,0,0,.58))}
-  .tyre{position:absolute;width:29%;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.15;text-shadow:0 1px 5px #000;box-sizing:border-box}.tyre .label{font-size:clamp(10px,3.1cqw,15px);color:#d2d2d2}.value{font-size:clamp(17px,6cqw,30px);font-weight:700;white-space:nowrap}.value.status{font-size:clamp(11px,3.6cqw,18px)}.unit{font-size:clamp(9px,2.7cqw,13px);font-weight:400;color:#ddd;margin-left:3px}.temperature{font-size:clamp(11px,3.4cqw,17px)}.tyre hr{width:78%;margin:2px 0;border:0;border-bottom:1px solid #ffffff30}.tl,.bl{left:0}.tr,.br{right:0}.tl,.tr{top:var(--front-tyres,12%)}.bl,.br{bottom:var(--rear-tyres,12%)}
-  .unknown{color:#a7a7a7}.warning{color:#ffab40}.critical{color:#ff6565}.normal{color:#f0f0f0}.ok{color:#45ca70}
-  .chips{position:relative;display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding:0 12px 8px}.chip{display:inline-flex;align-items:center;gap:5px;font-size:clamp(10px,3.05cqw,14px);line-height:1.15;font-weight:600;padding:7px 10px;border-radius:100px;background:#292929;white-space:nowrap;border:0;font-family:inherit}.chip.warning{background:#533b20}.chip.critical{background:#572c2c}.chip.ok{background:#24332a}.dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}.chip ha-icon{--mdc-icon-size:16px}.chip.unknown{background:#292929}.chips .chip{background:color-mix(in srgb,currentColor 14%,transparent);color:var(--primary-text-color,#eee)}.chips .ok{background:color-mix(in srgb,#22b455 18%,transparent)}.chips .ok .dot{color:#22b455}.chips .warning{background:color-mix(in srgb,#ffab40 20%,transparent)}.chips .warning :is(.dot,ha-icon){color:#ffab40}.chips .critical{background:#ac2323;color:white}
-  .marker{position:absolute;z-index:3;display:flex;align-items:center;gap:2px;max-width:32%;transform:translateY(-50%);color:#ffad38;font-size:clamp(8px,2.45cqw,12px);font-weight:700;text-shadow:0 1px 4px black}.marker.left{right:var(--marker-edge,64%);flex-direction:row-reverse}.marker.right{left:var(--marker-edge,64%)}.marker i{width:clamp(8px,3cqw,20px);height:1px;background:currentColor;flex-shrink:1}.marker button,.roof-marker{border:1px solid #ff9b32;background:#49301ce8;color:inherit;border-radius:8px;padding:4px;display:grid;place-items:center;flex:none}:is(.marker,.roof-marker) ha-icon{--mdc-icon-size:clamp(14px,4.1cqw,21px)}.marker .words{line-height:1.05}.roof-marker{position:absolute;z-index:3;left:50%;top:56%;transform:translate(-50%,-50%);color:#ffad38}.boot-marker{position:absolute;z-index:4;left:50%;bottom:var(--boot-bottom,1%);transform:translateX(-50%);max-width:100%}
-  .diag{font-size:12px;color:var(--secondary-text-color,#aaa);padding:4px 16px 14px}.diag.warning{color:var(--primary-text-color,#eee);background:color-mix(in srgb,#ffab40 20%,transparent)}.empty{padding:14px;font-size:13px;color:var(--secondary-text-color,#aaa)}[data-e]{cursor:pointer} [data-e]:focus-visible{outline:2px solid #4eb3ff;outline-offset:2px}:is(.value,.temperature):focus-visible{border-radius:4px}.diag:focus-visible{outline-offset:-2px;border-radius:0 0 20px 20px} button{cursor:pointer}
-  @container (max-width:290px){.scene{padding:12px 8px 8px;min-height:104cqw}.marker .words{display:none}.chip{padding:6px 7px}.chips{gap:4px}}
+  .tyre{position:absolute;width:29%;text-align:center;display:flex;flex-direction:column;align-items:center;gap:3px;line-height:1.15;text-shadow:0 1px 5px #000;box-sizing:border-box}.tyre .label{font-size:var(--carlinko-label-font-size,clamp(10px,3.1cqw,15px));color:#d2d2d2}.value{font-size:var(--carlinko-value-font-size,clamp(17px,5.7cqw,30px));font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;max-width:100%}.value.status{font-size:var(--carlinko-value-font-size,clamp(11px,3.6cqw,18px))}.unit{font-size:var(--carlinko-unit-font-size,clamp(9px,2.7cqw,13px));font-weight:400;color:#ddd;margin-left:3px}.temperature{font-size:clamp(11px,3.4cqw,17px)}.tyre hr{width:78%;margin:2px 0;border:0;border-bottom:1px solid #ffffff30}.tl,.bl{left:0}.tr,.br{right:0}.tl,.tr{top:var(--front-tyres,12%)}.bl,.br{bottom:var(--rear-tyres,12%)}
+  .unknown{color:var(--carlinko-neutral-color,#aab6c4)}.warning{color:var(--carlinko-warning-color,#ffab40)}.critical{color:var(--carlinko-critical-color,#ff6565)}.normal{color:#f0f0f0}.ok{color:var(--carlinko-success-color,#45ca70)}
+  .chips{position:relative;display:flex;justify-content:center;flex-wrap:wrap;gap:6px;padding:0 var(--cl-padding) 8px}.chip{display:inline-flex;align-items:center;gap:5px;font-size:clamp(10px,3.05cqw,14px);line-height:1.15;font-weight:600;padding:7px 10px;border-radius:100px;background:#292929;white-space:nowrap;border:0;font-family:inherit}.chip.warning{background:#533b20}.chip.critical{background:#572c2c}.chip.ok{background:#24332a}.dot{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}.chip ha-icon{--mdc-icon-size:16px}.chip.unknown{background:#292929}.chips .chip{background:color-mix(in srgb,currentColor 14%,transparent);color:var(--cl-text)}.chips .ok{background:color-mix(in srgb,var(--cl-success) 18%,transparent)}.chips .ok .dot{color:var(--cl-success)}.chips .warning{background:color-mix(in srgb,var(--cl-warning) 20%,transparent)}.chips .warning :is(.dot,ha-icon){color:var(--cl-warning)}.chips .critical{background:color-mix(in srgb,var(--cl-critical) 55%,transparent);color:var(--cl-text)}
+  .marker{position:absolute;z-index:3;display:flex;align-items:center;gap:2px;max-width:32%;transform:translateY(-50%);color:var(--carlinko-warning-color,#ffad38);font-size:clamp(8px,2.45cqw,12px);font-weight:700;text-shadow:0 1px 4px black}.marker.left{right:var(--marker-edge,64%);flex-direction:row-reverse}.marker.right{left:var(--marker-edge,64%)}.marker i{width:clamp(8px,3cqw,20px);height:1px;background:currentColor;flex-shrink:1}.marker button,.roof-marker{border:1px solid var(--carlinko-warning-color,#ff9b32);background:#49301ce8;color:inherit;border-radius:8px;padding:4px;display:grid;place-items:center;flex:none}:is(.marker,.roof-marker) ha-icon{--mdc-icon-size:clamp(14px,4.1cqw,21px)}.marker .words{line-height:1.05}.roof-marker{position:absolute;z-index:3;left:50%;top:56%;transform:translate(-50%,-50%);color:var(--carlinko-warning-color,#ffad38)}.boot-marker{position:absolute;z-index:4;left:50%;bottom:var(--boot-bottom,1%);transform:translateX(-50%);max-width:100%}
+  .diag{font-size:12px;color:var(--cl-secondary);padding:4px var(--cl-padding) var(--cl-padding)}.diag.warning{color:var(--cl-text);background:color-mix(in srgb,var(--cl-warning) 20%,transparent)}.empty{padding:14px;font-size:13px;color:var(--cl-secondary)}[data-e]{cursor:pointer}:is(.value,.temperature):focus-visible{border-radius:4px}.diag:focus-visible{outline-offset:-2px;border-radius:0 0 var(--cl-radius) var(--cl-radius)} button{cursor:pointer}
+  @container (max-width:290px){.scene{padding:var(--carlinko-card-padding,12px 8px 8px);min-height:104cqw}.marker .words{display:none}.chip{padding:6px 7px}.chips{gap:4px}}
   @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
   `;
   const icon=(i)=>'<ha-icon icon="mdi:'+i+'"></ha-icon>';
   const tap=(id,key)=>id?' data-e="'+esc(id)+'" data-focus-key="'+key+'" tabindex="0" role="button"':'';
-  const chip=(key,text,cls,id,i)=>'<span class="chip '+cls+'"'+tap(id,key)+'>'+ (i?icon(i):'<span class="dot"></span>')+esc(text)+'</span>';
+  const statusHooks={lock:'lock-status',location:'location-status',climate:'climate-status',voltage:'auxiliary-battery-voltage'};
+  const chip=(key,text,cls,id,i)=>'<span class="chip condition-chip '+cls+(statusHooks[key]?' '+statusHooks[key]:'')+'" part="condition-chip'+(statusHooks[key]?' '+statusHooks[key]:'')+'"'+tap(id,key)+'>'+ (i?icon(i):'<span class="dot"></span>')+esc(text)+'</span>';
   class ConditionCard extends HTMLElement{
     _artwork=new VehicleArtwork();
     _clockTimer=new VehicleUpdateTimer();
@@ -2451,7 +2508,7 @@ const tripGraphs = (() => {
       const reading=vehicleReading(this._hass.states[entity]?.state,num(config.stale_after_minutes),now);
       const display=mode(config,'diagnostics','always');
       const visible=show(display,reading.stale)&&Boolean(entity);
-      updateVehicleDiagnostic(card,visible,reading.text,reading.stale?'diag warning':'diag',entity);
+      updateVehicleDiagnostic(card,visible,reading.text,reading.stale?'diag warning vehicle-diagnostics last-reading':'diag vehicle-diagnostics last-reading',entity);
       const next=Math.min(visible?reading.nextAge:Infinity,display==='hidden'?Infinity:reading.nextStale);
       this._clockTimer.schedule(this,next,now);
     }
@@ -2479,26 +2536,26 @@ const tripGraphs = (() => {
         if(!pvshow&&!tvshow&&!svshow)return '';
         const pu=c.pressure_unit==='psi'?'psi':c.pressure_unit==='kPa'?'kPa':'bar',val=pv===null?'–':(pv*(pu==='psi'?14.5037738:pu==='kPa'?100:1)).toFixed(pu==='bar'?1:0);
         const tu=c.temperature_unit==='°F'?'°F':'°C',temp=tv===null?'–':Math.round(tu==='°F'?tv*9/5+32:tv)+tu;
-        return '<div class="tyre '+['tl','tr','bl','br'][i]+'"><span class="label">'+NAMES[i]+'</span>'+(pvshow?'<span class="value '+ps+'"'+tap(E[pk],pk)+'>'+val+'<span class="unit">'+(pv===null?'':pu)+'</span></span>':'')+(svshow?'<span class="value status '+ss+'"'+tap(E[sk],sk)+'>'+label+'</span>':'')+(tvshow?'<span class="temperature '+ts+'"'+tap(E[tk],tk)+'>'+temp+'</span>':'')+'<hr></div>';
+        return '<div class="tyre '+['tl','tr','bl','br'][i]+' tyre-'+p.replace('_','-')+'" part="tyre tyre-'+p.replace('_','-')+'"><span class="label">'+NAMES[i]+'</span>'+(pvshow?'<span class="value tyre-pressure '+ps+'" part="tyre-pressure"'+tap(E[pk],pk)+'>'+val+'<span class="unit">'+(pv===null?'':pu)+'</span></span>':'')+(svshow?'<span class="value status tyre-status '+ss+'" part="tyre-status"'+tap(E[sk],sk)+'>'+label+'</span>':'')+(tvshow?'<span class="temperature tyre-temperature '+ts+'" part="tyre-temperature"'+tap(E[tk],tk)+'>'+temp+'</span>':'')+'<hr></div>';
       });
       const markers=POS.map((p,i)=>{
         const d=dm!=='hidden'&&dr[i]===true,w=wm!=='hidden'&&wr[i]===true;if(!d&&!w)return '';
-        const mk=(kind,key,ico)=>'<button type="button" data-e="'+esc(E[key])+'" data-focus-key="marker-'+key+'" title="'+NAMES[i]+' '+kind+' Open" aria-label="'+NAMES[i]+' '+kind+' Open">'+icon(ico)+'</button>';
-        return '<div class="marker '+(i%2?'right':'left')+'" data-wheel="'+p+'" style="top:'+pack.markerRows[i<2?0:1]+'%">'+(d?mk('Door','door_'+p,'car-door'): '')+(w?mk('Window','window_'+p,'car-door-lock'): '')+'<i></i><span class="words">'+(d&&w?'Door / Window':d?'Door Open':'Window Open')+'</span></div>';
+        const mk=(kind,key,ico)=>'<button type="button" class="'+kind.toLowerCase()+'-marker" part="'+kind.toLowerCase()+'-marker" data-e="'+esc(E[key])+'" data-focus-key="marker-'+key+'" title="'+NAMES[i]+' '+kind+' Open" aria-label="'+NAMES[i]+' '+kind+' Open">'+icon(ico)+'</button>';
+        return '<div part="opening-marker" class="marker opening-marker '+(i%2?'right':'left')+'" data-wheel="'+p+'" style="top:'+pack.markerRows[i<2?0:1]+'%">'+(d?mk('Door','door_'+p,'car-door'): '')+(w?mk('Window','window_'+p,'car-door-lock'): '')+'<i></i><span class="words">'+(d&&w?'Door / Window':d?'Door Open':'Window Open')+'</span></div>';
       });
-      const roof=rs===true&&rm!=='hidden'?'<button type="button" class="roof-marker" data-e="'+esc(E.sunroof)+'" data-focus-key="roof-marker" title="Sunroof Open" aria-label="Sunroof Open">'+icon('window-open-variant')+'</button>':'';
-      const boot=bs===true&&bm!=='hidden'?'<div class="boot-marker">'+chip('boot-marker','Boot Open','warning',E.boot,'car-back')+'</div>':'';
+      const roof=rs===true&&rm!=='hidden'?'<button type="button" class="roof-marker sunroof-marker" part="sunroof-marker" data-e="'+esc(E.sunroof)+'" data-focus-key="roof-marker" title="Sunroof Open" aria-label="Sunroof Open">'+icon('window-open-variant')+'</button>':'';
+      const boot=bs===true&&bm!=='hidden'?'<div class="boot-marker boot-warning-marker" part="boot-marker">'+chip('boot-marker','Boot Open','warning',E.boot,'car-back')+'</div>':'';
       const v=volts(n('voltage'),u('voltage')),vs=severity(v,t.voltage_low,t.voltage_critical_low,t.voltage_high,t.voltage_critical_high);
       let chips=summary('Door',ds,dCount,ids('door',dr),dm)+summary('Window',ws,wCount,ids('window',wr),wm)+summary('Sunroof',rs,0,E.sunroof,rm)+summary('Boot',bs,0,E.boot,bm);
       if(E.voltage&&show(vm,warn(vs)))chips+=chip('voltage',v===null?'12 V Unknown':v.toFixed(1)+' V',vs,E.voltage);
       if(E.climate&&show(cm,cs===true))chips+=chip('climate',cs===true?'Climate On':cs===false?'Climate Off':'Climate Unknown',cs===true?'warning':cs===false?'ok':'unknown',E.climate,'fan');
       const empty=!Object.values(E).some(Boolean)?'<div class="empty">'+(this._multiple?'Multiple cars found. Select a vehicle device.':'Select a CarLinko vehicle or manually select sensors.')+'</div>':'';
-      const header=c.show_title!==false||lock?'<header class="head">'+(c.show_title===false?'':'<span class="title" role="heading" aria-level="2">'+esc(c.name||'Vehicle Condition')+'</span>')+'<div class="locks">'+lock+'</div></header>':'';
+      const header=c.show_title!==false||lock?'<header class="head card-header" part="header">'+(c.show_title===false?'':'<h2 class="title card-title" part="title">'+esc(c.name||'Vehicle Condition')+'</h2>')+'<div class="locks">'+lock+'</div></header>':'';
       const artwork=this._artwork.select(image.src,[pack,image,paint,night],
         paint?(img,reference)=>image.mask?vehiclePacks.paint(img,image.mask,paint,night):
           this.paintChery(img,reference,pack,paint,night):null,
         paint&&night&&!image.mask?conditionArtwork.car:null);
-      artwork.markup??='<img class="car" alt="Vehicle top view" src="'+artwork.url+'"'+lighting+' data-paint="'+esc(paint||'')+'" data-artwork="'+artwork.revision+'">';
+      artwork.markup??='<img class="car top-view-image" part="vehicle-image top-view-image" alt="Vehicle top view" src="'+artwork.url+'"'+lighting+' data-paint="'+esc(paint||'')+'" data-artwork="'+artwork.revision+'">';
       const field=[
         ['.car',artwork.markup],
         ...['tl','tr','bl','br'].map((position,i)=>['.tyre.'+position,tyreParts[i]]),
@@ -2508,10 +2565,10 @@ const tripGraphs = (() => {
       ];
       const sections=[
         ['.scene',''], // Update the existing scene and its overlays separately.
-        ['.chips',chips?'<div class="chips">'+chips+'</div>':''],
+        ['.chips',chips?'<div class="chips vehicle-warnings" part="warnings">'+chips+'</div>':''],
         ['.empty',empty],
       ];
-      const sceneClass='scene '+(studio?'studio':night?'night':'');
+      const sceneClass='scene vehicle-scene '+(studio?'studio':night?'night':'');
       const sceneStyle='--driveway:'+background+layout;
       const card=this.shadowRoot.querySelector('ha-card');
       if(card&&this._sections){
@@ -2525,8 +2582,8 @@ const tripGraphs = (() => {
           updateVehicleSections(fieldNode,field,this._field);
         });
       }else{
-        const scene='<div class="'+sceneClass+'" style=\''+sceneStyle+'\'>'+header+'<div class="field">'+vehicleMarkup(field)+'</div></div>';
-        this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card>'+scene+vehicleMarkup(sections)+'</ha-card>';
+        const scene='<section part="vehicle-artwork vehicle-scene" class="'+sceneClass+'" style=\''+sceneStyle+'\'>'+header+'<div class="field vehicle-condition-field" part="vehicle-condition-field">'+vehicleMarkup(field)+'</div></section>';
+        this.shadowRoot.innerHTML='<style>'+CSS+'</style><ha-card part="card content">'+scene+vehicleMarkup(sections)+'</ha-card>';
       }
       this._sections=sections;
       this._sceneStyle=sceneStyle;
@@ -2766,6 +2823,7 @@ const tripGraphs = (() => {
   'use strict';
   const VERSION='0.1.5';
   const { REQUIRED,cfg,cleanConfig,choose,findEntities,extractHistory,mergeHistory,reconstruct,summaries,convert,format,esc,nonnegative }=tripEngine;
+  const METRIC_CLASSES={distance:'metric-distance',consumption:'metric-consumption',duration:'metric-duration',avg_speed:'metric-average-speed'};
   const TITLES={current:'Current / Last Trip',recent:'Recent Trips'};
   const METRICS={distance:['Distance','distance'],consumption:['Consumption','consumption'],duration:['Duration','duration'],avg_speed:['Average Speed','speed']};
   function formatDate(t,zone){
@@ -2776,18 +2834,19 @@ const tripGraphs = (() => {
     }catch{return [new Date(t).toISOString().slice(0,10),new Date(t).toISOString().slice(11,16)]}
   }
   const CSS=`
-  :host{display:block}ha-card{display:block;background:var(--ha-card-background,var(--card-background-color,#1c1c1c));color:var(--primary-text-color,#eee);border-radius:20px;overflow:hidden;padding:17px;box-sizing:border-box;container-type:inline-size}
-  .header{display:flex;align-items:center;justify-content:space-between;gap:8px}.title{font-size:clamp(16px,4.8cqw,22px);line-height:1.25;font-weight:700;text-align:left;overflow-wrap:anywhere;min-width:0}.header>div{min-width:0}.hero-top{flex-wrap:wrap}.section-title,h3{overflow-wrap:anywhere}.source{font-size:11px;color:var(--secondary-text-color,#aaa);margin-top:4px}
-  button{font:inherit;color:var(--primary-text-color,#eee);border:1px solid var(--divider-color,#444);background:transparent;border-radius:12px;padding:8px;cursor:pointer}button:disabled{opacity:.5;cursor:default}button:focus-visible{outline:2px solid var(--primary-color,#4eb3ff)}
-  .hero{margin-top:18px}.hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}.section-title{font-weight:700;font-size:15px}
-  .chip{font-weight:600;padding:7px 10px;border-radius:99px;font-size:11px;white-space:nowrap;background:rgba(110,110,110,.16);color:var(--secondary-text-color,#aaa)}.chip.active{background:color-mix(in srgb,#3d94f2 20%,transparent);color:var(--primary-text-color,#eee)}
-  .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:clamp(3px,1.6cqw,8px)}
-  .tile{background:var(--secondary-background-color,#80808020);border-radius:12px;min-height:78px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:8px 2px;gap:3px;box-sizing:border-box}
-  .label{color:var(--secondary-text-color,#aaa);font-size:clamp(8.5px,2.7cqw,12px);line-height:1.15;display:flex;align-items:center;justify-content:center;max-width:100%;overflow-wrap:anywhere}
-  .value{font-size:clamp(14px,4.5cqw,23px);font-weight:700;line-height:1.2;font-variant-numeric:tabular-nums;max-width:100%;overflow-wrap:anywhere}
-  .unit{color:var(--secondary-text-color,#aaa);font-size:clamp(8px,2.3cqw,11px);line-height:1.15;display:flex;align-items:center;justify-content:center;max-width:100%;overflow-wrap:anywhere}
-  .block{margin-top:18px}.block h3{margin:0 0 10px;font-size:15px;font-weight:700}.table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.table th{font-size:11px;color:var(--secondary-text-color,#aaa);font-weight:500;text-align:right}.table th:first-child,.table td:first-child{text-align:left;width:27%}.table th:nth-child(2),.table td:nth-child(2){width:20%}.table th:nth-child(3),.table td:nth-child(3){width:28%}.table th,.table td{overflow-wrap:anywhere}.table td small{white-space:normal}.table td{text-align:right;padding:9px 1px;border-bottom:1px solid var(--divider-color,#333)}.table tr:last-child td{border:0}.table td small{display:block;color:var(--secondary-text-color,#aaa);font-size:10px}.notice{font-size:12px;color:var(--secondary-text-color,#aaa);line-height:1.4;margin-top:10px}.warn{color:#e3a24f}.empty{padding:14px 0;color:var(--secondary-text-color,#aaa);font-size:13px}
-  @container(max-width:310px){.tile{padding:7px 1px;border-radius:8px}.table{font-size:10px}.table th{font-size:9px}.table td small{font-size:9px}}
+  ${cardStyles}
+  ha-card{overflow:hidden;padding:var(--cl-padding);container-type:inline-size}
+  .header{display:flex;align-items:center;justify-content:space-between;gap:8px}.header>div{min-width:0}.hero-top{flex-wrap:wrap}.section-title{margin:0}.source{font-size:11px;color:var(--cl-secondary);margin-top:4px}
+
+  .hero{margin-top:18px}.hero-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+  .chip{font-weight:600;padding:7px 10px;border-radius:99px;font-size:11px;white-space:nowrap;background:rgba(110,110,110,.16);color:var(--cl-secondary)}.chip.active{background:color-mix(in srgb,var(--cl-info) 20%,transparent);color:var(--cl-text)}
+  .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--carlinko-tile-gap,clamp(4px,2.8cqw,var(--cl-gap)))}
+  .tile{min-height:78px}
+
+
+
+  .block{margin-top:18px}.block h3{margin:0 0 10px}.table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}.table th{font-size:11px;color:var(--cl-secondary);font-weight:500;text-align:right}.table th:first-child,.table td:first-child{text-align:left;width:27%}.table th:nth-child(2),.table td:nth-child(2){width:20%}.table th:nth-child(3),.table td:nth-child(3){width:28%}.table th,.table td{overflow-wrap:anywhere}.table td small{white-space:normal}.table td{text-align:right;padding:9px 1px;border-bottom:1px solid var(--divider-color,#333)}.table tr:last-child td{border:0}.table td small{display:block;color:var(--cl-secondary);font-size:10px}.notice{font-size:12px;color:var(--cl-secondary);line-height:1.4;margin-top:10px}.warn{color:var(--cl-text);background:color-mix(in srgb,var(--cl-warning) 18%,transparent);padding:4px 6px;border-radius:6px}.empty{padding:14px 0;color:var(--cl-secondary);font-size:13px}
+  @container(max-width:310px){.tile{padding-inline:2px}.table{font-size:10px}.table th{font-size:9px}.table td small{font-size:9px}}
   `;
   const shown=(c,k)=>c.display?.[k]!==false;
   const label=(c,k,f)=>c.labels?.[k]||f;
@@ -2802,15 +2861,15 @@ const tripGraphs = (() => {
   }
   function tile(c,k,row){
     const [title]=METRICS[k];const [v,u]=formatMetric(row,k,c);
-    return '<div class="tile"><div class="label">'+esc(label(c,k,title))+'</div><div class="value"'+confidenceTitle(row,k)+'>'+esc(v)+'</div><div class="unit">'+esc(u)+'</div></div>';
+    return '<div class="tile metric-tile '+METRIC_CLASSES[k]+'" part="metric-tile '+METRIC_CLASSES[k]+'"><div class="label metric-label" part="metric-label">'+esc(label(c,k,title))+'</div><div class="value metric-value" part="metric-value"'+confidenceTitle(row,k)+'>'+esc(v)+'</div><div class="unit metric-unit" part="metric-unit">'+esc(u)+'</div></div>';
   }
-  function grid(c,keys,row){return '<div class="grid">'+keys.map(k=>tile(c,k,row)).join('')+'</div>';}
+  function grid(c,keys,row){return '<div class="grid metrics-grid" part="metrics">'+keys.map(k=>tile(c,k,row)).join('')+'</div>';}
   function table(c,rows,zone){
     if(!rows.length)return '<div class="empty">No completed trips available.</div>';
     const cols=['distance','consumption','avg_speed'];
-    return '<table class="table"><thead><tr><th>'+esc(label(c,'date','Date'))+'</th>'+cols.map(k=>'<th>'+esc(label(c,k,METRICS[k][0]))+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>{
+    return '<table class="table trip-table" part="trip-table"><thead><tr><th>'+esc(label(c,'date','Date'))+'</th>'+cols.map(k=>'<th>'+esc(label(c,k,METRICS[k][0]))+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>{
       const [date,time]=formatDate(r.end??r.start,zone);
-      return '<tr><td>'+esc(date)+(time?'<small>'+esc(time)+'</small>':'')+'</td>'+cols.map(k=>{const [v,u]=formatMetric(r,k,c);return '<td'+confidenceTitle(r,k)+'>'+esc(v)+(u?'<small>'+esc(u)+'</small>':'')+'</td>'}).join('')+'</tr>';
+      return '<tr><td class="trip-date" part="trip-date">'+esc(date)+(time?'<small>'+esc(time)+'</small>':'')+'</td>'+cols.map(k=>{const [v,u]=formatMetric(r,k,c);return '<td'+confidenceTitle(r,k)+'>'+esc(v)+(u?'<small>'+esc(u)+'</small>':'')+'</td>'}).join('')+'</tr>';
     }).join('')+'</tbody></table>';
   }
   class TripsCard extends HTMLElement{
@@ -2863,15 +2922,15 @@ const tripGraphs = (() => {
     }
     render(){
       const c=this._c,d=this._data||{},missing=this.missing();
-      let html='<style>'+CSS+'</style><ha-card><div class="header"><div>'+(c.show_title===false?'':'<div class="title" role="heading" aria-level="2">'+esc(c.name||'Vehicle Trips')+'</div>')+'<div class="source">Recorded History · Estimated</div></div>'+'<button data-action="refresh" '+(this._loading||missing.length?'disabled':'')+' aria-label="Refresh history"><ha-icon icon="mdi:refresh"></ha-icon></button></div>';
-      if(missing.length)html+='<div class="notice warn">Select '+esc(missing.join(', '))+' in the card editor.</div>';
-      if(this._error)html+='<div class="notice warn">'+esc(this._error)+'</div>';
+      let html='<style>'+CSS+'</style><ha-card part="card content"><header class="header card-header" part="header"><div>'+(c.show_title===false?'':'<h2 class="title card-title" part="title">'+esc(c.name||'Vehicle Trips')+'</h2>')+'<div class="source">Recorded History · Estimated</div></div>'+'<button class="history-refresh" part="history-refresh" data-action="refresh" '+(this._loading||missing.length?'disabled':'')+' aria-label="Refresh history"><ha-icon icon="mdi:refresh"></ha-icon></button></header>';
+      if(missing.length)html+='<div class="notice warn diagnostics" part="diagnostics">Select '+esc(missing.join(', '))+' in the card editor.</div>';
+      if(this._error)html+='<div class="notice warn diagnostics" part="diagnostics">'+esc(this._error)+'</div>';
       if(this._loading&&!d.trip)html+='<div class="notice">Loading Recorder history…</div>';
       if(shown(c,'current')&&(hasValue(d.trip)||!missing.length)){
         const row=d.trip||{};
-        html+='<div class="hero"><div class="hero-top"><span class="section-title">'+esc(label(c,'current',row.active===true?'Current Trip':row.active===false?'Last Trip':TITLES.current))+'</span>'+(row.active===true?'<span class="chip active">In Progress</span>':row.active===false?'<span class="chip">Completed</span>':'')+'</div>'+grid(c,['distance','consumption','duration','avg_speed'],row)+'</div>';
+        html+='<section class="hero trip-summary" part="trip-summary"><div class="hero-top"><h3 class="section-title">'+esc(label(c,'current',row.active===true?'Current Trip':row.active===false?'Last Trip':TITLES.current))+'</h3>'+(row.active===true?'<span class="chip active">In Progress</span>':row.active===false?'<span class="chip">Completed</span>':'')+'</div>'+grid(c,['distance','consumption','duration','avg_speed'],row)+'</section>';
       }
-      if(shown(c,'recent'))html+='<div class="block"><h3>'+esc(label(c,'recent',TITLES.recent))+'</h3>'+table(c,d.recent||[],this._hass?.config?.time_zone)+'</div>';
+      if(shown(c,'recent'))html+='<section class="block recent-trips" part="recent-trips"><h3 class="section-title">'+esc(label(c,'recent',TITLES.recent))+'</h3>'+table(c,d.recent||[],this._hass?.config?.time_zone)+'</section>';
       html+='</ha-card>';if(html!==this._html){this._html=html;this.shadowRoot.innerHTML=html;}
     }
   }

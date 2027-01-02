@@ -81,6 +81,7 @@ function updateVehicleDiagnostic(parent, visible, text, className, entity) {
   if (!node) {
     node = parent.ownerDocument.createElement('div');
     node.className = className;
+    node.setAttribute('part', 'diagnostics last-reading');
     parent.append(node);
   }
   if (node.className !== className) node.className = className;
@@ -211,6 +212,8 @@ class VehicleArtwork {
   showCanvas(node, request) {
     request.canvas.dataset.artwork = request.revision;
     request.canvas.setAttribute('aria-hidden', 'true');
+    request.canvas.className = 'vehicle-image';
+    request.canvas.setAttribute('part', 'vehicle-image');
     node.replaceWith(request.canvas);
   }
 }

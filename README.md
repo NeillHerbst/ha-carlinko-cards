@@ -165,7 +165,7 @@ A plain value means no reliability issue was detected, `~` means reduced confide
   </tr>
 </table>
 
-[Trip Analysis guide](docs/trip-analysis-card.md) · [Consumption Comparison guide](docs/trip-consumption-card.md) · [Example dashboard](examples/trip-graphs.yaml) · [Styling and Card-mod](docs/trip-graph-styling.md)
+[Trip Analysis guide](docs/trip-analysis-card.md) · [Consumption Comparison guide](docs/trip-consumption-card.md) · [Example dashboard](examples/trip-graphs.yaml) · [Styling all five cards with Card-mod](docs/card-styling.md)
 
 These screenshots use synthetic Recorder history.
 
