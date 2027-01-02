@@ -250,6 +250,7 @@ const tripGraphs = (() => {
         sources:[{name:'device',label:'Vehicle Device (Optional)',selector:{device:{}}},number('battery_kwh','Usable Battery Capacity (kWh, optional)',1,1000,.1)],
         settings:[number('history_days','History days',1,30),number('minimum_trip_km','Minimum trip distance (km)',.1,50,.1),number('refresh_minutes','Refresh interval (minutes)',1,60)],
         advanced:tripCardEditor.advancedReconstruction,
+        stateInterpretation:vehicleStates.editorFields,
         charts:definition.options.map(([name,label])=>boolean('show_'+name,label)),
         appearance:[boolean('show_title','Show Card Title'),text('name','Card Title'),select('units','Display Units',[{value:'metric',label:'Metric'},{value:'imperial',label:'Imperial'}]),
           ...Object.entries(definition.metrics).flatMap(([key,[label]])=>[boolean('show_'+key,'Show '+label),text('label_'+key,label+' Label')])],
@@ -268,7 +269,7 @@ const tripGraphs = (() => {
         }
         get editorSections(){return [
           ['sources','Vehicle and Data Sources',true],['settings','Trip Settings'],
-          ['advanced','Advanced Reconstruction Settings'],
+          ['advanced','Advanced Reconstruction Settings'],['stateInterpretation','Advanced State Interpretation'],
           ['charts','Chart Display'],['appearance','Appearance'],['overrides','Sensor Overrides']
         ];}
         mergeEditorValues(group,before,after){
@@ -310,9 +311,9 @@ const tripGraphs = (() => {
     setConfig(input){
       if(!input||typeof input!=='object')throw Error('Invalid CarLinko trip graph configuration');
       const config=cfg(input);
-      const reconstruction=Object.fromEntries(Object.entries(config).filter(([key])=>
+      const reconstruction=Object.fromEntries(Object.entries(config).filter(([key])=>!vehicleStates.isStateSetting(key)&&
         !['name','show_title','labels','display','units','recent_trip_count','type'].includes(key)).sort());
-      const signature=JSON.stringify(reconstruction);
+      const signature=JSON.stringify([reconstruction,vehicleStates.signature(config)]);
       if(signature!==this.configSignature){
         this.configSignature=signature;
         this.reset();

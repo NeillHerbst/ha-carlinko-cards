@@ -61,7 +61,11 @@
       if(!input||typeof input!=='object')throw Error('Invalid CarLinko Trips Card configuration');
       const c=cfg(input);
       // Cosmetic changes must not restart a multi-day history scan in the editor.
-      const signature=x=>JSON.stringify(Object.fromEntries(Object.entries(x||{}).filter(([k])=>!['name','show_title','labels','display','units','recent_trip_count'].includes(k))));
+      const signature=x=>JSON.stringify([
+        Object.entries(x||{}).filter(([k])=>!vehicleStates.isStateSetting(k)&&
+          !['name','show_title','labels','display','units','recent_trip_count'].includes(k)).sort(),
+        vehicleStates.signature(x||{})
+      ]);
       const changed=signature(c)!==signature(this._c);
       this._c=c;if(changed){this._generation++;this._nextFetch=0;this._data=null;this._meta=null;this._error=null;this._loading=false;this._identity=null;}
       else if(this._meta)this._data=summaries(this._meta,c.recent_trip_count);
@@ -123,18 +127,19 @@
     {name:'show_title',label:'Show Card Title',selector:{boolean:{}}},
     {name:'name',label:'Card Title',selector:{text:{}}}
   ];
-  const advancedReconstruction=[number('speed_gap_minutes','Maximum speed interval for moving-time estimate (minutes)',1,30,1),number('late_update_minutes','Late odometer update allowance (minutes; 0 disables)',0,10,1),select('odometer_unit','Odometer fallback unit (if missing)',[['km','km'],['mi','miles']]),select('speed_unit','Speed fallback unit (if missing)',[['km/h','km/h'],['mph','mph']]),text('ignition_on','Ignition active values (comma separated)'),text('ignition_off','Ignition inactive values'),text('charging_on','Actively charging values'),text('charging_off','Charging inactive values')];
+  const advancedReconstruction=[number('speed_gap_minutes','Maximum speed interval for moving-time estimate (minutes)',1,30,1),number('late_update_minutes','Late odometer update allowance (minutes; 0 disables)',0,10,1),select('odometer_unit','Odometer fallback unit (if missing)',[['km','km'],['mi','miles']]),select('speed_unit','Speed fallback unit (if missing)',[['km/h','km/h'],['mph','mph']])];
   const schema={
     main:[...titleFields,select('units','Display Units',[['metric','Metric'],['imperial','Imperial']])],
     inputs:[field('device','Vehicle Device (Optional)',{device:{}}),...REQUIRED.map(k=>entity(k,({odometer:'Odometer',speed:'Vehicle speed',soc:'Battery SOC',ignition:'Ignition / HV Ready',charging:'Charging Status Sensor'})[k])),number('battery_kwh','Usable Battery Capacity (kWh)',1,1000,.1)],
     reconstruction:[number('history_days','History days (1–30)',1,30,1),number('minimum_trip_km','Minimum completed trip distance (km)',.1,50,.1),number('refresh_minutes','History refresh (minutes)',1,60,1),...advancedReconstruction],
+    stateInterpretation:vehicleStates.editorFields,
     display:[...Object.entries(TITLES).map(([k,v])=>field('show_'+k,'Show '+v,{boolean:{}})),number('recent_trip_count','Number of recent trips',1,30,1)],
     labels:[...Object.entries(TITLES).map(([k,v])=>text('label_'+k,v+' heading')), ...Object.entries(METRICS).map(([k,v])=>text('label_'+k,v[0]+' label')),text('label_date','Date column label')]
   };
-  const sections=[['inputs','Vehicle Sensors',true],['reconstruction','Reconstruction Settings'],['display','Display Options'],['labels','Label Overrides']];
+  const sections=[['inputs','Vehicle Sensors',true],['reconstruction','Reconstruction Settings'],['stateInterpretation','Advanced State Interpretation'],['display','Display Options'],['labels','Label Overrides']];
   const absent=v=>v===undefined||v===null||v==='';
   const compare=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
-  function formValue(c,k){const defaults=cfg(c);if(k.startsWith('entity_'))return c.entities?.[k.slice(7)];if(k==='show_title')return c.show_title??true;if(k.startsWith('show_'))return shown(c,k.slice(5));if(k.startsWith('label_'))return c.labels?.[k.slice(6)];return defaults[k];}
+  function formValue(c,k){const defaults=cfg(c);if(k.startsWith('entity_'))return c.entities?.[k.slice(7)];if(k==='show_title')return c.show_title??true;if(k.startsWith('show_'))return shown(c,k.slice(5));if(k.startsWith('label_'))return c.labels?.[k.slice(6)];return vehicleStates.keys.includes(k)?c[k]:defaults[k];}
   function mergeForm(c,group,before,after){
     let next=cleanConfig(c);let changed=false;
     for(const {name:k} of schema[group]){
@@ -208,7 +213,7 @@
     }
     connectedCallback(){this.render();}
     init(){
-      this.shadowRoot.innerHTML='<style>:host{display:block}[data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px}summary{font-weight:600;cursor:pointer;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;line-height:1.4;color:var(--secondary-text-color,#aaa)}'+editorLayout.css+'</style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p><ha-form data-section="main"></ha-form>'+this.editorSections.map(([k,title,open])=>'<details '+(open?'open':'')+'><summary>'+title+'</summary>'+(k==='inputs'?'<p>All five sensors are required. Battery capacity is optional and enables estimated consumption. Select active charging status separately from cable connection.</p>':k==='reconstruction'?'<p>Recorder retention limits available data. Adjust active/inactive value lists if your integration uses different states.</p>':'')+'<ha-form data-section="'+k+'"></ha-form></details>').join('');
+      this.shadowRoot.innerHTML='<style>:host{display:block}[data-restore]{font:inherit;color:var(--primary-color,#2675ac);cursor:pointer;background:none;border:1px solid var(--divider-color,#888);border-radius:10px;padding:9px}details{margin-top:10px;padding:12px;border:1px solid var(--divider-color,#8886);border-radius:12px}summary{font-weight:600;cursor:pointer;min-height:24px}details[open] summary{margin-bottom:10px}p{font-size:13px;line-height:1.4;color:var(--secondary-text-color,#aaa)}'+editorLayout.css+'</style><p>Choose a vehicle to discover compatible CarLinko sensors, or select entities manually.</p><p data-discovery role="status"></p><button type="button" data-restore hidden>Restore Automatic Discovery</button><p data-scope hidden>Clears the listed sensor overrides on this card only.</p><ha-form data-section="main"></ha-form>'+this.editorSections.map(([k,title,open])=>'<details '+(open?'open':'')+'><summary>'+title+'</summary>'+(k==='inputs'?'<p>All five sensors are required. Battery capacity is optional and enables estimated consumption. Select active charging status separately from cable connection.</p>':k==='reconstruction'?'<p>Recorder retention limits available data.</p>':k==='stateInterpretation'?vehicleStates.editorMarkup:'')+'<ha-form data-section="'+k+'"></ha-form></details>').join('');
       this._forms={};
       for(const f of this.shadowRoot.querySelectorAll('ha-form')){
         const k=f.dataset.section;this._forms[k]=f;f.computeLabel=x=>x.label||x.name;
@@ -225,6 +230,7 @@
       if(!this._c||!this._h)return;if(!this._forms)this.init();
       const c=this._c, resolved=choose(c,this._h);
       this.updateDiscovery(c,resolved);
+      vehicleStates.updateEditor(this,c);
       for(const [key,form] of Object.entries(this._forms)){
         const fields=this.describeFields(this.editorSchema[key],c,resolved);
         const data={};

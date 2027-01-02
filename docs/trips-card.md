@@ -131,4 +131,4 @@ From the repository root, run `npm test` for the mocked Recorder reconstruction 
 | `display` | `current` and `recent` both default to true. Set either to false to hide its section. |
 | `labels` | Optional `current`, `recent`, `distance`, `consumption`, `duration`, `avg_speed`, `date`. Defaults use the built-in section and metric names. |
 
-The [source defaults](../src/trip-engine.js) list the exact accepted ignition and charging aliases.
+Use **Advanced State Interpretation** to extend the defaults with `ignition_on_extra`, `ignition_off_extra`, `charging_on_extra` and `charging_off_extra`. Legacy lists remain full replacements. [Exact defaults and custom YAML](vehicle-states.md)

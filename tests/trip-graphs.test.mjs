@@ -7,8 +7,8 @@ const load = name => readFileSync(new URL('../src/'+name+'.js',import.meta.url),
 function engineContext(){
   let now=Date.UTC(2026,5,18,14);
   class Clock extends Date {static now(){return now;}}
-  const api=runInNewContext(['trip-engine','trip-history','trip-graphs'].map(load).join('\n')+
-    '\n({tripEngine,tripHistory,tripGraphs})',{Date:Clock,URLSearchParams,HTMLElement:class{}});
+  const api=runInNewContext(['vehicle-states','trip-engine','trip-history','trip-graphs'].map(load).join('\n')+
+    '\n({tripEngine,tripHistory,tripGraphs,vehicleStates})',{Date:Clock,URLSearchParams,HTMLElement:class{}});
   return {...api,now:()=>now,advance:ms=>now+=ms};
 }
 
@@ -450,4 +450,58 @@ test('cursor holds supported steps without reading future samples or crossing ga
   for(const [time,expected] of [[-1,[null,null]],[0,[0,90]],[7,[40,90]],[8,[40,89]],[11,[null,89]],
     [16,[null,null]],[20,[0,null]],[24,[0,88]],[30,[0,88]],[31,[null,null]]])assert.deepEqual(at(time),expected);
   assert.equal(tripGraphs.stepAt(speed,30).afterEndMs,150);
+});
+
+test('state configuration preserves replacements, extras, conflicts and reserved unknown values',()=>{
+  const {vehicleStates:s}=engineContext();
+  for(const value of ['Charging',' hot_charging ','charging_ac','DC CHARGING']){
+    assert.equal(s.interpret('charging')(value),true);
+  }
+  for(const value of ['charge_complete','charge_cancelled','stop_charging','plugged_in','OFF']){
+    assert.equal(s.interpret('charging')(value),false);
+  }
+  for(const value of ['preparing','scheduled','stopping','unknown','unavailable','custom']){
+    assert.equal(s.interpret('charging')(value),null);
+  }
+  assert.equal(s.interpret('ignition')(' HV   READY '),true);
+  assert.equal(s.interpret('ignition')('Not Ready'),false);
+  const custom=s.interpret('ignition',{ignition_on:'',ignition_on_extra:'GO,go, unknown, unavailable, parked'});
+  assert.equal(custom('ready'),null);
+  assert.equal(custom(' Go '),true);
+  assert.equal(custom('unknown'),null);
+  assert.equal(custom('unavailable'),null);
+  assert.equal(custom('parked'),null);
+  assert.equal(custom('off'),false);
+  const location=(state,id,inversion)=>s.location({state},id,inversion);
+  assert.equal(location(' on ','binary_sensor.ble',false),'away');
+  assert.equal(location(' Home ','sensor.location',false),'home');
+  assert.equal(location('office','device_tracker.car',false),'away');
+  assert.equal(location('office','sensor.location',false),'unknown');
+  assert.equal(location('unavailable','device_tracker.car',true),'unknown');
+});
+
+test('Recorder results split on effective state definitions while sharing raw history',async()=>{
+  const {tripEngine,tripHistory}=engineContext();
+  const out=Object.fromEntries(tripEngine.REQUIRED.map(key=>[key,'sensor.one_'+key]));
+  const identity=tripHistory.identity({device:'one',out});
+  let requests=0;
+  const hass={connection:{},callApi(){requests++;return Promise.resolve([]);}};
+  const first=await tripHistory.load(hass,identity,out,tripEngine.cfg({history_days:1,charging_on_extra:'special, OTHER'}));
+  const same=await tripHistory.load(hass,identity,out,tripEngine.cfg({history_days:1,charging_on_extra:'other, special, SPECIAL, unknown'}));
+  const different=await tripHistory.load(hass,identity,out,tripEngine.cfg({history_days:1,charging_off_extra:'special'}));
+  assert.equal(first,same);
+  assert.notEqual(first,different);
+  assert.equal(requests,1);
+});
+
+test('custom Recorder charging and readiness states reconstruct consecutive trips around a charge',()=>{
+  const {tripEngine,now}=engineContext(), start=now()-3600000;
+  const {out,history}=reconstructionFixture(start);
+  for(const row of history.ignition)row.state=row.state==='on'?'drive_ready':'parked';
+  for(const row of history.charging)row.state=row.state==='charging'?'relay_closed':'charging_complete';
+  const settings={battery_kwh:50,ignition_on_extra:'drive_ready',charging_on_extra:'relay_closed'};
+  const run=config=>tripEngine.reconstruct(history,out,config,start,now()).trips;
+  assert.equal(run(settings).length,2);
+  assert.equal(run({}).length,0);
+  assert.equal(run({...settings,ignition_off_extra:'drive_ready'}).length,0);
 });

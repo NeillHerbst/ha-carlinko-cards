@@ -3,18 +3,13 @@ const tripEngine = (() => {
   const DAY=86400000, MILE=1.609344;
   const REQUIRED=['odometer','speed','soc','ignition','charging'];
   const DEFAULTS={history_days:10,recent_trip_count:5,minimum_trip_km:2,refresh_minutes:2,units:'metric',speed_gap_minutes:5,late_update_minutes:6,
-    ignition_on:'on, true, 1, ready, hv ready, hv_ready, running, driving, active',
-    ignition_off:'off, false, 0, not ready, not_ready, parked, inactive, stopped',
-    charging_on:'on, true, 1, charging, active, ac charging, dc charging, ac_charging, dc_charging, charging_ac, charging_dc, charging ac, charging dc, hot_charging',
-    charging_off:'off, false, 0, not charging, not_charging, notcharging, idle, stopped, complete, completed, charged, plugged in, plugged_in, plugged, connected, disconnected, awaiting charge, waiting, paused, charge_complete, charge_canceled, stop_charging'};
+    ...vehicleStates.defaults};
   const ROLES={odometer:'odometer',speed:'speed',soc:'battery',ignition:'ignition',charging:'charging_activity'};
   const norm=v=>String(v??'').trim().toLowerCase();
   const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
   const num=v=>v===null||v===undefined||typeof v==='boolean'||String(v).trim()===''||!Number.isFinite(Number(v))?null:Number(v);
   const nonnegative=v=>v!==null&&v>=0;
   const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
-  const asList=v=>String(v??'').split(',').map(norm).filter(Boolean);
-  const bool=(v,on,off)=>{const s=norm(v);const a=asList(on).includes(s),b=asList(off).includes(s);return a===b?null:a};
   const ts=v=>{if(v===null||v===undefined||v==='')return null;if(typeof v==='number')return Number.isFinite(v)?(v<1e12?v*1000:v):null;const t=Date.parse(v);return Number.isFinite(t)?t:null};
   // Accept older YAML, but strip obsolete trip-source fields from the runtime
   // configuration and from the next saved visual-editor change.
@@ -33,8 +28,7 @@ const tripEngine = (() => {
     return Object.hasOwn(f[type]||{},u)?v*f[type][u]:null;
   }
   function stateValue(k,row,c,unit){
-    const s=row?.state??row?.s;if(k==='ignition')return bool(s,c.ignition_on,c.ignition_off);
-    if(k==='charging')return bool(s,c.charging_on,c.charging_off);
+    const s=row?.state??row?.s;if(k==='ignition'||k==='charging')return vehicleStates.interpret(k,c)(s);
     const type=k==='odometer'?'distance':k==='speed'?'speed':'soc';
     const v=convert(s,row?.attributes?.unit_of_measurement||row?.a?.unit_of_measurement||unit,type,k==='soc'?'%':c[k+'_unit']);
     return nonnegative(v)&&(k!=='soc'||v<=100)?v:null;
@@ -65,9 +59,10 @@ const tripEngine = (() => {
     const c=cfg(c0),capacity=num(c.battery_kwh),ev=[],seen={},last={};
     for(const k of REQUIRED){
       const id=entities[k],rows=[...(history[id]||[])].sort((a,b)=>a.t-b.t);
+      const readState=k==='ignition'||k==='charging' ? vehicleStates.interpret(k,c) : null;
       for(const r of rows){
         if(r.t>now)continue;
-        const v=stateValue(k,r,c,r.attributes?.unit_of_measurement);
+        const v=readState?readState(r.state??r.s):stateValue(k,r,c,r.attributes?.unit_of_measurement);
         if(last[k]===v)continue;last[k]=v;
         ev.push({t:Math.max(from,r.t),rawTime:r.t,k,v});
         if(v!==null&&seen[k]===undefined)seen[k]=Math.max(from,r.t);

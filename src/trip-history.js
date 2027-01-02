@@ -47,9 +47,10 @@ const tripHistory = (() => {
   }
 
   function compute(entry,entities,config){
-    const settings=['history_days','minimum_trip_km','speed_gap_minutes','late_update_minutes','ignition_on',
-      'ignition_off','charging_on','charging_off','odometer_unit','speed_unit','battery_kwh'];
-    const key=JSON.stringify(settings.map(name=>config[name]));
+    const settings=['history_days','minimum_trip_km','speed_gap_minutes','late_update_minutes',
+      'odometer_unit','speed_unit','battery_kwh'];
+    const key=JSON.stringify([...settings.map(name=>config[name]),
+      ...vehicleStates.signature(config)]);
     if(!entry.results.has(key)){
       const cutoff=entry.end-config.history_days*DAY;
       const history=mergeHistory(entry.history,{},cutoff);

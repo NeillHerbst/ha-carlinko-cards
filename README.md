@@ -253,6 +253,8 @@ The visual editor selects a single compatible device automatically. Saving the c
 
 **Auto** fields follow the selected device. **Manual** values stay in place when you switch vehicles, so review them before saving. Clear one override to resume discovery for that sensor, or use **Restore Automatic Discovery** to remove all listed sensor overrides on this card. This includes a manually selected calculation sensor for consumption. Separate consumption tiles, custom images and other settings are preserved.
 
+The Vehicle Card and the three trip cards support additional ignition and charging values under **Advanced State Interpretation**. Both vehicle cards share location and climate discovery. [Supported states and custom YAML](docs/vehicle-states.md)
+
 ### Titles and appearance
 
 Use **Show Card Title** and **Card Title** in each editor, or set `show_title` and `name` in YAML. The Vehicle Card starts with **Vehicle Overview** hidden. **Vehicle Condition** and **Vehicle Trips** are visible by default. Each card keeps its own title when hidden.

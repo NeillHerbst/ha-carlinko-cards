@@ -9,6 +9,7 @@ const vehicleDiscovery = (() => {
   // aliases match a translation key, an entity ID or the end of an entity ID.
   // keys match a translation key only, because they are ambiguous in an entity ID:
   // 'battery' could be a 12 V battery, and 'range' a WLTP range.
+  const detailedCharging = ['charging_status', 'charging_state', 'charge_status', 'charge_state'];
   const roles = {
     battery: role(sensor, ['battery_level', 'battery_pct', 'soc', 'battery_soc', 'state_of_charge', 'traction_battery_soc', 'battery_percentage'], ['battery']),
     range: role(sensor, ['battery_range', 'electric_range'], ['range']),
@@ -18,9 +19,9 @@ const vehicleDiscovery = (() => {
     charge_remaining: role(sensor, ['charging_remaining', 'charge_remaining', 'charging_time_remaining']),
     connector: role(sensor, ['charging_connector', 'connector_type', 'charging_type']),
     charging: role(binary, ['charging', 'is_charging']),
-    charging_status: role(sensor, ['charging_status', 'charge_status', 'charge_state']),
+    charging_status: role(sensor, detailedCharging),
     // Prefers the detailed status, because a charging binary sensor can mean connected.
-    charging_activity: role(state, ['charging_status', 'charging_state', 'is_charging', 'charging', 'charge_status', 'charge_state']),
+    charging_activity: role(state, [...detailedCharging, 'is_charging', 'charging']),
     plugged_in: role(binary, ['plugged_in', 'charging_connected']),
     at_home: role(binary, ['at_home']),
     location: role(['binary_sensor', 'device_tracker', 'sensor'], ['at_home', 'ble_at_home', 'home_away', 'location']),
@@ -88,7 +89,7 @@ const vehicleDiscovery = (() => {
     return registries.get(source);
   }
 
-  function matchById(entries, name, domains) {
+  function matchById(entries, name, domains, aliases) {
     const usable = entries.filter(entry => {
       if (!domains.includes(entry.domain)) return false;
       entry.specificity ??= specificity(entry);
@@ -96,7 +97,7 @@ const vehicleDiscovery = (() => {
       if (knownKeys.has(entry.key)) return false;
       return name !== 'battery' || !LOW_VOLTAGE.test(entry.name);
     });
-    for (const alias of roles[name].aliases) {
+    for (const alias of aliases) {
       const found = usable.filter(entry => entry.specificity === alias.length && endsWith(entry.name, alias));
       const whole = found.filter(entry => entry.name === alias), best = whole.length ? whole : found;
       for (const domain of domains) {
@@ -111,12 +112,19 @@ const vehicleDiscovery = (() => {
   function match(entries, name, domains = roles[name].domains) {
     // Other integrations can add entities to the same device. CarLinko's own come first.
     for (const pool of [entries.filter(entry => entry.carlinko), entries.filter(entry => !entry.carlinko)]) {
-      for (const key of [...roles[name].keys, ...roles[name].aliases]) for (const domain of domains) {
-        const ids = pool.filter(entry => entry.key === key && entry.domain === domain).map(entry => entry.entity_id);
+      const aliases = roles[name].aliases;
+      const tiers = name === 'charging_activity'
+        ? [[detailedCharging, detailedCharging, domains.filter(domain => domain === 'sensor')],
+          [['is_charging', 'charging'], ['is_charging', 'charging'], domains]]
+        : [[[...roles[name].keys, ...aliases], aliases, domains]];
+      for (const [keys, names, eligible] of tiers) {
+        for (const key of keys) for (const domain of eligible) {
+          const ids = pool.filter(entry => entry.key === key && entry.domain === domain).map(entry => entry.entity_id);
+          if (ids.length) return ids;
+        }
+        const ids = matchById(pool, name, eligible, names);
         if (ids.length) return ids;
       }
-      const ids = matchById(pool, name, domains);
-      if (ids.length) return ids;
     }
     return [];
   }
@@ -142,6 +150,14 @@ const vehicleDiscovery = (() => {
     return { out, ambiguous };
   }
 
+  function locationOverrides(config) {
+    const own = config.entities || {};
+    if (Object.hasOwn(own, 'location')) return own;
+    if (Object.hasOwn(config, 'location')) return { ...own, location: config.location };
+    if (Object.hasOwn(own, 'at_home')) return { ...own, location: own.at_home };
+    return own;
+  }
+
   function resolve(hass, config, wanted) {
     const explicit = config.device || config.device_id, found = explicit ? [] : vehicles(hass);
     const device = explicit || (found.length === 1 ? found[0] : null);
@@ -149,5 +165,5 @@ const vehicleDiscovery = (() => {
   }
 
   const AMBIGUOUS = ' · Multiple matches found, select manually';
-  return { positions, vehicles, find, resolve, AMBIGUOUS };
+  return { positions, vehicles, find, resolve, locationOverrides, AMBIGUOUS };
 })();
